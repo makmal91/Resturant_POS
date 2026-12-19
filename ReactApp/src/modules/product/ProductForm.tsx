@@ -331,6 +331,18 @@ const ProductForm: React.FC<ProductFormProps> = ({
       .catch(() => setProductTypes([]));
   }, []);
 
+  // Products without a type behave as "Finished", so use the real Finished type as the default.
+  const finishedTypeId = useMemo(
+    () => productTypes.find((t) => t.code === 'Finished')?.id ?? null,
+    [productTypes],
+  );
+
+  useEffect(() => {
+    if (!initialData && finishedTypeId != null && formData.productTypeId == null) {
+      setFormData((prev) => (prev.productTypeId == null ? { ...prev, productTypeId: finishedTypeId } : prev));
+    }
+  }, [initialData, finishedTypeId, formData.productTypeId]);
+
   useEffect(() => {
     if (effectiveBranchId > 0) {
       void warehouseService.getAllActive(effectiveBranchId)
@@ -1474,7 +1486,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
             <div>
               <label className="mb-1 block text-sm font-medium text-gray-700">Product Type</label>
               <select
-                value={formData.productTypeId ?? 0}
+                value={formData.productTypeId ?? finishedTypeId ?? 0}
                 onChange={(event) =>
                   setFormData((prev) => ({
                     ...prev,
@@ -1483,7 +1495,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
                 }
                 className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:outline-none"
               >
-                <option value={0}>Finished (default)</option>
+                {productTypes.length === 0 && <option value={0}>Finished (default)</option>}
                 {productTypes.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.name}
