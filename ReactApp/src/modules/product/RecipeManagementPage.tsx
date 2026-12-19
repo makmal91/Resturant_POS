@@ -42,11 +42,8 @@ const RecipeManagementPage: React.FC = () => {
   const loadCatalog = useCallback(async () => {
     if (branchId <= 0) return;
     try {
-      const [allRes, rawRes] = await Promise.all([
-        productService.getAll({ page: 1, pageSize: 500 }, branchId),
-        productService.getAll({ page: 1, pageSize: 500, search: '' }, branchId),
-      ]);
-      const all = allRes.products ?? [];
+      const allRes = await productService.getAll(branchId, 1, 500);
+      const all = allRes.data?.products ?? [];
       setProducts(all.filter((p) => p.hasRecipe || p.isRecipeRequired || p.productTypeCode === 'RecipeItem'));
       setRawMaterials(all.filter((p) => p.productTypeCode === 'RawMaterial'));
       // Fallback: if list DTO lacks type, keep full list for picker
@@ -56,7 +53,6 @@ const RecipeManagementPage: React.FC = () => {
       if (all.filter((p) => p.productTypeCode === 'RawMaterial').length === 0) {
         setRawMaterials(all);
       }
-      void rawRes;
     } catch (err) {
       setError(getApiErrorMessage(err, 'Failed to load products.'));
     }
