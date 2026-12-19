@@ -79,6 +79,7 @@ public class POSDbContext : DbContext
     public DbSet<ProductRecipe> ProductRecipes { get; set; } = null!;
     public DbSet<ProductRecipeDetail> ProductRecipeDetails { get; set; } = null!;
     public DbSet<ProductPackageItem> ProductPackageItems { get; set; } = null!;
+    public DbSet<PackingEntry> PackingEntries { get; set; } = null!;
 
     // POS Sales module
     public DbSet<SaleInvoice> SaleInvoices { get; set; } = null!;
@@ -171,6 +172,7 @@ public class POSDbContext : DbContext
         modelBuilder.ApplyConfiguration(new ProductRecipeConfiguration());
         modelBuilder.ApplyConfiguration(new ProductRecipeDetailConfiguration());
         modelBuilder.ApplyConfiguration(new ProductPackageItemConfiguration());
+        modelBuilder.ApplyConfiguration(new PackingEntryConfiguration());
         modelBuilder.ApplyConfiguration(new StockLedgerConfiguration());
         modelBuilder.ApplyConfiguration(new SaleInvoiceConfiguration());
         modelBuilder.ApplyConfiguration(new SaleInvoiceItemConfiguration());

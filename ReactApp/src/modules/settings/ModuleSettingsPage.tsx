@@ -47,6 +47,7 @@ const PRODUCT_TOGGLES: SettingToggleDef[] = [
   { key: 'EnableVariants', label: 'Enable Variants' },
   { key: 'EnableStockTracking', label: 'Enable Stock Tracking' },
   { key: 'EnablePackages', label: 'Enable Packages / Deals' },
+  { key: 'EnablePacking', label: 'Enable Packing (raw materials to packed stock)' },
 ];
 
 const ModuleSettingsPage: React.FC = () => {

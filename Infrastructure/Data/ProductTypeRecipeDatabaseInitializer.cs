@@ -84,6 +84,31 @@ public static class ProductTypeRecipeDatabaseInitializer
                 CREATE INDEX [IX_ProductPackageItems_Package]
                     ON [dbo].[ProductPackageItems]([BusinessId], [BranchId], [PackageProductId]);
             END
+            """,
+            """
+            IF OBJECT_ID(N'[dbo].[PackingEntries]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[PackingEntries] (
+                    [Id] INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    [PackingNo] NVARCHAR(30) NOT NULL,
+                    [ProductId] INT NOT NULL,
+                    [WarehouseId] INT NOT NULL,
+                    [Quantity] DECIMAL(18,4) NOT NULL,
+                    [UnitCost] DECIMAL(18,4) NOT NULL,
+                    [TotalCost] DECIMAL(18,2) NOT NULL,
+                    [PackingDate] DATETIME2 NOT NULL,
+                    [Remarks] NVARCHAR(500) NULL,
+                    [IsCancelled] BIT NOT NULL CONSTRAINT [DF_PackingEntries_IsCancelled] DEFAULT (0),
+                    [CancelledAt] DATETIME2 NULL,
+                    [BusinessId] INT NOT NULL,
+                    [BranchId] INT NOT NULL,
+                    [CreatedAt] DATETIME2 NOT NULL,
+                    CONSTRAINT [FK_PackingEntries_Products] FOREIGN KEY ([ProductId]) REFERENCES [dbo].[Products]([Id]),
+                    CONSTRAINT [FK_PackingEntries_Warehouses] FOREIGN KEY ([WarehouseId]) REFERENCES [dbo].[Warehouses]([Id])
+                );
+                CREATE INDEX [IX_PackingEntries_No]
+                    ON [dbo].[PackingEntries]([BusinessId], [BranchId], [PackingNo]);
+            END
             """
         };
 

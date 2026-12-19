@@ -45,6 +45,10 @@ public static class MedicalRestaurantDatabaseInitializer
                 ALTER TABLE [dbo].[Products] ADD [TrackStock] BIT NULL;
             """,
             """
+            IF COL_LENGTH(N'[dbo].[Products]', N'MakeByPacking') IS NULL
+                ALTER TABLE [dbo].[Products] ADD [MakeByPacking] BIT NOT NULL CONSTRAINT [DF_Products_MakeByPacking] DEFAULT 0;
+            """,
+            """
             IF COL_LENGTH(N'[dbo].[Products]', N'MRP') IS NULL
                 ALTER TABLE [dbo].[Products] ADD [MRP] DECIMAL(18,2) NULL;
             """,

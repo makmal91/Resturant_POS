@@ -51,6 +51,8 @@ public class ProductListDto
     public bool HasRecipe { get; set; }
     /// <summary>true = own stock, false = no own stock, null = legacy (derived from type and recipe).</summary>
     public bool? TrackStock { get; set; }
+    /// <summary>true = made by Packing from raw materials (needs own stock); null = keep stored value.</summary>
+    public bool? MakeByPacking { get; set; }
     public bool HasBatchTracking { get => HasBatch; set => HasBatch = value; }
     public bool HasExpiryTracking { get => HasExpiry; set => HasExpiry = value; }
     public decimal? MRP { get; set; }
@@ -137,6 +139,8 @@ public class CreateProductDto
     public bool HasRecipe { get; set; }
     /// <summary>true = own stock, false = no own stock, null = keep legacy behaviour.</summary>
     public bool? TrackStock { get; set; }
+    /// <summary>true = made by Packing from raw materials (needs own stock); null = keep stored value.</summary>
+    public bool? MakeByPacking { get; set; }
     public bool HasBatchTracking { get => HasBatch; set => HasBatch = value; }
     public bool HasExpiryTracking { get => HasExpiry; set => HasExpiry = value; }
     public decimal? MRP { get; set; }

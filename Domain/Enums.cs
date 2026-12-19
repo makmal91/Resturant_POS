@@ -94,6 +94,9 @@ public enum StockLedgerType
     Opening          = 10,
     OpeningReversal  = 11,
     AdjustmentReversal = 12,
+    ProductionOut    = 13,  // raw material used by a packing run
+    ProductionIn     = 14,  // packed product received by a packing run
+    ProductionReversal = 15, // cancel of a packing run (both directions)
 }
 
 public enum CashFlowTransactionType

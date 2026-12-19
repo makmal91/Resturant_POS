@@ -12,7 +12,10 @@ export type StockLedgerType =
   | 'Opening'
   | 'OpeningReversal'
   | 'SaleReversal'
-  | 'PurchaseReversal';
+  | 'PurchaseReversal'
+  | 'ProductionOut'
+  | 'ProductionIn'
+  | 'ProductionReversal';
 
 export interface StockLedgerEntry {
   id: number;

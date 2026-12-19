@@ -60,6 +60,9 @@ public class Product : BaseEntity
     /// </summary>
     public bool? TrackStock { get; set; }
 
+    /// <summary>true = this own-stock item is made by the Packing screen from raw materials.</summary>
+    public bool MakeByPacking { get; set; }
+
     /// <summary>Medical: default MRP when EnableMRP is on (nullable — line MRP may override).</summary>
     public decimal? MRP { get; set; }
     public int? CompanyId { get; set; }

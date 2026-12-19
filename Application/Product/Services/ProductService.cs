@@ -104,6 +104,7 @@ public class ProductService : IProductService
             HasExpiry = dto.HasExpiry || dto.HasExpiryTracking,
             HasRecipe = dto.HasRecipe,
             TrackStock = dto.TrackStock,
+            MakeByPacking = dto.MakeByPacking == true && dto.TrackStock == true,
             MRP = dto.MRP is > 0 ? dto.MRP : null,
             CompanyId = dto.CompanyId is > 0 ? dto.CompanyId : null,
             GenericId = dto.GenericId is > 0 ? dto.GenericId : null
@@ -183,6 +184,8 @@ public class ProductService : IProductService
         // Keep the stored choice when an older client does not send it.
         if (dto.TrackStock.HasValue)
             product.TrackStock = dto.TrackStock;
+        if (dto.MakeByPacking.HasValue || dto.TrackStock == false)
+            product.MakeByPacking = dto.MakeByPacking == true && product.TrackStock == true;
         product.MRP = dto.MRP is > 0 ? dto.MRP : null;
         product.CompanyId = dto.CompanyId is > 0 ? dto.CompanyId : null;
         product.GenericId = dto.GenericId is > 0 ? dto.GenericId : null;
@@ -913,6 +916,7 @@ public class ProductService : IProductService
             HasExpiry = product.HasExpiry,
             HasRecipe = product.HasRecipe,
             TrackStock = product.TrackStock,
+            MakeByPacking = product.MakeByPacking,
             MRP = product.MRP,
             CompanyId = product.CompanyId,
             CompanyName = product.Company?.Name,
@@ -984,6 +988,7 @@ public class ProductService : IProductService
             HasExpiry = product.HasExpiry,
             HasRecipe = product.HasRecipe,
             TrackStock = product.TrackStock,
+            MakeByPacking = product.MakeByPacking,
             MRP = product.MRP,
             CompanyId = product.CompanyId,
             CompanyName = product.Company?.Name,

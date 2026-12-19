@@ -46,6 +46,9 @@ const TYPE_LABEL: Record<StockLedgerType, string> = {
   OpeningReversal: 'Opening Reversal',
   SaleReversal:   'Sale Reversal',
   PurchaseReversal: 'Purchase Reversal',
+  ProductionOut:  'Packing Out',
+  ProductionIn:   'Packing In',
+  ProductionReversal: 'Packing Reversal',
 };
 
 const TYPE_BADGE: Record<StockLedgerType, 'success' | 'danger' | 'info' | 'warning' | 'secondary' | 'primary'> = {
@@ -61,6 +64,9 @@ const TYPE_BADGE: Record<StockLedgerType, 'success' | 'danger' | 'info' | 'warni
   OpeningReversal: 'warning',
   SaleReversal:   'warning',
   PurchaseReversal: 'warning',
+  ProductionOut:  'danger',
+  ProductionIn:   'success',
+  ProductionReversal: 'warning',
 };
 
 /** Reference prefix based on type */
@@ -75,6 +81,9 @@ const refPrefix = (type: StockLedgerType) => {
     case 'TransferOut':    return 'TRF';
     case 'Adjustment':
     case 'AdjustmentReversal': return 'SA';
+    case 'ProductionOut':
+    case 'ProductionIn':
+    case 'ProductionReversal': return 'PK';
     default:               return 'REF';
   }
 };

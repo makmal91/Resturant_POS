@@ -195,6 +195,11 @@ const ProductForm: React.FC<ProductFormProps> = ({
     effectiveBranchId > 0 ? effectiveBranchId : undefined
   );
   const recipeEnabled = getRecipeSetting('EnableRecipeManagement');
+  const { getBool: getProductSetting } = useModuleSettings(
+    'product',
+    effectiveBranchId > 0 ? effectiveBranchId : undefined
+  );
+  const packingEnabled = getProductSetting('EnablePacking');
   const { getBool: getMedicalSetting, settings: medicalSettings, loading: medicalSettingsLoading } = useModuleSettings(
     'medical',
     effectiveBranchId > 0 ? effectiveBranchId : undefined
@@ -293,6 +298,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
     hasExpiry: false,
     hasRecipe: false,
     trackStock: null,
+    makeByPacking: false,
     mrp: null,
     companyId: null,
     genericId: null,
@@ -595,6 +601,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
         hasExpiry: initialData.hasExpiry ?? false,
         hasRecipe: initialData.hasRecipe ?? false,
         trackStock: initialData.trackStock ?? null,
+        makeByPacking: initialData.makeByPacking ?? false,
         mrp: initialData.mrp ?? (raw.MRP != null ? Number(raw.MRP) : null),
         companyId: companyId && companyId > 0 ? companyId : null,
         genericId: genericId && genericId > 0 ? genericId : null,
@@ -655,6 +662,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
         hasExpiry: false,
         hasRecipe: false,
         trackStock: null,
+        makeByPacking: false,
         mrp: null,
         companyId: null,
         genericId: null,
@@ -1730,7 +1738,12 @@ const ProductForm: React.FC<ProductFormProps> = ({
                         className="mt-0.5 h-4 w-4 shrink-0"
                         checked={trackStock}
                         onChange={(event) =>
-                          setFormData((prev) => ({ ...prev, trackStock: event.target.checked }))
+                          setFormData((prev) => ({
+                            ...prev,
+                            trackStock: event.target.checked,
+                            // Packing needs the item's own stock.
+                            ...(event.target.checked ? {} : { makeByPacking: false }),
+                          }))
                         }
                       />
                       <span>Track this item&apos;s own stock</span>
@@ -1762,6 +1775,32 @@ const ProductForm: React.FC<ProductFormProps> = ({
                   Manage Recipe →
                 </Link>
               ) : null}
+            </div>
+          )}
+          {packingEnabled && !productTypes.find((t) => t.id === formData.productTypeId)?.isService && (
+            <div className="rounded-lg border border-violet-100 bg-violet-50/50 p-4 space-y-2">
+              <h4 className="text-sm font-semibold text-gray-900">Packing</h4>
+              <label className="flex items-start gap-2 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                  checked={Boolean(formData.makeByPacking)}
+                  onChange={(event) =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      makeByPacking: event.target.checked,
+                      // A packed item keeps its own stock, so tracking is switched on with it.
+                      ...(event.target.checked ? { trackStock: true } : {}),
+                    }))
+                  }
+                />
+                <span>Make by packing (made from raw materials)</span>
+              </label>
+              <p className="text-xs text-gray-500">
+                {formData.makeByPacking
+                  ? 'This item appears on the Packing screen. Packing uses up raw materials and adds stock of this item. Its own stock is tracked.'
+                  : 'Tick this if you make this item yourself from raw materials, for example a 500 g pack filled from loose stock.'}
+              </p>
             </div>
           )}
           {kitchenFlowEnabled && (

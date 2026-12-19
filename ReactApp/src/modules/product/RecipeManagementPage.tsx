@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import DataTable, { type Action, type Column } from '../../components/DataTable';
 import { useAuth } from '../../contexts/AuthContext';
 import { useConfirmDialog } from '../../contexts/ConfirmDialogContext';
+import SearchableSelect from '../../components/forms/SearchableSelect';
 import { useModuleCrudAccess } from '../../hooks/useModuleCrudAccess';
 import { useModuleSettings } from '../../hooks/useModuleSettings';
 import { getApiErrorMessage } from '../../services/api';
@@ -462,19 +463,20 @@ const RecipeManagementPage: React.FC = () => {
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <div>
                       <label className="mb-1 block text-sm font-medium text-gray-700">Product</label>
-                      <select
+                      <SearchableSelect
+                        label="Product"
+                        hideLabel
+                        variant="compact"
+                        name="recipeProduct"
                         value={productId || ''}
                         disabled={Boolean(recipe)}
-                        onChange={(e) => setProductId(Number(e.target.value) || 0)}
-                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none disabled:bg-gray-100"
-                      >
-                        <option value="">Select product…</option>
-                        {products.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.productName} ({p.productCode})
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(_name, value) => setProductId(Number(value) || 0)}
+                        placeholder="Select product…"
+                        options={products.map((p) => ({
+                          label: `${p.productName} (${p.productCode})`,
+                          value: p.id,
+                        }))}
+                      />
                       {selectedProduct && (
                         <p className="mt-1 text-xs text-gray-500">
                           Quantities below are for 1{' '}
@@ -528,23 +530,24 @@ const RecipeManagementPage: React.FC = () => {
                         return (
                           <div key={index} className="space-y-1 rounded-lg border border-gray-200 p-3 sm:border-0 sm:p-0">
                             <div className="grid grid-cols-1 items-center gap-2 sm:grid-cols-12">
-                              <select
-                                value={line.rawMaterialProductId || ''}
-                                onChange={(e) =>
-                                  updateLine(index, {
-                                    rawMaterialProductId: Number(e.target.value) || 0,
-                                    unitId: null,
-                                  })
-                                }
-                                className="rounded-lg border border-gray-300 px-2 py-2 text-sm sm:col-span-5"
-                              >
-                                <option value="">Raw material…</option>
-                                {rawMaterials.map((m) => (
-                                  <option key={m.id} value={m.id}>
-                                    {m.productName}
-                                  </option>
-                                ))}
-                              </select>
+                              <div className="sm:col-span-5">
+                                <SearchableSelect
+                                  label="Raw material"
+                                  hideLabel
+                                  variant="compact"
+                                  name={`recipeMaterial${index}`}
+                                  value={line.rawMaterialProductId || ''}
+                                  onChange={(_name, value) =>
+                                    updateLine(index, { rawMaterialProductId: Number(value) || 0, unitId: null })
+                                  }
+                                  placeholder="Raw material…"
+                                  options={rawMaterials.map((m) => ({
+                                    label: m.productName,
+                                    value: m.id,
+                                    hint: m.baseUnitName,
+                                  }))}
+                                />
+                              </div>
                               <input
                                 type="number"
                                 min={0.0001}
