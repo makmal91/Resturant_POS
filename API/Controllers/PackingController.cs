@@ -19,7 +19,7 @@ public class PackingController : ControllerBase
     public PackingController(IPackingService packing) => _packing = packing;
 
     [HttpGet]
-    [RequirePermission(PermissionModules.Products, PermissionActions.View)]
+    [RequirePermission("Products.Packing", PermissionActions.View)]
     public async Task<IActionResult> GetPaged(
         [FromQuery] PagedListQueryDto query, [FromQuery] int? businessId = null, [FromQuery] int? branchId = null)
     {
@@ -34,7 +34,7 @@ public class PackingController : ControllerBase
     }
 
     [HttpGet("products")]
-    [RequirePermission(PermissionModules.Products, PermissionActions.View)]
+    [RequirePermission("Products.Packing", PermissionActions.View)]
     public async Task<IActionResult> GetPackableProducts([FromQuery] int? businessId = null, [FromQuery] int? branchId = null)
     {
         try
@@ -48,7 +48,7 @@ public class PackingController : ControllerBase
     }
 
     [HttpGet("materials")]
-    [RequirePermission(PermissionModules.Products, PermissionActions.View)]
+    [RequirePermission("Products.Packing", PermissionActions.View)]
     public async Task<IActionResult> GetMaterialOptions([FromQuery] int? businessId = null, [FromQuery] int? branchId = null)
     {
         try
@@ -62,7 +62,7 @@ public class PackingController : ControllerBase
     }
 
     [HttpGet("{id:int}")]
-    [RequirePermission(PermissionModules.Products, PermissionActions.View)]
+    [RequirePermission("Products.Packing", PermissionActions.View)]
     public async Task<IActionResult> GetById(int id, [FromQuery] int? businessId = null, [FromQuery] int? branchId = null)
     {
         try
@@ -77,7 +77,7 @@ public class PackingController : ControllerBase
     }
 
     [HttpPost]
-    [RequirePermission(PermissionModules.Products, PermissionActions.Create)]
+    [RequirePermission("Products.Packing", PermissionActions.Create)]
     public async Task<IActionResult> Create([FromBody] SavePackingDto dto)
     {
         try
@@ -93,7 +93,7 @@ public class PackingController : ControllerBase
     }
 
     [HttpPost("{id:int}/cancel")]
-    [RequirePermission(PermissionModules.Products, PermissionActions.Delete)]
+    [RequirePermission("Products.Packing", PermissionActions.Delete)]
     public async Task<IActionResult> Cancel(int id, [FromQuery] int? businessId = null, [FromQuery] int? branchId = null)
     {
         try

@@ -635,6 +635,7 @@ public static class PermissionModuleSeeder
         await MigrateFinanceActionModuleRoutesAsync(context, logger);
         await DeactivateEmptyMasterDataGroupAsync(context, logger);
         await BackfillRolePermissionModuleIdsAsync(context, logger);
+        await BackfillDerivedModulePermissionsAsync(context, logger);
         await ModuleFormSeeder.SeedDefaultFormsAsync(context, logger);
 
         var activeCount = await context.PermissionModules
@@ -872,6 +873,95 @@ public static class PermissionModuleSeeder
 
             logger.LogError(ex, "Failed to seed module {ModuleName} (key: {ModuleKey}).", module.ModuleName, module.ModuleKey);
             return 0;
+        }
+    }
+
+    /// <summary>
+    /// Packages and Packing used to follow the Products permission. They now have their own module rows;
+    /// each role that has no row for them yet gets a copy of its Products permission once, so nobody loses access.
+    /// </summary>
+    private static async Task BackfillDerivedModulePermissionsAsync(POSDbContext context, ILogger logger)
+    {
+        try
+        {
+            string[] keys = ["Products.Recipes", "Products.Packages", "Products.Packing"];
+            var modules = await context.PermissionModules
+                .AsNoTracking()
+                .Where(m => keys.Contains(m.ModuleKey))
+                .Select(m => new { m.Id, m.ModuleKey })
+                .ToListAsync();
+            var products = await context.PermissionModules
+                .AsNoTracking()
+                .Where(m => m.ModuleKey == PermissionModules.Products)
+                .Select(m => m.Id)
+                .FirstOrDefaultAsync();
+            if (modules.Count == 0 || products == 0)
+                return;
+
+            var all = await context.RolePermissions.IgnoreQueryFilters().ToListAsync();
+            var added = 0;
+
+            // Repair: while Recipes shared the Products alias, saving a role could re-point its Products row
+            // to the Recipes module. A role that has a Recipes row but no Products row gets Products back.
+            var recipesModuleId = modules.FirstOrDefault(m => m.ModuleKey == "Products.Recipes")?.Id;
+            if (recipesModuleId.HasValue)
+            {
+                var rolesWithProducts = all.Where(p => !p.IsDeleted && p.ModuleId == products).Select(p => p.RoleId).ToHashSet();
+                foreach (var recipeRow in all.Where(p => !p.IsDeleted && p.ModuleId == recipesModuleId.Value).ToList())
+                {
+                    if (rolesWithProducts.Contains(recipeRow.RoleId))
+                        continue;
+
+                    var restored = new Domain.RolePermission
+                    {
+                        RoleId = recipeRow.RoleId,
+                        ModuleId = products,
+                        ModuleName = PermissionModules.Products,
+                        CanView = recipeRow.CanView,
+                        CanCreate = recipeRow.CanCreate,
+                        CanEdit = recipeRow.CanEdit,
+                        CanDelete = recipeRow.CanDelete,
+                        CanExport = recipeRow.CanExport,
+                        CanUpload = recipeRow.CanUpload,
+                        CreatedAt = DateTime.UtcNow
+                    };
+                    await context.RolePermissions.AddAsync(restored);
+                    all.Add(restored);
+                    added++;
+                }
+            }
+            foreach (var source in all.Where(p => !p.IsDeleted && p.ModuleId == products))
+            {
+                foreach (var module in modules)
+                {
+                    if (all.Any(p => p.RoleId == source.RoleId &&
+                                     (p.ModuleId == module.Id ||
+                                      string.Equals(p.ModuleName, module.ModuleKey, StringComparison.OrdinalIgnoreCase))))
+                        continue;
+
+                    await context.RolePermissions.AddAsync(new Domain.RolePermission
+                    {
+                        RoleId = source.RoleId,
+                        ModuleId = module.Id,
+                        ModuleName = module.ModuleKey,
+                        CanView = source.CanView,
+                        CanCreate = source.CanCreate,
+                        CanEdit = source.CanEdit,
+                        CanDelete = source.CanDelete,
+                        CanExport = source.CanExport,
+                        CanUpload = source.CanUpload,
+                        CreatedAt = DateTime.UtcNow
+                    });
+                    added++;
+                }
+            }
+
+            if (added > 0)
+                await context.SaveChangesAsync();
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to backfill Packages/Packing role permissions.");
         }
     }
 

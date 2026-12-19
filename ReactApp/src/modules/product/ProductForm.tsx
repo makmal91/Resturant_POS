@@ -1498,13 +1498,14 @@ const ProductForm: React.FC<ProductFormProps> = ({
               <label className="mb-1 block text-sm font-medium text-gray-700">Product Type</label>
               <select
                 value={formData.productTypeId ?? finishedTypeId ?? 0}
+                disabled={productTypes.find((t) => t.id === formData.productTypeId)?.code === 'Package'}
                 onChange={(event) =>
                   setFormData((prev) => ({
                     ...prev,
                     productTypeId: Number(event.target.value) || null,
                   }))
                 }
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:outline-none"
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:outline-none disabled:bg-gray-100 disabled:text-gray-600"
               >
                 {productTypes.length === 0 && <option value={0}>Finished (default)</option>}
                 {productTypes
@@ -1516,6 +1517,15 @@ const ProductForm: React.FC<ProductFormProps> = ({
                   </option>
                 ))}
               </select>
+              {productTypes.find((t) => t.id === formData.productTypeId)?.code === 'Package' && (
+                <p className="mt-1 text-xs text-gray-500">
+                  This is a package (deal). Its items and price are managed on the{' '}
+                  <Link to="/packages" className="font-medium text-blue-600 hover:underline">
+                    Packages
+                  </Link>{' '}
+                  screen.
+                </p>
+              )}
               {(() => {
                 const selectedType = productTypes.find((t) => t.id === formData.productTypeId);
                 const showRecipeLink =

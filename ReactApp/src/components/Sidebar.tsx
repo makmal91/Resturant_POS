@@ -212,7 +212,15 @@ const AccordionGroup: React.FC<AccordionGroupProps> = ({ item, currentPath }) =>
 // Main Sidebar
 // ---------------------------------------------------------------------------
 
-const Sidebar: React.FC = () => {
+interface SidebarProps {
+  /** Phone/tablet: the sidebar is a slide-in drawer instead of a fixed column. */
+  mobileOpen?: boolean
+  onMobileClose?: () => void
+}
+
+const DESKTOP_QUERY = '(min-width: 1024px)'
+
+const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onMobileClose }) => {
   const location = useLocation()
   const { user, logout, selectedBranchId } = useAuth()
   const { stockFeatureEnabled } = useStockTrackingSettings(
@@ -223,7 +231,22 @@ const Sidebar: React.FC = () => {
   const isLoading = useMenuStore((state) => state.isLoading)
   const fetchSidebarData = useMenuStore((state) => state.fetchSidebarData)
 
-  const [collapsed, setCollapsed] = useState(false)
+  const [collapsedPref, setCollapsed] = useState(false)
+  const [isDesktop, setIsDesktop] = useState(
+    () => typeof window === 'undefined' || window.matchMedia(DESKTOP_QUERY).matches
+  )
+  useEffect(() => {
+    const query = window.matchMedia(DESKTOP_QUERY)
+    const onChange = () => setIsDesktop(query.matches)
+    onChange()
+    query.addEventListener('change', onChange)
+    return () => query.removeEventListener('change', onChange)
+  }, [])
+  // The icon-only mode is for desktop; the drawer on small screens always shows full labels.
+  const collapsed = collapsedPref && isDesktop
+
+  // Close the drawer after navigating.
+  useEffect(() => { onMobileClose?.() }, [location.pathname]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Business info & logo
   const [businessName, setBusinessName] = useState<string>('POS')
@@ -339,11 +362,20 @@ const Sidebar: React.FC = () => {
 
   return (
     <>
+      {mobileOpen && !isDesktop && (
+        <div
+          className="fixed inset-0 z-30 bg-black/50 lg:hidden"
+          onClick={onMobileClose}
+          aria-hidden="true"
+        />
+      )}
       <aside
         className={`
-          relative flex flex-col bg-gray-900 h-screen flex-shrink-0 select-none
-          transition-[width] duration-300 ease-in-out
-          ${collapsed ? 'w-16' : 'w-64'}
+          fixed inset-y-0 left-0 z-40 flex flex-col bg-gray-900 h-screen flex-shrink-0 select-none
+          transition-all duration-300 ease-in-out
+          lg:relative lg:z-auto lg:translate-x-0
+          ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}
+          ${collapsed ? 'w-64 lg:w-16' : 'w-64'}
         `}
       >
         {/* ─── TOP: logo + name ─── */}
@@ -368,9 +400,20 @@ const Sidebar: React.FC = () => {
           )}
 
           <button
+            type="button"
+            onClick={onMobileClose}
+            className="ml-auto flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-800 hover:text-white lg:hidden"
+            aria-label="Close menu"
+          >
+            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+          <button
             onClick={() => setCollapsed((c) => !c)}
             className={`
-              flex-shrink-0 w-7 h-7 flex items-center justify-center rounded-lg
+              hidden lg:flex
+              flex-shrink-0 w-7 h-7 items-center justify-center rounded-lg
               text-gray-500 hover:bg-gray-800 hover:text-gray-300 transition-colors
               ${collapsed ? '' : 'ml-auto'}
             `}

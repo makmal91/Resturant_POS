@@ -4,7 +4,11 @@ import { useAuth } from '../contexts/AuthContext';
 import { useCurrentBranch } from '../hooks/useCurrentBranch';
 import { useBranchStore } from '../stores/useBranchStore';
 
-const TopHeader: React.FC = () => {
+interface TopHeaderProps {
+  onMenuClick?: () => void;
+}
+
+const TopHeader: React.FC<TopHeaderProps> = ({ onMenuClick }) => {
   const navigate = useNavigate();
   const { user, logout, selectedBranchId, setBranch } = useAuth();
   const setSelectedBranchId = useBranchStore((state) => state.setSelectedBranchId);
@@ -42,9 +46,19 @@ const TopHeader: React.FC = () => {
   };
 
   return (
-    <header className="bg-white shadow-sm border-b border-gray-200 px-6 py-4">
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex-1 max-w-md">
+    <header className="bg-white shadow-sm border-b border-gray-200 px-3 py-3 sm:px-6 sm:py-4">
+      <div className="flex items-center justify-between gap-2 sm:gap-4">
+        <button
+          type="button"
+          onClick={onMenuClick}
+          className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50 lg:hidden"
+          aria-label="Open menu"
+        >
+          <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
+        <div className="hidden flex-1 max-w-md sm:block">
           <div className="relative">
             <input
               type="text"
@@ -59,9 +73,9 @@ const TopHeader: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex items-center space-x-4">
+        <div className="flex min-w-0 flex-1 items-center justify-end space-x-2 sm:flex-none sm:space-x-4">
           {showBranchSelector && (
-            <div className="min-w-[220px]">
+            <div className="min-w-0 flex-1 sm:min-w-[220px] sm:flex-none">
               <label htmlFor="header-branch" className="sr-only">
                 Active Branch
               </label>

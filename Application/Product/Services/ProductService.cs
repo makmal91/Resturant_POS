@@ -177,7 +177,9 @@ public class ProductService : IProductService
         product.IsKitchenItem = dto.IsKitchenItem;
         product.KitchenSectionId = dto.KitchenSectionId > 0 ? dto.KitchenSectionId : null;
         product.PreparationTime = dto.PreparationTime;
-        product.ProductTypeId = dto.ProductTypeId is > 0 ? dto.ProductTypeId : null;
+        // A package keeps its type: it is managed from the Packages screen, never converted here.
+        if (!string.Equals(product.ProductTypeDefinition?.Code, "Package", StringComparison.OrdinalIgnoreCase))
+            product.ProductTypeId = dto.ProductTypeId is > 0 ? dto.ProductTypeId : null;
         product.HasBatch = dto.HasBatch || dto.HasBatchTracking;
         product.HasExpiry = dto.HasExpiry || dto.HasExpiryTracking;
         product.HasRecipe = dto.HasRecipe;

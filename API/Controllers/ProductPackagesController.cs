@@ -19,18 +19,18 @@ public class ProductPackagesController : ControllerBase
     public ProductPackagesController(IProductPackageService packages) => _packages = packages;
 
     [HttpGet]
-    [RequirePermission(PermissionModules.Products, PermissionActions.View)]
+    [RequirePermission("Products.Packages", PermissionActions.View)]
     public async Task<IActionResult> GetPaged(
         [FromQuery] PagedListQueryDto query, [FromQuery] int? businessId = null, [FromQuery] int? branchId = null)
         => Ok(await _packages.GetPagedAsync(this.ResolveBusinessId(businessId), this.ResolveBranchId(branchId), query));
 
     [HttpGet("components")]
-    [RequirePermission(PermissionModules.Products, PermissionActions.View)]
+    [RequirePermission("Products.Packages", PermissionActions.View)]
     public async Task<IActionResult> GetComponents([FromQuery] int? businessId = null, [FromQuery] int? branchId = null)
         => Ok(await _packages.GetComponentOptionsAsync(this.ResolveBusinessId(businessId), this.ResolveBranchId(branchId)));
 
     [HttpGet("{id:int}")]
-    [RequirePermission(PermissionModules.Products, PermissionActions.View)]
+    [RequirePermission("Products.Packages", PermissionActions.View)]
     public async Task<IActionResult> GetById(int id, [FromQuery] int? businessId = null, [FromQuery] int? branchId = null)
     {
         var package = await _packages.GetByIdAsync(id, this.ResolveBusinessId(businessId), this.ResolveBranchId(branchId));
@@ -38,7 +38,7 @@ public class ProductPackagesController : ControllerBase
     }
 
     [HttpPost]
-    [RequirePermission(PermissionModules.Products, PermissionActions.Create)]
+    [RequirePermission("Products.Packages", PermissionActions.Create)]
     public async Task<IActionResult> Create([FromBody] SavePackageDto dto)
     {
         try
@@ -54,7 +54,7 @@ public class ProductPackagesController : ControllerBase
     }
 
     [HttpPut("{id:int}")]
-    [RequirePermission(PermissionModules.Products, PermissionActions.Edit)]
+    [RequirePermission("Products.Packages", PermissionActions.Edit)]
     public async Task<IActionResult> Update(int id, [FromBody] SavePackageDto dto)
     {
         try
@@ -70,7 +70,7 @@ public class ProductPackagesController : ControllerBase
     }
 
     [HttpDelete("{id:int}")]
-    [RequirePermission(PermissionModules.Products, PermissionActions.Delete)]
+    [RequirePermission("Products.Packages", PermissionActions.Delete)]
     public async Task<IActionResult> Delete(int id, [FromQuery] int? businessId = null, [FromQuery] int? branchId = null)
     {
         try

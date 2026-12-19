@@ -37,7 +37,7 @@ const emptyLine = (): DraftLine => ({ productId: 0, quantity: 1, unitId: null })
 const PackingPage: React.FC = () => {
   const { user } = useAuth();
   const { showConfirm } = useConfirmDialog();
-  const { selectedBranchId, canAdd, canRemove, getWriteBlockMessage } = useModuleCrudAccess('Products');
+  const { selectedBranchId, canAdd, canRemove, getWriteBlockMessage } = useModuleCrudAccess('Products.Packing');
   const branchId = hasBranchContext(selectedBranchId) && selectedBranchId !== null ? selectedBranchId : 0;
   const businessId = (user as { businessId?: number })?.businessId ?? 1;
   const productSettings = useModuleSettings('product', branchId > 0 ? branchId : undefined);
