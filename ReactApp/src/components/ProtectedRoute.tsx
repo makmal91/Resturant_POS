@@ -29,6 +29,17 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   const hasModulePermission = usePermissionStore(
     (state) => !module || state.can(module, action),
   )
+  // Where to send a user who may not open this page: the dashboard if they have it, otherwise the first
+  // screen they are allowed to use (so a POS-only user lands on POS, not on an error page).
+  const fallbackPath = usePermissionStore((state) =>
+    state.can('Dashboard', 'view')
+      ? '/'
+      : state.can('POS Billing', 'view')
+        ? '/pos'
+        : state.can('Orders', 'view')
+          ? '/orders'
+          : '/',
+  )
   const roleHasFeature = usePermissionStore((state) => !feature || state.hasFeature(feature))
   const { stockFeatureEnabled, loading: stockSettingsLoading } = useStockTrackingSettings(
     selectedBranchId && selectedBranchId > 0 ? selectedBranchId : undefined,
@@ -133,7 +144,14 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   }
 
   if (!hasModulePermission || !hasFeatureAccess || !restaurantAllowed) {
-    return <Navigate to="/" replace />
+    if (fallbackPath === location.pathname) {
+      return (
+        <div className="flex min-h-[40vh] items-center justify-center px-4">
+          <p className="text-center text-sm text-gray-600">You do not have access to any page. Please contact your administrator.</p>
+        </div>
+      )
+    }
+    return <Navigate to={fallbackPath} replace />
   }
 
   return <>{children}</>

@@ -136,11 +136,21 @@ public class KitchenOrderService : IKitchenOrderService
 
         if (distinct.Count > 0)
         {
+            // Counter orders (no table) are paid first and cooked after: keep them on the kitchen screen
+            // unless the business turned that off.
+            var keepOpen = invoice.TableOrderId is not > 0 &&
+                await _moduleSettings.GetBool(
+                    ModuleSettingKeys.Restaurant,
+                    ModuleSettingKeys.RestaurantSettings.CounterOrderStaysInKitchen,
+                    invoice.BranchId);
+
             foreach (var ticket in distinct)
             {
                 ticket.OrderId = invoice.Id;
                 if (invoice.TableOrderId is > 0)
                     ticket.TableOrderId ??= invoice.TableOrderId;
+                if (keepOpen)
+                    continue;
                 ticket.Status = KitchenOrderStatus.Ready;
                 foreach (var item in ticket.Items)
                     item.Status = KitchenOrderStatus.Ready;
@@ -273,6 +283,7 @@ public class KitchenOrderService : IKitchenOrderService
 
         var orders = await _context.KitchenOrders
             .AsNoTracking()
+            .Include(o => o.TableOrder).ThenInclude(t => t!.Table)
             .Include(o => o.Items)
                 .ThenInclude(i => i.Product)
                     .ThenInclude(p => p!.KitchenSection)
@@ -292,6 +303,7 @@ public class KitchenOrderService : IKitchenOrderService
                     KitchenOrderId = o.Id,
                     SaleInvoiceId = o.OrderId,
                     TableOrderId = o.TableOrderId,
+                    TableName = o.TableOrder?.Table?.Name,
                     TicketNo = string.IsNullOrWhiteSpace(o.TicketNo) ? $"K-{o.Id}" : o.TicketNo,
                     ProductId = i.ProductId,
                     ProductName = i.Product?.ProductName ?? $"Product #{i.ProductId}",
@@ -331,7 +343,7 @@ public class KitchenOrderService : IKitchenOrderService
             throw new InvalidOperationException("Kitchen Order is disabled.");
 
         var item = await _context.KitchenOrderItems
-            .Include(i => i.KitchenOrder)
+            .Include(i => i.KitchenOrder).ThenInclude(o => o.TableOrder).ThenInclude(t => t!.Table)
             .Include(i => i.Product)
                 .ThenInclude(p => p.KitchenSection)
             .FirstOrDefaultAsync(i =>
@@ -350,6 +362,7 @@ public class KitchenOrderService : IKitchenOrderService
             KitchenOrderId = item.KitchenOrderId,
             SaleInvoiceId = item.KitchenOrder.OrderId,
             TableOrderId = item.KitchenOrder.TableOrderId,
+            TableName = item.KitchenOrder.TableOrder?.Table?.Name,
             TicketNo = string.IsNullOrWhiteSpace(item.KitchenOrder.TicketNo)
                 ? $"K-{item.KitchenOrderId}"
                 : item.KitchenOrder.TicketNo,
@@ -404,6 +417,7 @@ public class KitchenOrderService : IKitchenOrderService
         var order = await _context.KitchenOrders
             .AsNoTracking()
             .Include(o => o.Order)
+            .Include(o => o.TableOrder!).ThenInclude(t => t.Table)
             .Include(o => o.Items)
                 .ThenInclude(i => i.Product)
                     .ThenInclude(p => p!.KitchenSection)
@@ -445,6 +459,7 @@ public class KitchenOrderService : IKitchenOrderService
                     ? $"T-{order.TableOrder.Table.TableNumber:D2}"
                     : order.TableOrder.Table.Name)
                 : null,
+            WaiterName = string.IsNullOrWhiteSpace(order.TableOrder?.WaiterName) ? null : order.TableOrder!.WaiterName,
             Sections = sections
         };
     }

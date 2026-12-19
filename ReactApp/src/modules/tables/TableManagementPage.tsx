@@ -289,7 +289,7 @@ const TableManagementPage: React.FC = () => {
 
   return (
     <div className="flex h-[calc(100vh-4rem)] min-h-0 flex-col bg-slate-50">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-3">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-3 py-3 sm:px-5">
         <div>
           <h1 className="text-xl font-bold text-gray-900">Table Management</h1>
           <p className="text-xs text-gray-500">Floor view · tap a table to act</p>
@@ -353,8 +353,8 @@ const TableManagementPage: React.FC = () => {
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1 gap-0">
-        <div className="min-h-0 flex-1 overflow-y-auto p-5">
+      <div className="flex min-h-0 flex-1 flex-col gap-0 lg:flex-row">
+        <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
           {loading ? (
             <p className="text-sm text-gray-500">Loading floor...</p>
           ) : tables.length === 0 ? (
@@ -405,7 +405,9 @@ const TableManagementPage: React.FC = () => {
           )}
         </div>
 
-        <aside className="flex w-full max-w-md shrink-0 flex-col border-l border-slate-200 bg-white">
+        <aside
+          className={`${selected ? 'flex' : 'hidden lg:flex'} max-h-[60%] min-h-0 w-full flex-col overflow-y-auto border-t border-slate-200 bg-white lg:max-h-none lg:max-w-md lg:shrink-0 lg:border-l lg:border-t-0`}
+        >
           {!selected ? (
             <div className="flex flex-1 items-center justify-center p-6 text-sm text-slate-500">
               Select a table to open, reserve, or manage its order.

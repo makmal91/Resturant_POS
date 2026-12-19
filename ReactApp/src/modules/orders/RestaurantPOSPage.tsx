@@ -15,6 +15,8 @@ import {
   type PosSearchGroup,
   type SaleInvoiceDto,
   groupRowToLookup,
+  lookupToCartItem,
+  computeLineTotal,
   validateCartStock,
 } from '../pos/posService';
 import CategoriesSidebar from './components/CategoriesSidebar';
@@ -24,7 +26,7 @@ import { useRestaurantCategories } from './hooks/useRestaurantCategories';
 import { useCategoryProducts } from './hooks/useCategoryProducts';
 import { useCategoryProductCounts } from './hooks/useCategoryProductCounts';
 import { POS_INTERACTION, POS_THEME } from './theme';
-import { fireKitchenFromCart, maybePrintKot, maybePrintKotForSale } from '../kitchen/maybePrintKot';
+import { fireKitchenFromCart, maybePrintKot } from '../kitchen/maybePrintKot';
 import { tableService, type FloorTable } from '../tables/tableService';
 import WaiterSelect from '../pos/WaiterSelect';
 import {
@@ -64,7 +66,10 @@ const RestaurantPOSPage: React.FC = () => {
     isRestaurantMode,
     enableTableManagement,
     enableKitchenOrder,
-    enableKotPrint: kotPrintEnabled,
+    kotPrintOnSend,
+    kotPrintOnPay,
+    kotAutoSendOnPay,
+    autoPrintReceipt,
     enableWaiter,
     enableBatchTracking: batchTrackingSetting,
     enableExpiryTracking,
@@ -93,6 +98,8 @@ const RestaurantPOSPage: React.FC = () => {
   const [orderType, setOrderType] = useState<OrderType>('Takeaway');
   const [floorTables, setFloorTables] = useState<FloorTable[]>([]);
   const [selectedTableId, setSelectedTableId] = useState<number>(0);
+  // Below the lg breakpoint the menu and the order are separate panes instead of three columns.
+  const [mobilePane, setMobilePane] = useState<'menu' | 'order'>('menu');
   const [activeTableOrderId, setActiveTableOrderId] = useState<number>(0);
   const [lastKitchenOrderId, setLastKitchenOrderId] = useState<number>(0);
   const [kitchenBusy, setKitchenBusy] = useState(false);
@@ -148,8 +155,103 @@ const RestaurantPOSPage: React.FC = () => {
     };
   }, [enableTableManagement, activeBranchId]);
 
+  // How much of each cart line has already gone to the table order / kitchen, so pressing
+  // "Send to Kitchen" again only sends what was added since (not the whole cart a second time).
+  const sentQtyRef = useRef<Record<string, number>>({});
+  // KOTs already printed (on Send), so Pay does not print the same ticket a second time.
+  const printedKotRef = useRef<Set<number>>(new Set());
+  const lineKey = (c: { productId: number; variantId?: number | null; unitId?: number | null; itemNote?: string | null }) =>
+    `${c.productId}|${c.variantId ?? 0}|${c.unitId ?? 0}|${c.itemNote ?? ''}`;
+
+  useEffect(() => {
+    sentQtyRef.current = {};
+  }, [selectedTableId, orderType]);
+
+  useEffect(() => {
+    if (cart.length === 0) sentQtyRef.current = {};
+  }, [cart.length]);
+
+  const refreshFloor = useCallback(async () => {
+    if (!enableTableManagement || activeBranchId <= 0) return;
+    try {
+      setFloorTables(await tableService.getFloor(activeBranchId));
+    } catch {
+      // Keep the last known floor.
+    }
+  }, [enableTableManagement, activeBranchId]);
+
+  // Picking an occupied table brings its open order into the cart, so the waiter can see what the table
+  // already has, add to it, and bill it. Loaded lines count as already sent to the kitchen.
+  const loadedTableRef = useRef<number>(0);
+  useEffect(() => {
+    if (!enableTableManagement || orderType !== 'Dine-in' || !selectedTableId || !warehouseId) {
+      loadedTableRef.current = 0;
+      return;
+    }
+    const table = floorTables.find((t) => t.id === selectedTableId);
+    if (!table?.activeOrderId || loadedTableRef.current === selectedTableId) return;
+    loadedTableRef.current = selectedTableId;
+    let cancelled = false;
+
+    const load = async () => {
+      try {
+        const order = await tableService.getOrder(selectedTableId, activeBranchId);
+        const loaded = new Map<string, import('../pos/posService').CartItem>();
+        for (const row of order.items) {
+          const res = await posService.searchProductsGrouped(row.productName, activeBranchId, warehouseId);
+          const group = res.data.find((g) => g.productId === row.productId);
+          if (!group) continue;
+          const variant = row.variantId != null ? group.variants.find((v) => v.variantId === row.variantId) ?? null : null;
+          const base = lookupToCartItem(groupRowToLookup(group, variant, pricingType), pricingType, row.unitId ?? null);
+          const existing = loaded.get(base.cartKey);
+          const quantity = (existing?.quantity ?? 0) + row.qty;
+          const item = {
+            ...base,
+            quantity,
+            unitPrice: row.unitPrice,
+            discountAmount: (existing?.discountAmount ?? 0) + (row.discountAmount ?? 0),
+            taxPercent: row.taxPercent ?? base.taxPercent,
+            itemNote: row.itemNote ?? null,
+          };
+          loaded.set(base.cartKey, { ...item, lineTotal: computeLineTotal(item) });
+        }
+        if (cancelled || loaded.size === 0) return;
+
+        const sent: Record<string, number> = {};
+        for (const item of loaded.values()) sent[lineKey(item)] = item.quantity;
+        sentQtyRef.current = sent;
+        setCart((prev) => {
+          const merged = [...loaded.values()].map((l) => {
+            const extra = prev.find((c) => c.cartKey === l.cartKey);
+            if (!extra) return l;
+            const item = { ...l, quantity: l.quantity + extra.quantity };
+            return { ...item, lineTotal: computeLineTotal(item) };
+          });
+          const rest = prev.filter((c) => !loaded.has(c.cartKey));
+          return [...merged, ...rest];
+        });
+        setActiveTableOrderId(order.id);
+        setInfoMessage(`Loaded ${order.tableName || 'table'} order (${order.items.length} lines). New items are sent to the kitchen when you press Send.`);
+      } catch (err) {
+        loadedTableRef.current = 0;
+        if (!cancelled) setError(getApiErrorMessage(err, 'Could not load the table order.'));
+      }
+    };
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedTableId, orderType, warehouseId, floorTables, enableTableManagement, activeBranchId, pricingType, setCart]);
+
   const handleSendToKitchen = useCallback(async () => {
     if (!enableKitchenOrder || cart.length === 0 || activeBranchId <= 0) return;
+    const pending = cart
+      .map((c) => ({ line: c, qty: c.quantity - (sentQtyRef.current[lineKey(c)] ?? 0) }))
+      .filter((x) => x.qty > 0);
+    if (pending.length === 0) {
+      setInfoMessage('Nothing new to send. These items are already with the kitchen.');
+      return;
+    }
     if (enableTableManagement && orderType === 'Dine-in' && !selectedTableId) {
       setError('Select a table for dine-in before sending to kitchen.');
       return;
@@ -167,22 +269,26 @@ const RestaurantPOSPage: React.FC = () => {
         }
         const updated = await tableService.addItems(
           order.id,
-          cart.map((c) => ({
+          pending.map(({ line: c, qty }) => ({
             productId: c.productId,
             variantId: c.variantId,
             unitId: c.unitId,
-            qty: c.quantity,
+            qty,
             unitPrice: c.unitPrice,
-            discountAmount: c.discountAmount,
+            // Line discount is for the whole line; only pass the share that matches the new quantity.
+            discountAmount: c.quantity > 0 ? (c.discountAmount * qty) / c.quantity : 0,
             taxPercent: c.taxPercent,
             itemNote: c.itemNote,
           })),
           activeBranchId
         );
+        for (const { line } of pending) sentQtyRef.current[lineKey(line)] = line.quantity;
         setActiveTableOrderId(updated.id);
+        void refreshFloor();
         if (updated.firedKitchenOrderId) {
           setLastKitchenOrderId(updated.firedKitchenOrderId);
-          if (kotPrintEnabled) {
+          if (kotPrintOnSend) {
+            printedKotRef.current.add(updated.firedKitchenOrderId);
             await maybePrintKot(updated.firedKitchenOrderId, activeBranchId, true);
           }
           setInfoMessage(`Sent to kitchen (#${updated.firedKitchenOrderId}).`);
@@ -196,15 +302,19 @@ const RestaurantPOSPage: React.FC = () => {
         businessId,
         branchId: activeBranchId,
         tableOrderId: null,
-        kotPrintEnabled,
-        items: cart.map((c) => ({
+        kotPrintEnabled: kotPrintOnSend,
+        items: pending.map(({ line: c, qty }) => ({
           productId: c.productId,
-          qty: c.quantity,
+          qty,
           notes: c.itemNote,
         })),
       });
       if (result.ok) {
-        if (result.kitchenOrderId) setLastKitchenOrderId(result.kitchenOrderId);
+        for (const { line } of pending) sentQtyRef.current[lineKey(line)] = line.quantity;
+        if (result.kitchenOrderId) {
+          setLastKitchenOrderId(result.kitchenOrderId);
+          if (kotPrintOnSend) printedKotRef.current.add(result.kitchenOrderId);
+        }
         setInfoMessage(result.message);
       } else setError(result.message);
     } catch (err) {
@@ -220,7 +330,7 @@ const RestaurantPOSPage: React.FC = () => {
     orderType,
     selectedTableId,
     businessId,
-    kotPrintEnabled,
+    kotPrintOnSend,
     setError,
   ]);
 
@@ -408,6 +518,7 @@ const RestaurantPOSPage: React.FC = () => {
     try {
       const isCreditSale = method === 'Credit';
       let tableOrderId: number | null = activeTableOrderId > 0 ? activeTableOrderId : null;
+      let tableFiredId: number | null = null;
       if (
         enableTableManagement &&
         orderType === 'Dine-in' &&
@@ -420,7 +531,7 @@ const RestaurantPOSPage: React.FC = () => {
         } catch {
           const order = await tableService.open(selectedTableId, undefined, activeBranchId);
           tableOrderId = order.id;
-          await tableService.addItems(
+          const added = await tableService.addItems(
             order.id,
             cart.map((c) => ({
               productId: c.productId,
@@ -434,6 +545,64 @@ const RestaurantPOSPage: React.FC = () => {
             })),
             activeBranchId
           );
+          // The whole cart was just added (and fired) to the new table order.
+          for (const c of cart) sentQtyRef.current[lineKey(c)] = c.quantity;
+          if (added.firedKitchenOrderId) tableFiredId = added.firedKitchenOrderId;
+        }
+      }
+
+      // Counter orders (takeaway / delivery): optionally send the items nobody sent yet to the kitchen now.
+      let kitchenOrderIdForSale: number | null = tableFiredId ?? (lastKitchenOrderId > 0 ? lastKitchenOrderId : null);
+      const isTableOrder = tableOrderId != null || (enableTableManagement && orderType === 'Dine-in' && selectedTableId > 0);
+      if (kotAutoSendOnPay && enableKitchenOrder && !isTableOrder) {
+        const pending = cart
+          .map((c) => ({ line: c, qty: c.quantity - (sentQtyRef.current[lineKey(c)] ?? 0) }))
+          .filter((x) => x.qty > 0);
+        if (pending.length > 0) {
+          try {
+            const fired = await fireKitchenFromCart({
+              businessId,
+              branchId: activeBranchId,
+              tableOrderId: null,
+              kotPrintEnabled: false,
+              items: pending.map(({ line: c, qty }) => ({ productId: c.productId, qty, notes: c.itemNote })),
+            });
+            if (fired.ok && fired.kitchenOrderId) {
+              kitchenOrderIdForSale = fired.kitchenOrderId;
+              for (const { line } of pending) sentQtyRef.current[lineKey(line)] = line.quantity;
+            }
+          } catch {
+            // Never block the sale because the kitchen could not be reached.
+          }
+        }
+      }
+
+      // Dine-in: optionally send what was added at the table but never sent, before the bill closes the table.
+      if (kotAutoSendOnPay && enableKitchenOrder && tableOrderId != null && tableFiredId == null) {
+        const pending = cart
+          .map((c) => ({ line: c, qty: c.quantity - (sentQtyRef.current[lineKey(c)] ?? 0) }))
+          .filter((x) => x.qty > 0);
+        if (pending.length > 0) {
+          try {
+            const updated = await tableService.addItems(
+              tableOrderId,
+              pending.map(({ line: c, qty }) => ({
+                productId: c.productId,
+                variantId: c.variantId,
+                unitId: c.unitId,
+                qty,
+                unitPrice: c.unitPrice,
+                discountAmount: c.quantity > 0 ? (c.discountAmount * qty) / c.quantity : 0,
+                taxPercent: c.taxPercent,
+                itemNote: c.itemNote,
+              })),
+              activeBranchId
+            );
+            for (const { line } of pending) sentQtyRef.current[lineKey(line)] = line.quantity;
+            if (updated.firedKitchenOrderId) kitchenOrderIdForSale = updated.firedKitchenOrderId;
+          } catch {
+            // Never block the sale because the kitchen could not be reached.
+          }
         }
       }
 
@@ -454,7 +623,7 @@ const RestaurantPOSPage: React.FC = () => {
         businessId,
         branchId: activeBranchId,
         tableOrderId,
-        kitchenOrderId: lastKitchenOrderId > 0 ? lastKitchenOrderId : null,
+        kitchenOrderId: kitchenOrderIdForSale,
         items: cart.map((c) => ({
           productId: c.productId,
           variantId: c.variantId,
@@ -475,9 +644,13 @@ const RestaurantPOSPage: React.FC = () => {
       setActiveTableOrderId(0);
       setLastKitchenOrderId(0);
       setSelectedTableId(0);
+      void refreshFloor();
       setDiscountInput('0');
       resetCustomer();
-      void maybePrintKotForSale(res.data.id, activeBranchId, kotPrintEnabled);
+      if (kotPrintOnPay && kitchenOrderIdForSale && !printedKotRef.current.has(kitchenOrderIdForSale)) {
+        printedKotRef.current.add(kitchenOrderIdForSale);
+        void maybePrintKot(kitchenOrderIdForSale, activeBranchId, true);
+      }
     } catch (err) {
       setError(getApiErrorMessage(err, 'Failed to save invoice. Please try again.'));
       setShowPayment(false);
@@ -554,8 +727,8 @@ const RestaurantPOSPage: React.FC = () => {
 
   return (
     <>
-      <div className="flex flex-col h-screen overflow-hidden" style={{ backgroundColor: POS_THEME.background }}>
-        <header className="flex-shrink-0 bg-white border-b border-gray-200 px-4 py-3">
+      <div className="flex flex-col h-screen h-[100dvh] overflow-hidden" style={{ backgroundColor: POS_THEME.background }}>
+        <header className="flex-shrink-0 bg-white border-b border-gray-200 px-3 py-2 sm:px-4 sm:py-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <Link
@@ -579,15 +752,15 @@ const RestaurantPOSPage: React.FC = () => {
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto">
               {isRestaurantMode && orderTypes.length > 0 && (
-                <div className="flex items-center gap-1 p-1 rounded-xl border border-gray-200 bg-white">
+                <div className="flex w-full items-center gap-1 p-1 rounded-xl border border-gray-200 bg-white sm:w-auto">
                   {orderTypes.map((type) => (
                     <button
                       key={type}
                       type="button"
                       onClick={() => setOrderType(type)}
-                      className={`min-h-[40px] px-3 rounded-lg text-sm font-medium ${POS_INTERACTION.button} ${
+                      className={`min-h-[40px] flex-1 px-3 rounded-lg text-sm font-medium sm:flex-none ${POS_INTERACTION.button} ${
                         orderType === type
                           ? 'text-white'
                           : 'text-gray-600 hover:bg-gray-50'
@@ -604,7 +777,7 @@ const RestaurantPOSPage: React.FC = () => {
                   value={selectedTableId || ''}
                   onChange={(e) => setSelectedTableId(Number(e.target.value) || 0)}
                   disabled={orderType !== 'Dine-in'}
-                  className="min-h-[40px] rounded-lg border border-gray-200 bg-white px-2 text-sm disabled:opacity-40"
+                  className="min-h-[40px] min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-2 text-sm disabled:opacity-40 lg:flex-none"
                   title="Select table"
                 >
                   <option value="">Table…</option>
@@ -616,7 +789,7 @@ const RestaurantPOSPage: React.FC = () => {
                 </select>
               )}
               {enableWaiter && (
-                <div className="min-w-[160px]">
+                <div className="min-w-[140px] flex-1 lg:flex-none">
                   <WaiterSelect
                     branchId={activeBranchId}
                     value={waiterId}
@@ -649,58 +822,83 @@ const RestaurantPOSPage: React.FC = () => {
           </div>
         )}
 
-        <div className="flex flex-1 min-h-0 gap-3 p-3">
-          <CategoriesSidebar
-            categories={categories}
-            filteredCategories={filteredCategories}
-            categoryCounts={categoryCounts}
-            selectedCategoryId={selectedCategoryId}
-            categorySearch={categorySearch}
-            loading={categoriesLoading}
-            onCategorySearchChange={handleCategorySearchChange}
-            onSelectCategory={handleSelectCategory}
-          />
+        <div className="flex flex-1 min-h-0 min-w-0 flex-col gap-2 p-2 sm:p-3 lg:flex-row lg:gap-3">
+          {/* Menu pane (categories + products) */}
+          <div className={`${mobilePane === 'menu' ? 'flex' : 'hidden'} min-h-0 min-w-0 flex-1 flex-col gap-2 lg:flex lg:flex-row lg:gap-3`}>
+            <CategoriesSidebar
+              categories={categories}
+              filteredCategories={filteredCategories}
+              categoryCounts={categoryCounts}
+              selectedCategoryId={selectedCategoryId}
+              categorySearch={categorySearch}
+              loading={categoriesLoading}
+              onCategorySearchChange={handleCategorySearchChange}
+              onSelectCategory={handleSelectCategory}
+            />
 
-          <ProductsGrid
-            categoryName={selectedCategoryName}
-            products={products}
-            filteredProducts={filteredProducts}
-            productSearch={productSearch}
-            loading={productsLoading}
-            addingProductId={addingProductId}
-            branchId={activeBranchId}
-            productSearchRef={productSearchRef}
-            formatPrice={formatPrice}
-            onProductSearchChange={handleProductSearchChange}
-            onSelectProduct={handleProductClick}
-          />
+            <ProductsGrid
+              categoryName={selectedCategoryName}
+              products={products}
+              filteredProducts={filteredProducts}
+              productSearch={productSearch}
+              loading={productsLoading}
+              addingProductId={addingProductId}
+              branchId={activeBranchId}
+              productSearchRef={productSearchRef}
+              formatPrice={formatPrice}
+              onProductSearchChange={handleProductSearchChange}
+              onSelectProduct={handleProductClick}
+            />
 
-          <OrderPanel
-            orderType={orderType}
-            cart={cart}
-            cartItemCount={cartItemCount}
-            subtotalLabel={fmt(subTotal)}
-            totalLabel={fmt(grandTotal)}
-            taxLabel={fmt(totalTax)}
-            showTax={totalTax > 0}
-            heldCount={heldCount}
-            warehouseId={warehouseId}
-            cartStockError={cartStockError}
-            showKitchen={enableKitchenOrder}
-            kitchenBusy={kitchenBusy}
-            kitchenRequiresTable={enableTableManagement && orderType === 'Dine-in' && !selectedTableId}
-            batchTracking={batchTrackingEnabled}
-            showExpiry={enableExpiryTracking}
-            showMrp={enableMrp}
-            onIncreaseQty={handleIncreaseQty}
-            onDecreaseQty={handleDecreaseQty}
-            onRemove={removeFromCart}
-            onUpdateBatch={updateItemBatch}
-            onSendToKitchen={() => void handleSendToKitchen()}
-            onHold={handleHoldOrder}
-            onOpenHeld={openHeldOrders}
-            onPay={openPayment}
-          />
+            {cartItemCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setMobilePane('order')}
+                className="flex min-h-[48px] flex-shrink-0 items-center justify-between rounded-lg px-4 text-sm font-semibold text-white shadow-sm lg:hidden"
+                style={{ backgroundColor: POS_THEME.primary }}
+              >
+                <span>View order · {cartItemCount} {cartItemCount === 1 ? 'item' : 'items'}</span>
+                <span className="tabular-nums">{fmt(grandTotal)}</span>
+              </button>
+            )}
+          </div>
+
+          {/* Order pane */}
+          <div className={`${mobilePane === 'order' ? 'flex' : 'hidden'} min-h-0 min-w-0 flex-1 flex-col gap-2 lg:flex lg:flex-none`}>
+            <button
+              type="button"
+              onClick={() => setMobilePane('menu')}
+              className="flex min-h-[44px] flex-shrink-0 items-center gap-1 rounded-lg border border-gray-200 bg-white px-3 text-sm font-medium text-gray-700 lg:hidden"
+            >
+              ← Back to menu
+            </button>
+            <OrderPanel
+              orderType={orderType}
+              cart={cart}
+              cartItemCount={cartItemCount}
+              subtotalLabel={fmt(subTotal)}
+              totalLabel={fmt(grandTotal)}
+              taxLabel={fmt(totalTax)}
+              showTax={totalTax > 0}
+              heldCount={heldCount}
+              warehouseId={warehouseId}
+              cartStockError={cartStockError}
+              showKitchen={enableKitchenOrder}
+              kitchenBusy={kitchenBusy}
+              kitchenRequiresTable={enableTableManagement && orderType === 'Dine-in' && !selectedTableId}
+              batchTracking={batchTrackingEnabled}
+              showExpiry={enableExpiryTracking}
+              showMrp={enableMrp}
+              onIncreaseQty={handleIncreaseQty}
+              onDecreaseQty={handleDecreaseQty}
+              onRemove={removeFromCart}
+              onUpdateBatch={updateItemBatch}
+              onSendToKitchen={() => void handleSendToKitchen()}
+              onHold={handleHoldOrder}
+              onOpenHeld={openHeldOrders}
+              onPay={openPayment}
+            />
+          </div>
         </div>
       </div>
 
@@ -804,7 +1002,7 @@ const RestaurantPOSPage: React.FC = () => {
       {completedInvoice && (
         <ReceiptPrintModal
           invoice={completedInvoice}
-          autoPrint
+          autoPrint={autoPrintReceipt}
           onClose={() => setCompletedInvoice(null)}
           onNewSale={() => setCompletedInvoice(null)}
         />

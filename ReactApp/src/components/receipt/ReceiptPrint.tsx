@@ -51,7 +51,15 @@ const ReceiptPrint: React.FC<ReceiptPrintProps> = ({
   const headerPhone = branchPhone || business.phone;
   const headerEmail = branchEmail || business.email;
   const contactParts = [headerPhone, headerEmail].filter(Boolean);
-  const hasCustomer = Boolean(invoice.customerName?.trim());
+  const customerLabel = invoice.customerName?.trim() ?? '';
+  const isWalkIn = /^walk[\s-]*in/i.test(customerLabel);
+  const hasCustomer = Boolean(customerLabel) && (!isWalkIn || Boolean(invoice.customerPhone));
+  // "Order Type: Dine-in" is stored in notes by the restaurant POS; show it as its own line, not as a note.
+  const orderTypeMatch = /^Order Type:\s*(.+)$/i.exec(invoice.notes?.trim() ?? '');
+  const orderType = orderTypeMatch?.[1]?.trim() ?? '';
+  const footerNote = orderTypeMatch ? '' : invoice.notes?.trim() ?? '';
+  const totalQty = invoice.items.reduce((n, i) => n + (Number(i.quantity) || 0), 0);
+  const qtyLabel = (q: number) => (Number.isInteger(q) ? String(q) : formatReceiptAmount(q));
   const isMixed = invoice.paymentMethod === 'Mixed';
 
   const rootClass = [
@@ -103,6 +111,18 @@ const ReceiptPrint: React.FC<ReceiptPrintProps> = ({
               <span className="receipt-meta-value">{formatReceiptDateCompact(invoice.saleDate)}</span>
             </span>
           </div>
+          {(orderType || invoice.tableName) && (
+            <div className="receipt-meta-row">
+              <span className="receipt-meta-label">{orderType || 'Dine-in'}</span>
+              <span className="receipt-meta-value">{invoice.tableName ? `Table: ${invoice.tableName}` : ''}</span>
+            </div>
+          )}
+          {invoice.waiterName && (
+            <div className="receipt-meta-row">
+              <span className="receipt-meta-label">Waiter</span>
+              <span className="receipt-meta-value">{invoice.waiterName}</span>
+            </div>
+          )}
           {cashierName && (
             <div className="receipt-meta-row">
               <span className="receipt-meta-label">Cashier</span>
@@ -153,7 +173,7 @@ const ReceiptPrint: React.FC<ReceiptPrintProps> = ({
         </div>
 
         {invoice.items.map((item) => {
-          const sku = getItemSkuLabel(item);
+          const sku = layout === 'a4' ? getItemSkuLabel(item) : '';
           const discount = getItemDiscount(item);
           const variantLabel = [item.variantName, item.unitName].filter(Boolean).join(' · ');
 
@@ -172,7 +192,7 @@ const ReceiptPrint: React.FC<ReceiptPrintProps> = ({
                   </p>
                 )}
               </div>
-              <span className="receipt-item-qty receipt-col-qty">{formatReceiptAmount(item.quantity)}</span>
+              <span className="receipt-item-qty receipt-col-qty">{qtyLabel(item.quantity)}</span>
               <span className="receipt-item-price receipt-col-price">
                 {formatReceiptAmount(item.unitPrice)}
               </span>
@@ -188,6 +208,11 @@ const ReceiptPrint: React.FC<ReceiptPrintProps> = ({
           );
         })}
       </section>
+
+      <div className="receipt-item-count">
+        <span>{invoice.items.length} {invoice.items.length === 1 ? 'item' : 'items'}</span>
+        <span>Total qty: {qtyLabel(totalQty)}</span>
+      </div>
 
       <hr className="receipt-divider receipt-divider--solid" />
 
@@ -271,8 +296,8 @@ const ReceiptPrint: React.FC<ReceiptPrintProps> = ({
         </p>
         {business.slogan && <p>{business.slogan}</p>}
         {business.website && <p>{business.website}</p>}
-        {invoice.notes && (
-          <p style={{ marginTop: '0.35rem', fontSize: '0.88em' }}>Note: {invoice.notes}</p>
+        {footerNote && (
+          <p style={{ marginTop: '0.35rem', fontSize: '0.88em' }}>Note: {footerNote}</p>
         )}
 
         {barcodeText && (

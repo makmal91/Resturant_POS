@@ -22,7 +22,7 @@ public class KitchenController : ControllerBase
     }
 
     [HttpGet("sections")]
-    [RequirePermission(PermissionModules.PosBilling, PermissionActions.View)]
+    [RequirePermission(PermissionModules.PosKitchen, PermissionActions.View)]
     public async Task<IActionResult> GetSections([FromQuery] int? businessId = null, [FromQuery] int? branchId = null)
     {
         var resolvedBusinessId = this.ResolveBusinessId(businessId);
@@ -32,7 +32,7 @@ public class KitchenController : ControllerBase
     }
 
     [HttpGet("board")]
-    [RequirePermission(PermissionModules.PosBilling, PermissionActions.View)]
+    [RequirePermission(PermissionModules.PosKitchen, PermissionActions.View)]
     public async Task<IActionResult> GetBoard([FromQuery] int? businessId = null, [FromQuery] int? branchId = null)
     {
         var resolvedBusinessId = this.ResolveBusinessId(businessId);
@@ -42,7 +42,7 @@ public class KitchenController : ControllerBase
     }
 
     [HttpGet("orders")]
-    [RequirePermission(PermissionModules.PosBilling, PermissionActions.View)]
+    [RequirePermission(PermissionModules.PosKitchen, PermissionActions.View)]
     public async Task<IActionResult> GetOrders([FromQuery] int? businessId = null, [FromQuery] int? branchId = null)
         => await GetBoard(businessId, branchId);
 
@@ -99,7 +99,7 @@ public class KitchenController : ControllerBase
     }
 
     [HttpPut("items/{itemId:int}/status")]
-    [RequirePermission(PermissionModules.PosBilling, PermissionActions.Edit)]
+    [RequirePermission(PermissionModules.PosKitchen, PermissionActions.Edit)]
     public async Task<IActionResult> UpdateItemStatus(
         int itemId,
         [FromBody] UpdateKitchenStatusRequest request,
@@ -124,7 +124,7 @@ public class KitchenController : ControllerBase
     }
 
     [HttpPut("orders/{kitchenOrderId:int}/status")]
-    [RequirePermission(PermissionModules.PosBilling, PermissionActions.Edit)]
+    [RequirePermission(PermissionModules.PosKitchen, PermissionActions.Edit)]
     public async Task<IActionResult> UpdateOrderStatus(
         int kitchenOrderId,
         [FromBody] UpdateKitchenStatusRequest request,

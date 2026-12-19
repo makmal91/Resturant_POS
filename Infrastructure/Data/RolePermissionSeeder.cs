@@ -76,7 +76,7 @@ public static class RolePermissionSeeder
             }
         }
 
-        await EnsureCashierDashboardAccessAsync(context, logger);
+        await EnsureSubModulePermissionsAsync(context, logger);
         await BackfillRolePermissionModuleIdsAsync(context, logger);
     }
 
@@ -116,57 +116,75 @@ public static class RolePermissionSeeder
         }
     }
 
-    private static async Task EnsureCashierDashboardAccessAsync(POSDbContext context, ILogger logger)
+    // Sub-screens that used to be visible just because their parent module was granted. They now need their
+    // own permission, so roles that already had the parent get a matching row once (never overwritten later).
+    private static readonly (string Child, string Parent)[] SubModuleParents =
+    [
+        ("POS Billing.Tables", PermissionModules.PosBilling),
+        ("POS Billing.Kitchen", PermissionModules.PosBilling),
+        ("CashFlow.Ledger", PermissionModules.CashFlow),
+        ("CashFlow.Summary", PermissionModules.CashFlow),
+        ("CashFlow.JournalVoucher", PermissionModules.CashFlow),
+        ("StockReports.ByUnit", PermissionModules.StockReports),
+        ("System Settings.Modules", PermissionModules.SystemSettings),
+        ("PartyLedger.PaySupplier", PermissionModules.PartyLedger),
+        ("PartyLedger.CustomerLedger", PermissionModules.PartyLedger),
+        ("PartyLedger.SupplierLedger", PermissionModules.PartyLedger),
+    ];
+
+    private static async Task EnsureSubModulePermissionsAsync(POSDbContext context, ILogger logger)
     {
         try
         {
-            var cashierRole = await context.Roles
+            var modules = await context.PermissionModules
                 .AsNoTracking()
-                .FirstOrDefaultAsync(r => !r.IsDeleted && r.Name == RoleNames.Cashier);
+                .Where(m => !m.IsDeleted)
+                .Select(m => new { m.Id, m.ModuleKey })
+                .ToListAsync();
+            var idByKey = modules.Where(m => !string.IsNullOrEmpty(m.ModuleKey))
+                .GroupBy(m => m.ModuleKey, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First().Id, StringComparer.OrdinalIgnoreCase);
 
-            if (cashierRole == null)
-                return;
+            var rows = await context.RolePermissions.IgnoreQueryFilters().Where(rp => !rp.IsDeleted).ToListAsync();
 
-            var dashboardModule = await context.PermissionModules
-                .AsNoTracking()
-                .FirstOrDefaultAsync(m => !m.IsDeleted && m.ModuleKey == PermissionModules.Dashboard);
-
-            var dashboardPerm = await context.RolePermissions
-                .IgnoreQueryFilters()
-                .FirstOrDefaultAsync(rp =>
-                    rp.RoleId == cashierRole.Id &&
-                    (rp.ModuleName == PermissionModules.Dashboard ||
-                     (dashboardModule != null && rp.ModuleId == dashboardModule.Id)));
-
-            if (dashboardPerm == null)
+            foreach (var (child, parent) in SubModuleParents)
             {
-                await context.RolePermissions.AddAsync(new RolePermission
+                idByKey.TryGetValue(child, out var childId);
+                foreach (var roleRows in rows.GroupBy(r => r.RoleId))
                 {
-                    RoleId = cashierRole.Id,
-                    ModuleId = dashboardModule?.Id,
-                    ModuleName = PermissionModules.Dashboard,
-                    CanView = true,
-                    CanCreate = false,
-                    CanEdit = false,
-                    CanDelete = false,
-                    CanExport = false,
-                    CanUpload = false,
-                    IsDeleted = false,
-                    CreatedAt = DateTime.UtcNow
-                });
-            }
-            else if (!dashboardPerm.CanView || dashboardPerm.IsDeleted)
-            {
-                dashboardPerm.CanView = true;
-                dashboardPerm.IsDeleted = false;
-                dashboardPerm.UpdatedAt = DateTime.UtcNow;
+                    var parentRow = roleRows.FirstOrDefault(r =>
+                        string.Equals(r.ModuleName, parent, StringComparison.OrdinalIgnoreCase));
+                    if (parentRow == null || !parentRow.CanView)
+                        continue;
+
+                    var hasChild = roleRows.Any(r =>
+                        string.Equals(r.ModuleName, child, StringComparison.OrdinalIgnoreCase) ||
+                        (childId != 0 && r.ModuleId == childId));
+                    if (hasChild)
+                        continue;
+
+                    await context.RolePermissions.AddAsync(new RolePermission
+                    {
+                        RoleId = roleRows.Key,
+                        ModuleId = childId == 0 ? null : childId,
+                        ModuleName = child,
+                        CanView = parentRow.CanView,
+                        CanCreate = parentRow.CanCreate,
+                        CanEdit = parentRow.CanEdit,
+                        CanDelete = parentRow.CanDelete,
+                        CanExport = parentRow.CanExport,
+                        CanUpload = parentRow.CanUpload,
+                        IsDeleted = false,
+                        CreatedAt = DateTime.UtcNow
+                    });
+                }
             }
 
             await context.SaveChangesAsync();
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Failed to ensure cashier dashboard access.");
+            logger.LogWarning(ex, "Failed to ensure sub-module permissions.");
         }
     }
 
@@ -231,9 +249,6 @@ public static class RolePermissionSeeder
             return PermissionModules.All
                 .Select(module =>
                 {
-                    if (string.Equals(module, PermissionModules.Dashboard, StringComparison.OrdinalIgnoreCase))
-                        return (module, true, false, false, false, false, false);
-
                     if (string.Equals(module, PermissionModules.PosBilling, StringComparison.OrdinalIgnoreCase))
                         return (module, true, true, false, false, false, false);
 

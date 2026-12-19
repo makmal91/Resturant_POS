@@ -118,7 +118,7 @@ const KitchenScreenPage: React.FC = () => {
             setLoading(true);
             void loadBoard();
           }}
-          className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          className="min-h-[40px] rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 sm:min-h-0"
         >
           Refresh
         </button>
@@ -152,6 +152,11 @@ const KitchenScreenPage: React.FC = () => {
                   <li key={item.itemId} className="px-4 py-3 space-y-2">
                     <div className="flex items-start justify-between gap-2">
                       <div>
+                        {item.tableName && (
+                          <span className="mb-1 inline-block rounded bg-slate-800 px-2 py-0.5 text-xs font-semibold text-white">
+                            {item.tableName}
+                          </span>
+                        )}
                         <p className="font-medium text-slate-900">
                           <span className="mr-2 inline-block min-w-[1.5rem] text-slate-500">
                             {Number.isInteger(item.qty) ? item.qty : item.qty.toFixed(2)}×
@@ -216,7 +221,7 @@ const StatusBtn: React.FC<{
     type="button"
     disabled={disabled}
     onClick={onClick}
-    className={`rounded px-2.5 py-1 text-xs font-medium disabled:opacity-50 ${
+    className={`min-h-[40px] rounded px-3.5 py-1.5 text-sm font-medium disabled:opacity-50 sm:min-h-0 sm:px-2.5 sm:py-1 sm:text-xs ${
       primary
         ? 'bg-emerald-600 text-white hover:bg-emerald-700'
         : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'

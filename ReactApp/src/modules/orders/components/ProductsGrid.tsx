@@ -33,8 +33,8 @@ const ProductsGrid: React.FC<ProductsGridProps> = React.memo(
     onSelectProduct,
   }) => (
     <main className="flex-1 min-w-0 flex flex-col min-h-0 rounded-lg border border-gray-200 bg-white overflow-hidden">
-      <div className="p-4 border-b border-gray-200">
-        <div className="mb-3">
+      <div className="p-3 sm:p-4 border-b border-gray-200">
+        <div className="mb-2 sm:mb-3">
           <h2 className="text-base font-semibold text-gray-900">{categoryName}</h2>
           <p className="text-xs text-gray-500 mt-0.5">
             {filteredProducts.length} of {products.length} products
@@ -49,7 +49,7 @@ const ProductsGrid: React.FC<ProductsGridProps> = React.memo(
         />
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className="flex-1 overflow-y-auto p-3 sm:p-4">
         {loading && <p className="text-sm text-gray-500 text-center py-16">Loading products…</p>}
 
         {!loading && products.length === 0 && (
@@ -61,7 +61,7 @@ const ProductsGrid: React.FC<ProductsGridProps> = React.memo(
         )}
 
         {!loading && filteredProducts.length > 0 && (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-2 sm:gap-3">
             {filteredProducts.map((product) => (
               <ProductCard
                 key={product.id}

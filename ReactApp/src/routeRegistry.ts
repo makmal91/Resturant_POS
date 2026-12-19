@@ -80,7 +80,7 @@ import BarcodePrintPage from './modules/barcode/BarcodePrintPage';
 // POSBillingPage is registered directly in App.tsx as a fullscreen route (outside Layout)
 
 export const routeRegistry: RouteDefinition[] = [
-  { path: '/', label: 'Dashboard', component: DashboardPage },
+  { path: '/', label: 'Dashboard', component: DashboardPage, module: 'Dashboard' },
   { path: '/businesses', label: 'Businesses', component: BusinessesList, module: 'Businesses' },
   { path: '/branches', label: 'Branches', component: BranchesList, module: 'Branches' },
   { path: '/users', label: 'Users', component: UserPage, module: 'Users' },

@@ -1074,6 +1074,7 @@ public class SalesService : ISalesService
         VoidedByName = inv.VoidedByName,
         IsCreditSale = inv.IsCreditSale,
         TableOrderId = inv.TableOrderId,
+        TableName    = inv.TableOrder?.Table?.Name,
         BranchId      = inv.BranchId,
         BranchName    = inv.Branch?.Name ?? string.Empty,
         BranchAddress = inv.Branch?.Address ?? string.Empty,

@@ -13,6 +13,7 @@ public class KitchenBoardItemDto
     public int KitchenOrderId { get; set; }
     public int? SaleInvoiceId { get; set; }
     public int? TableOrderId { get; set; }
+    public string? TableName { get; set; }
     public string TicketNo { get; set; } = string.Empty;
     public int ProductId { get; set; }
     public string ProductName { get; set; } = string.Empty;
@@ -51,6 +52,7 @@ public class KitchenKotDto
     public DateTime CreatedAt { get; set; }
     public string? InvoiceNo { get; set; }
     public string? TableName { get; set; }
+    public string? WaiterName { get; set; }
     public List<KitchenKotSectionDto> Sections { get; set; } = new();
 }
 

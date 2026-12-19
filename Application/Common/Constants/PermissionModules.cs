@@ -14,6 +14,9 @@ public static class PermissionModules
     public const string Inventory = "Inventory";
     public const string Reports = "Reports";
     public const string PosBilling = "POS Billing";
+    // Management screens that sit under POS Billing but are granted separately.
+    public const string PosTables = "POS Billing.Tables";
+    public const string PosKitchen = "POS Billing.Kitchen";
     public const string Users = "Users";
     public const string Roles = "Roles";
     public const string Branches = "Branches";

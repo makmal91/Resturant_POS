@@ -18,6 +18,18 @@ public static class ModuleSettingKeys
         public const string EnableKotPrint = "EnableKotPrint";
         public const string EnableWaiter = "EnableWaiter";
         public const string EnableSplitBill = "EnableSplitBill";
+        /// <summary>Print the KOT when Send to Kitchen is pressed (needs EnableKotPrint).</summary>
+        public const string KotPrintOnSend = "KotPrintOnSend";
+        /// <summary>On Pay, automatically send not-yet-sent kitchen items of takeaway/delivery orders.</summary>
+        public const string KotAutoSendOnPay = "KotAutoSendOnPay";
+        /// <summary>On Pay, print a KOT that has not been printed yet (needs EnableKotPrint).</summary>
+        public const string KotPrintOnPay = "KotPrintOnPay";
+        /// <summary>Open the receipt print dialog automatically after Pay.</summary>
+        public const string AutoPrintReceipt = "AutoPrintReceipt";
+        /// <summary>Takeaway/delivery (no table): a paid order stays on the kitchen screen until the kitchen marks it Ready.</summary>
+        /// <summary>Print one KOT slip per kitchen section (Grill/Hot/Bar) instead of one combined slip.</summary>
+        public const string KotSplitBySection = "KotSplitBySection";
+        public const string CounterOrderStaysInKitchen = "CounterOrderStaysInKitchen";
     }
 
     public static class MedicalSettings

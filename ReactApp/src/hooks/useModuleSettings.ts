@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getApiErrorMessage } from '../services/api';
+import { setKotPrintConfig } from '../modules/kitchen/kotPrintConfig';
 import {
   isSettingEnabled,
   moduleSettingService,
@@ -23,6 +24,9 @@ export function useModuleSettings(moduleKey: string, branchId?: number | null) {
     try {
       const data = await moduleSettingService.getAll(moduleKey, branchId);
       setSettings(data);
+      if (moduleKey === 'restaurant') {
+        setKotPrintConfig({ splitBySection: isSettingEnabled(data, 'KotSplitBySection') });
+      }
     } catch (err) {
       setSettings({});
       setError(getApiErrorMessage(err, 'Failed to load module settings.'));

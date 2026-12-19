@@ -175,6 +175,8 @@ export interface SaleInvoiceDto {
   isCreditSale?: boolean;
   branchId: number;
   branchName: string;
+  waiterName?: string | null;
+  tableName?: string | null;
   branchAddress?: string;
   branchPhone?: string;
   branchEmail?: string;

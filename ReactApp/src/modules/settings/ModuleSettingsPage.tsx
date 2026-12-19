@@ -22,6 +22,12 @@ const RESTAURANT_TOGGLES: SettingToggleDef[] = [
   { key: 'EnableWaiter', label: 'Enable Waiter' },
   { key: 'EnableSplitBill', label: 'Enable Split Bill' },
   { key: 'EnableKotPrint', label: 'Enable KOT Print' },
+  { key: 'KotPrintOnSend', label: 'Print KOT when Send to Kitchen is pressed' },
+  { key: 'KotAutoSendOnPay', label: 'Send unsent items to kitchen automatically on Pay (Takeaway, Delivery, Dine-in)' },
+  { key: 'KotSplitBySection', label: 'Print a separate KOT slip for each kitchen section (Grill / Hot / Bar)' },
+  { key: 'KotPrintOnPay', label: 'Print KOT on Pay (if not printed already)' },
+  { key: 'AutoPrintReceipt', label: 'Print receipt automatically after Pay' },
+  { key: 'CounterOrderStaysInKitchen', label: 'Takeaway/Delivery: keep paid order on kitchen screen until kitchen marks it Ready' },
 ];
 
 const MEDICAL_TOGGLES: SettingToggleDef[] = [

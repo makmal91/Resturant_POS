@@ -85,5 +85,15 @@ export const normalizeModulePermission = (value: Record<string, unknown>): Modul
 export const findModulePermission = (
   permissions: ModulePermission[],
   moduleName: string,
-): ModulePermission | undefined =>
-  permissions.find((permission) => modulePermissionMatches(permission.moduleName, moduleName))
+): ModulePermission | undefined => {
+  // Sub-screens ("POS Billing.Kitchen") match only their own row, and never satisfy a check on the
+  // parent module. Must mirror PermissionService on the API.
+  const isSubScreen = moduleName.includes('.')
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+  return permissions.find((permission) =>
+    isSubScreen
+      ? same(permission.moduleName, moduleName)
+      : (!permission.moduleName.includes('.') || same(permission.moduleName, moduleName)) &&
+        modulePermissionMatches(permission.moduleName, moduleName),
+  )
+}

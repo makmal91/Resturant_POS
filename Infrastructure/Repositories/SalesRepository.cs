@@ -75,6 +75,7 @@ public class SalesRepository : ISalesRepository
             .Include(s => s.Customer)
             .Include(s => s.Warehouse)
             .Include(s => s.Branch)
+            .Include(s => s.TableOrder!).ThenInclude(t => t.Table)
             .Include(s => s.Items.Where(i => !i.IsDeleted))
                 .ThenInclude(i => i.Product)
             .Include(s => s.Items.Where(i => !i.IsDeleted))

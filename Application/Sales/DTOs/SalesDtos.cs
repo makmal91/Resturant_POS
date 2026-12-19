@@ -195,6 +195,7 @@ public class SaleInvoiceDto
     public string? CashierName { get; set; }
     public int? WaiterId { get; set; }
     public string? WaiterName { get; set; }
+    public string? TableName { get; set; }
     public DateTime? VoidedAt    { get; set; }
     public string?  VoidedByName { get; set; }
     public bool IsCreditSale { get; set; }

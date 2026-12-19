@@ -68,7 +68,7 @@ const OrderPanel: React.FC<OrderPanelProps> = React.memo(
     }, []);
 
     return (
-      <aside className="w-72 sm:w-80 flex-shrink-0 flex flex-col min-h-0 rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden">
+      <aside className="w-full min-w-0 flex-1 lg:flex-none lg:w-80 lg:flex-shrink-0 flex flex-col min-h-0 rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden">
         <div className="px-4 py-3 border-b border-gray-200 bg-white">
           <h2 className="text-sm font-semibold text-gray-900">Current Order</h2>
           <p className="text-xs text-gray-500 mt-0.5">{orderType}</p>

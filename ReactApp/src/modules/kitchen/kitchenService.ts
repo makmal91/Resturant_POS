@@ -7,6 +7,7 @@ export interface KitchenBoardItem {
   kitchenOrderId: number;
   saleInvoiceId?: number | null;
   tableOrderId?: number | null;
+  tableName?: string | null;
   ticketNo: string;
   productId: number;
   productName: string;
@@ -48,6 +49,7 @@ export interface KitchenKot {
   createdAt: string;
   invoiceNo?: string | null;
   tableName?: string | null;
+  waiterName?: string | null;
   sections: KitchenKotSection[];
 }
 

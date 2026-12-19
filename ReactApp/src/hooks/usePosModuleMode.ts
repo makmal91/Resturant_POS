@@ -8,6 +8,12 @@ export interface PosModuleMode {
   enableTableManagement: boolean;
   enableKitchenOrder: boolean;
   enableKotPrint: boolean;
+  /** KOT print settings (all require KOT print to be enabled). */
+  kotPrintOnSend: boolean;
+  kotPrintOnPay: boolean;
+  /** Auto-send unsent kitchen items of takeaway/delivery orders when Pay is pressed. */
+  kotAutoSendOnPay: boolean;
+  autoPrintReceipt: boolean;
   enableWaiter: boolean;
   enableBatchTracking: boolean;
   enableExpiryTracking: boolean;
@@ -22,6 +28,8 @@ export function usePosModuleMode(branchId?: number | null): PosModuleMode {
 
   const isRestaurantMode = restaurant.getBool('IsRestaurantEnabled');
   const isMedicalMode = medical.getBool('IsMedicalEnabled');
+  const kitchenOn = isRestaurantMode && restaurant.getBool('EnableKitchenOrder');
+  const kotPrintOn = kitchenOn && restaurant.getBool('EnableKotPrint');
 
   return {
     isRetailMode: !isRestaurantMode && !isMedicalMode,
@@ -33,6 +41,11 @@ export function usePosModuleMode(branchId?: number | null): PosModuleMode {
       isRestaurantMode &&
       restaurant.getBool('EnableKitchenOrder') &&
       restaurant.getBool('EnableKotPrint'),
+    kotPrintOnSend: kotPrintOn && restaurant.getBool('KotPrintOnSend'),
+    kotPrintOnPay: kotPrintOn && restaurant.getBool('KotPrintOnPay'),
+    kotAutoSendOnPay: kitchenOn && restaurant.getBool('KotAutoSendOnPay'),
+    // Receipts auto-print in restaurant mode unless switched off; other modes are unaffected.
+    autoPrintReceipt: !isRestaurantMode || restaurant.getBool('AutoPrintReceipt'),
     enableWaiter: isRestaurantMode && restaurant.getBool('EnableWaiter'),
     enableBatchTracking: isMedicalMode && medical.getBool('EnableBatchTracking'),
     enableExpiryTracking: isMedicalMode && medical.getBool('EnableExpiryTracking'),

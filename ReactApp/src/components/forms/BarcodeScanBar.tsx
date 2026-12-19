@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { productService, type BarcodeLookupResult } from '../../modules/product/productService';
 import BarcodeLinkDialog from './BarcodeLinkDialog';
+import { usePermission } from '../../hooks/usePermission';
 
 interface BarcodeScanBarProps {
   branchId: number;
@@ -33,6 +34,11 @@ const BarcodeScanBar: React.FC<BarcodeScanBarProps> = ({
   const [pending, setPending] = useState(0);
   const [error, setError] = useState('');
   const [unknownCode, setUnknownCode] = useState<string | null>(null);
+  // Linking/creating a product needs Products rights; without them an unknown barcode is just an error.
+  const productAccess = usePermission('Products');
+  const canManageProducts = productAccess.canEdit || productAccess.canCreate;
+  const canManageProductsRef = useRef(canManageProducts);
+  canManageProductsRef.current = canManageProducts;
   const [lastAdded, setLastAdded] = useState('');
   const lastAddedTimer = useRef<number>();
 
@@ -69,7 +75,9 @@ const BarcodeScanBar: React.FC<BarcodeScanBarProps> = ({
         await wait(80);
       } catch (err) {
         const status = (err as { response?: { status?: number } })?.response?.status;
-        if (status === 404) {
+        if (status === 404 && !canManageProductsRef.current) {
+          setError(`No product found for "${code}".`);
+        } else if (status === 404) {
           setUnknownCode(code);
           // Hold the queue until the user links/creates the product or cancels.
           await new Promise<void>((resolve) => {
@@ -162,7 +170,11 @@ const BarcodeScanBar: React.FC<BarcodeScanBarProps> = ({
             <span className="truncate">Added {lastAdded}</span>
           </p>
         ) : (
-          <p className="text-gray-500">Unknown barcode? You can link it to an existing product or create a new one.</p>
+          <p className="text-gray-500">
+            {canManageProducts
+              ? 'Unknown barcode? You can link it to an existing product or create a new one.'
+              : 'Scan or type a barcode, then press Enter.'}
+          </p>
         )}
       </div>
 

@@ -17,6 +17,12 @@ public static class ModuleSettingsDatabaseInitializer
             (ModuleSettingKeys.RestaurantSettings.EnableKotPrint, "false"),
             (ModuleSettingKeys.RestaurantSettings.EnableWaiter, "false"),
             (ModuleSettingKeys.RestaurantSettings.EnableSplitBill, "false"),
+            (ModuleSettingKeys.RestaurantSettings.KotPrintOnSend, "true"),
+            (ModuleSettingKeys.RestaurantSettings.KotAutoSendOnPay, "false"),
+            (ModuleSettingKeys.RestaurantSettings.KotPrintOnPay, "true"),
+            (ModuleSettingKeys.RestaurantSettings.AutoPrintReceipt, "true"),
+            (ModuleSettingKeys.RestaurantSettings.CounterOrderStaysInKitchen, "true"),
+            (ModuleSettingKeys.RestaurantSettings.KotSplitBySection, "false"),
         ]),
         (ModuleSettingKeys.Medical, "Medical",
         [

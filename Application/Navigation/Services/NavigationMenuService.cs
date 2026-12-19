@@ -91,44 +91,11 @@ public class NavigationMenuService : INavigationMenuService
         if (viewableNames.Contains(module.ModuleName))
             return true;
 
-        if (viewableNames.Any(name =>
-                !string.IsNullOrWhiteSpace(module.ModuleKey) &&
-                PermissionModuleResolver.Matches(name, module.ModuleKey)))
-            return true;
-
-        // Cashiers / sales staff: show home dashboard when they have POS or sales access.
-        if (string.Equals(module.ModuleKey, PermissionModules.Dashboard, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(module.Route, "/", StringComparison.OrdinalIgnoreCase))
-        {
-            return viewableNames.Any(name =>
-                PermissionModuleResolver.Matches(name, PermissionModules.Dashboard) ||
-                PermissionModuleResolver.Matches(name, PermissionModules.PosBilling) ||
-                PermissionModuleResolver.Matches(name, PermissionModules.Orders) ||
-                PermissionModuleResolver.Matches(name, PermissionModules.Sales));
-        }
-
-        // Cash flow sub-pages share the main Cash Flow permission.
+        // Alias matching is for legacy top-level names only. Sub-screens ("POS Billing.Kitchen", "CashFlow.Ledger", ...)
+        // need their own permission, so a parent grant no longer shows them.
         if (!string.IsNullOrWhiteSpace(module.ModuleKey) &&
-            module.ModuleKey.StartsWith("CashFlow.", StringComparison.OrdinalIgnoreCase) &&
-            viewableNames.Contains(PermissionModules.CashFlow))
-            return true;
-
-        // Stock by unit report shares the main Stock Reports permission.
-        if (!string.IsNullOrWhiteSpace(module.ModuleKey) &&
-            module.ModuleKey.StartsWith("StockReports.", StringComparison.OrdinalIgnoreCase) &&
-            viewableNames.Contains(PermissionModules.StockReports))
-            return true;
-
-        // Table / Kitchen share POS Billing permission.
-        if (!string.IsNullOrWhiteSpace(module.ModuleKey) &&
-            module.ModuleKey.StartsWith("POS Billing.", StringComparison.OrdinalIgnoreCase) &&
-            viewableNames.Contains(PermissionModules.PosBilling))
-            return true;
-
-        // Module Settings shares System Settings permission.
-        if (!string.IsNullOrWhiteSpace(module.ModuleKey) &&
-            module.ModuleKey.StartsWith("System Settings.", StringComparison.OrdinalIgnoreCase) &&
-            viewableNames.Contains(PermissionModules.SystemSettings))
+            !module.ModuleKey.Contains('.') &&
+            viewableNames.Any(name => PermissionModuleResolver.Matches(name, module.ModuleKey)))
             return true;
 
         return false;

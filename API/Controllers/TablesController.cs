@@ -38,7 +38,7 @@ public class TablesController : ControllerBase
     }
 
     [HttpPost]
-    [RequirePermission(PermissionModules.PosBilling, PermissionActions.Create)]
+    [RequirePermission(PermissionModules.PosTables, PermissionActions.Create)]
     public async Task<IActionResult> Create([FromBody] CreateTableDto dto)
     {
         try
@@ -55,7 +55,7 @@ public class TablesController : ControllerBase
     }
 
     [HttpPut("{tableId:int}")]
-    [RequirePermission(PermissionModules.PosBilling, PermissionActions.Edit)]
+    [RequirePermission(PermissionModules.PosTables, PermissionActions.Edit)]
     public async Task<IActionResult> Update(int tableId, [FromBody] UpdateTableDto dto, [FromQuery] int? businessId = null, [FromQuery] int? branchId = null)
     {
         try
@@ -71,7 +71,7 @@ public class TablesController : ControllerBase
     }
 
     [HttpDelete("{tableId:int}")]
-    [RequirePermission(PermissionModules.PosBilling, PermissionActions.Delete)]
+    [RequirePermission(PermissionModules.PosTables, PermissionActions.Delete)]
     public async Task<IActionResult> Delete(int tableId, [FromQuery] int? businessId = null, [FromQuery] int? branchId = null)
     {
         try

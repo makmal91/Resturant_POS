@@ -236,6 +236,12 @@ public class RoleRepository : IRoleRepository
         if (moduleId.HasValue && row.ModuleId == moduleId)
             return true;
 
+        // Both sides identify a specific module: never merge them by alias. Sub-modules such as
+        // "POS Billing.Tables" / "POS Billing.Kitchen" are aliases of "POS Billing" for access checks,
+        // but each has its own row; merging them here let the last one saved overwrite the others.
+        if (moduleId.HasValue && row.ModuleId.HasValue)
+            return false;
+
         return PermissionModuleResolver.Matches(row.ModuleName, moduleName);
     }
 

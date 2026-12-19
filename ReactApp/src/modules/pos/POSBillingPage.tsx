@@ -38,6 +38,7 @@ import { usePosModuleMode } from '../../hooks/usePosModuleMode';
 import { fireKitchenFromCart, maybePrintKot, maybePrintKotForSale } from '../kitchen/maybePrintKot';
 import { applySelectedBatch, attachFifoBatch } from '../product/productBatchService';
 import BarcodeLinkDialog from '../../components/forms/BarcodeLinkDialog';
+import { usePermission } from '../../hooks/usePermission';
 import { tableService, type FloorTable } from '../tables/tableService';
 import WaiterSelect from './WaiterSelect';
 
@@ -316,6 +317,8 @@ const POSBillingPage: React.FC = () => {
   const [barcodeError, setBarcodeError] = useState('');
   const [barcodeLoading, setBarcodeLoading] = useState(false);
   const [unknownBarcode, setUnknownBarcode] = useState<string | null>(null);
+  const productAccess = usePermission('Products');
+  const canManageProducts = productAccess.canEdit || productAccess.canCreate;
   const [linkDialogOpen, setLinkDialogOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<PosSearchGroup[]>([]);
@@ -1103,7 +1106,7 @@ const POSBillingPage: React.FC = () => {
             {barcodeError && (
               <p className="mt-1 text-red-500 text-xs">⚠ {barcodeError}</p>
             )}
-            {barcodeError && unknownBarcode && (
+            {barcodeError && unknownBarcode && canManageProducts && (
               <button
                 type="button"
                 onClick={() => setLinkDialogOpen(true)}

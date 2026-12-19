@@ -26,8 +26,8 @@ const CategoriesSidebar: React.FC<CategoriesSidebarProps> = React.memo(
     onCategorySearchChange,
     onSelectCategory,
   }) => (
-    <aside className="w-48 sm:w-56 lg:w-64 flex-shrink-0 flex flex-col min-h-0 rounded-lg border border-gray-200 bg-white overflow-hidden">
-      <div className="p-4 border-b border-gray-200">
+    <aside className="w-full min-w-0 lg:w-64 lg:flex-shrink-0 flex flex-col lg:min-h-0 rounded-lg border border-gray-200 bg-white overflow-hidden">
+      <div className="hidden lg:block p-4 border-b border-gray-200">
         <h2 className="text-sm font-semibold text-gray-900 mb-3">Categories</h2>
         <SearchInput
           value={categorySearch}
@@ -36,7 +36,7 @@ const CategoriesSidebar: React.FC<CategoriesSidebarProps> = React.memo(
         />
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3 space-y-2">
+      <div className="flex gap-2 overflow-x-auto p-2 lg:flex-1 lg:flex-col lg:overflow-x-visible lg:overflow-y-auto lg:p-3">
         {loading && <p className="text-sm text-gray-500 text-center py-8">Loading…</p>}
 
         {!loading && categories.length === 0 && (

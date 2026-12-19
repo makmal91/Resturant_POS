@@ -28,20 +28,27 @@ public class PermissionService : IPermissionService
 
         var permissions = await _roleRepository.GetPermissionsAsync(roleId);
         var normalizedModule = PermissionModuleResolver.Normalize(moduleName);
-        var modulePermission = permissions.FirstOrDefault(p =>
-            PermissionModuleResolver.Matches(p.ModuleName, normalizedModule));
+        // A sub-screen ("POS Billing.Kitchen") is checked against its own row only, and its row never
+        // satisfies a check on the parent module either.
+        var isSubScreen = moduleName.Contains('.');
+        var matching = permissions
+            .Where(p => isSubScreen
+                ? string.Equals(p.ModuleName, moduleName, StringComparison.OrdinalIgnoreCase)
+                : (!p.ModuleName.Contains('.') || string.Equals(p.ModuleName, moduleName, StringComparison.OrdinalIgnoreCase)) &&
+                  PermissionModuleResolver.Matches(p.ModuleName, normalizedModule))
+            .ToList();
 
-        if (modulePermission == null)
+        if (matching.Count == 0)
             return false;
 
         return action switch
         {
-            PermissionActions.View => modulePermission.CanView,
-            PermissionActions.Create => modulePermission.CanCreate,
-            PermissionActions.Edit => modulePermission.CanEdit,
-            PermissionActions.Delete => modulePermission.CanDelete,
-            PermissionActions.Export => modulePermission.CanExport,
-            PermissionActions.Upload => modulePermission.CanUpload,
+            PermissionActions.View => matching.Any(p => p.CanView),
+            PermissionActions.Create => matching.Any(p => p.CanCreate),
+            PermissionActions.Edit => matching.Any(p => p.CanEdit),
+            PermissionActions.Delete => matching.Any(p => p.CanDelete),
+            PermissionActions.Export => matching.Any(p => p.CanExport),
+            PermissionActions.Upload => matching.Any(p => p.CanUpload),
             _ => false
         };
     }
