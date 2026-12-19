@@ -33,6 +33,28 @@ public class ProductRecipesController : ControllerBase
         return recipe == null ? NotFound(new { message = "No active recipe for this product." }) : Ok(recipe);
     }
 
+    [HttpGet]
+    [RequirePermission(PermissionModules.Products, PermissionActions.View)]
+    public async Task<IActionResult> GetPaged(
+        [FromQuery] POSSystem.Application.Common.DTOs.PagedListQueryDto query,
+        [FromQuery] int? businessId = null, [FromQuery] int? branchId = null)
+        => Ok(await _recipes.GetPagedAsync(this.ResolveBusinessId(businessId), this.ResolveBranchId(branchId), query));
+
+    [HttpGet("raw-materials")]
+    [RequirePermission(PermissionModules.Products, PermissionActions.View)]
+    public async Task<IActionResult> GetRawMaterials(
+        [FromQuery] int? businessId = null, [FromQuery] int? branchId = null)
+        => Ok(await _recipes.GetRawMaterialsAsync(this.ResolveBusinessId(businessId), this.ResolveBranchId(branchId)));
+
+    [HttpGet("{id:int}")]
+    [RequirePermission(PermissionModules.Products, PermissionActions.View)]
+    public async Task<IActionResult> GetById(
+        int id, [FromQuery] int? businessId = null, [FromQuery] int? branchId = null)
+    {
+        var recipe = await _recipes.GetByIdAsync(id, this.ResolveBusinessId(businessId), this.ResolveBranchId(branchId));
+        return recipe == null ? NotFound(new { message = "Recipe not found." }) : Ok(recipe);
+    }
+
     [HttpPost]
     [RequirePermission(PermissionModules.Products, PermissionActions.Create)]
     public async Task<IActionResult> Create([FromBody] CreateProductRecipeDto dto)

@@ -35,6 +35,43 @@ public class ProductRecipeDto
     public List<ProductRecipeDetailDto> Details { get; set; } = new();
 }
 
+public class RecipeListItemDto
+{
+    public int Id { get; set; }
+    public int ProductId { get; set; }
+    public string ProductName { get; set; } = string.Empty;
+    public string ProductCode { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public bool IsActive { get; set; }
+    public int LineCount { get; set; }
+}
+
+public class RecipeListResultDto
+{
+    public List<RecipeListItemDto> Recipes { get; set; } = new();
+    public int TotalRecords { get; set; }
+    public int TotalPages { get; set; }
+    public int CurrentPage { get; set; }
+}
+
+public class RecipeRawMaterialUnitDto
+{
+    /// <summary>ProductUnit row id (this is what a recipe line stores as UnitId).</summary>
+    public int Id { get; set; }
+    public string UnitName { get; set; } = string.Empty;
+    public decimal ConversionFactor { get; set; }
+    public bool IsBaseUnit { get; set; }
+}
+
+public class RecipeRawMaterialDto
+{
+    public int Id { get; set; }
+    public string ProductName { get; set; } = string.Empty;
+    public string ProductCode { get; set; } = string.Empty;
+    public string BaseUnitName { get; set; } = string.Empty;
+    public List<RecipeRawMaterialUnitDto> Units { get; set; } = new();
+}
+
 public class SaveProductRecipeDetailDto
 {
     public int RawMaterialProductId { get; set; }

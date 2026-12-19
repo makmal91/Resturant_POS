@@ -12,6 +12,9 @@ public interface IProductRecipeService
     Task<ProductRecipeDto> CreateAsync(CreateProductRecipeDto dto);
     Task<ProductRecipeDto> UpdateAsync(int id, UpdateProductRecipeDto dto);
     Task<ProductRecipeDto?> GetByProductIdAsync(int productId, int businessId, int branchId);
+    Task<ProductRecipeDto?> GetByIdAsync(int id, int businessId, int branchId);
+    Task<RecipeListResultDto> GetPagedAsync(int businessId, int branchId, POSSystem.Application.Common.DTOs.PagedListQueryDto query);
+    Task<IReadOnlyList<RecipeRawMaterialDto>> GetRawMaterialsAsync(int businessId, int branchId);
     Task DeleteAsync(int id, int businessId, int branchId);
 }
 
