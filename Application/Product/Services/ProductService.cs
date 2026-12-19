@@ -103,6 +103,7 @@ public class ProductService : IProductService
             HasBatch = dto.HasBatch || dto.HasBatchTracking,
             HasExpiry = dto.HasExpiry || dto.HasExpiryTracking,
             HasRecipe = dto.HasRecipe,
+            TrackStock = dto.TrackStock,
             MRP = dto.MRP is > 0 ? dto.MRP : null,
             CompanyId = dto.CompanyId is > 0 ? dto.CompanyId : null,
             GenericId = dto.GenericId is > 0 ? dto.GenericId : null
@@ -179,6 +180,9 @@ public class ProductService : IProductService
         product.HasBatch = dto.HasBatch || dto.HasBatchTracking;
         product.HasExpiry = dto.HasExpiry || dto.HasExpiryTracking;
         product.HasRecipe = dto.HasRecipe;
+        // Keep the stored choice when an older client does not send it.
+        if (dto.TrackStock.HasValue)
+            product.TrackStock = dto.TrackStock;
         product.MRP = dto.MRP is > 0 ? dto.MRP : null;
         product.CompanyId = dto.CompanyId is > 0 ? dto.CompanyId : null;
         product.GenericId = dto.GenericId is > 0 ? dto.GenericId : null;
@@ -908,6 +912,7 @@ public class ProductService : IProductService
             HasBatch = product.HasBatch,
             HasExpiry = product.HasExpiry,
             HasRecipe = product.HasRecipe,
+            TrackStock = product.TrackStock,
             MRP = product.MRP,
             CompanyId = product.CompanyId,
             CompanyName = product.Company?.Name,
@@ -978,6 +983,7 @@ public class ProductService : IProductService
             HasBatch = product.HasBatch,
             HasExpiry = product.HasExpiry,
             HasRecipe = product.HasRecipe,
+            TrackStock = product.TrackStock,
             MRP = product.MRP,
             CompanyId = product.CompanyId,
             CompanyName = product.Company?.Name,

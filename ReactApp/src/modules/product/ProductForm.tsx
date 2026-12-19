@@ -292,6 +292,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
     hasBatch: false,
     hasExpiry: false,
     hasRecipe: false,
+    trackStock: null,
     mrp: null,
     companyId: null,
     genericId: null,
@@ -593,6 +594,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
         hasBatch: initialData.hasBatch ?? false,
         hasExpiry: initialData.hasExpiry ?? false,
         hasRecipe: initialData.hasRecipe ?? false,
+        trackStock: initialData.trackStock ?? null,
         mrp: initialData.mrp ?? (raw.MRP != null ? Number(raw.MRP) : null),
         companyId: companyId && companyId > 0 ? companyId : null,
         genericId: genericId && genericId > 0 ? genericId : null,
@@ -652,6 +654,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
         hasBatch: false,
         hasExpiry: false,
         hasRecipe: false,
+        trackStock: null,
         mrp: null,
         companyId: null,
         genericId: null,
@@ -1705,6 +1708,38 @@ const ProductForm: React.FC<ProductFormProps> = ({
           )}
           {recipeEnabled && (
             <div className="rounded-lg border border-emerald-100 bg-emerald-50/50 p-4 space-y-3">
+              <h4 className="text-sm font-semibold text-gray-900">Stock &amp; Recipe</h4>
+              {(() => {
+                const selectedType = productTypes.find((t) => t.id === formData.productTypeId);
+                // Not chosen yet: show what the system would do on its own.
+                const derivedTrack = !(
+                  selectedType?.isService ||
+                  selectedType?.isStockItem === false ||
+                  formData.hasRecipe ||
+                  selectedType?.isRecipeRequired
+                );
+                const trackStock = formData.trackStock ?? derivedTrack;
+                return (
+                  <div className="space-y-1">
+                    <label className="flex items-start gap-2 text-sm text-gray-700">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 h-4 w-4 shrink-0"
+                        checked={trackStock}
+                        onChange={(event) =>
+                          setFormData((prev) => ({ ...prev, trackStock: event.target.checked }))
+                        }
+                      />
+                      <span>Track this item&apos;s own stock</span>
+                    </label>
+                    <p className="text-xs text-gray-500">
+                      {trackStock
+                        ? 'Selling this item reduces its own stock.'
+                        : 'This item has no stock of its own. If it has a recipe, selling it reduces the raw materials in the recipe.'}
+                    </p>
+                  </div>
+                );
+              })()}
               <h4 className="text-sm font-semibold text-gray-900">Recipe</h4>
               <label className="flex items-center gap-2 text-sm text-gray-700">
                 <input

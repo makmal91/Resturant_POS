@@ -303,29 +303,7 @@ public class SalesService : ISalesService
 
                 await _medicalBatchService.ConsumeAllocatedAsync(batchAllocation.Lines);
 
-                foreach (var item in invoice.Items.Where(i => !i.IsDeleted))
-                {
-                    var resolution = await _recipeRuntime.ResolveForSaleAsync(
-                        item.ProductId, item.BaseQuantity, dto.BusinessId, dto.BranchId);
-
-                    if (resolution.UseRecipeDeduction)
-                    {
-                        await _recipeRuntime.DeductIngredientStockAsync(
-                            dto.BusinessId, dto.BranchId, invoice.WarehouseId,
-                            invoice.Id, invoice.InvoiceNo, invoice.SaleDate,
-                            resolution.IngredientLines);
-                        continue;
-                    }
-
-                    // Service / non-stock: skip finished-good ledger (legacy path unchanged when not recipe).
-                    var product = await _productRepository.GetByIdAsync(item.ProductId, dto.BusinessId, dto.BranchId);
-                    if (product?.ProductTypeDefinition?.IsService == true || product?.ProductTypeDefinition?.IsStockItem == false)
-                        continue;
-
-                    await _stockLedgerRepository.AddAsync(CreateSaleStockLedgerEntry(
-                        item, invoice.WarehouseId, invoice.Id, invoice.InvoiceNo, invoice.SaleDate,
-                        dto.BusinessId, dto.BranchId));
-                }
+                await PostSaleStockOutAsync(invoice, dto.BusinessId, dto.BranchId, corrected: false);
 
                 await _stockLedgerRepository.SaveChangesAsync();
 
@@ -582,8 +560,10 @@ public class SalesService : ISalesService
                 productCache[item.ProductId] = product;
             }
 
-            // Service / non-stock items never require stock.
-            if (product.ProductTypeDefinition?.IsService == true || product.ProductTypeDefinition?.IsStockItem == false)
+            // Items that were never given a stock choice (TrackStock null) keep the old rule:
+            // service / non-stock types never require stock.
+            if (product.TrackStock == null &&
+                (product.ProductTypeDefinition?.IsService == true || product.ProductTypeDefinition?.IsStockItem == false))
                 continue;
 
             if (recipeEnabled)
@@ -606,6 +586,10 @@ public class SalesService : ISalesService
                     continue;
                 }
             }
+
+            // The user turned stock tracking off and no recipe applies: nothing to check.
+            if (product.TrackStock == false)
+                continue;
 
             var variantName = item.VariantId.HasValue
                 ? product.Variants.FirstOrDefault(v => v.Id == item.VariantId && !v.IsDeleted)?.VariantName
@@ -843,6 +827,51 @@ public class SalesService : ISalesService
                     AdditionalPrice = v.AdditionalPrice
                 }).ToList()
         };
+    }
+
+    /// <summary>
+    /// Stock-out for a completed sale. Each line follows its own product rule:
+    /// recipe item (own stock off) -> raw materials go out; own-stock item -> its own stock goes out;
+    /// not tracked and no recipe -> nothing. Used by both new sales and corrected (edited) sales.
+    /// </summary>
+    private async Task PostSaleStockOutAsync(SaleInvoice invoice, int businessId, int branchId, bool corrected)
+    {
+        foreach (var item in invoice.Items.Where(i => !i.IsDeleted))
+        {
+            var resolution = await _recipeRuntime.ResolveForSaleAsync(
+                item.ProductId, item.BaseQuantity, businessId, branchId);
+
+            if (resolution.UseRecipeDeduction)
+            {
+                await _recipeRuntime.DeductIngredientStockAsync(
+                    businessId, branchId, invoice.WarehouseId,
+                    invoice.Id, invoice.InvoiceNo, invoice.SaleDate,
+                    resolution.IngredientLines);
+                continue;
+            }
+
+            var product = await _productRepository.GetByIdAsync(item.ProductId, businessId, branchId);
+            if (SkipsOwnStock(product))
+                continue;
+
+            await _stockLedgerRepository.AddAsync(CreateSaleStockLedgerEntry(
+                item, invoice.WarehouseId, invoice.Id, invoice.InvoiceNo, invoice.SaleDate,
+                businessId, branchId, corrected));
+        }
+    }
+
+    /// <summary>True when selling this product must not move its own stock.</summary>
+    private static bool SkipsOwnStock(ProductEntity? product)
+    {
+        if (product == null)
+            return false;
+
+        if (product.TrackStock.HasValue)
+            return product.TrackStock.Value == false;
+
+        // Not chosen yet: legacy rule from the product type.
+        return product.ProductTypeDefinition?.IsService == true
+            || product.ProductTypeDefinition?.IsStockItem == false;
     }
 
     private static StockLedger CreateSaleStockLedgerEntry(
@@ -1252,12 +1281,7 @@ public class SalesService : ISalesService
         {
             await ValidateStockAvailabilityAsync(dto.BusinessId, dto.BranchId, dto.WarehouseId, dto.PricingType, dto.Items);
 
-            foreach (var item in invoice.Items.Where(i => !i.IsDeleted))
-            {
-                await _stockLedgerRepository.AddAsync(CreateSaleStockLedgerEntry(
-                    item, invoice.WarehouseId, invoice.Id, invoice.InvoiceNo, invoice.SaleDate,
-                    dto.BusinessId, dto.BranchId, corrected: true));
-            }
+            await PostSaleStockOutAsync(invoice, dto.BusinessId, dto.BranchId, corrected: true);
 
             await _stockLedgerRepository.SaveChangesAsync();
 

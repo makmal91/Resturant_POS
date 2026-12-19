@@ -49,6 +49,8 @@ public class ProductListDto
     public bool HasBatch { get; set; }
     public bool HasExpiry { get; set; }
     public bool HasRecipe { get; set; }
+    /// <summary>true = own stock, false = no own stock, null = legacy (derived from type and recipe).</summary>
+    public bool? TrackStock { get; set; }
     public bool HasBatchTracking { get => HasBatch; set => HasBatch = value; }
     public bool HasExpiryTracking { get => HasExpiry; set => HasExpiry = value; }
     public decimal? MRP { get; set; }
@@ -133,6 +135,8 @@ public class CreateProductDto
     public bool HasBatch { get; set; }
     public bool HasExpiry { get; set; }
     public bool HasRecipe { get; set; }
+    /// <summary>true = own stock, false = no own stock, null = keep legacy behaviour.</summary>
+    public bool? TrackStock { get; set; }
     public bool HasBatchTracking { get => HasBatch; set => HasBatch = value; }
     public bool HasExpiryTracking { get => HasExpiry; set => HasExpiry = value; }
     public decimal? MRP { get; set; }

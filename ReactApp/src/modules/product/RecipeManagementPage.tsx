@@ -192,6 +192,11 @@ const RecipeManagementPage: React.FC = () => {
               </option>
             ))}
           </select>
+          {selectedProduct && (
+            <p className="mt-1 text-xs text-gray-500">
+              Recipe quantities below are for <span className="font-medium">1 {selectedProduct.baseUnitName || 'base unit'}</span> of this product.
+            </p>
+          )}
         </div>
 
         <div>
@@ -211,43 +216,54 @@ const RecipeManagementPage: React.FC = () => {
               + Add line
             </button>
           </div>
+          <p className="text-xs text-gray-500">
+            Quantity is in the raw material&apos;s own base unit (shown next to it), used for each 1 base unit of the finished product sold.
+          </p>
           {loading ? (
             <p className="text-sm text-gray-500">Loading…</p>
           ) : (
-            details.map((line, index) => (
-              <div key={index} className="grid grid-cols-12 gap-2 items-center">
-                <select
-                  value={line.rawMaterialProductId || ''}
-                  onChange={(e) =>
-                    updateLine(index, { rawMaterialProductId: Number(e.target.value) || 0 })
-                  }
-                  className="col-span-7 rounded-lg border border-gray-300 px-2 py-2 text-sm"
-                >
-                  <option value="">Raw material…</option>
-                  {rawMaterials.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.productName}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="number"
-                  min={0.0001}
-                  step="any"
-                  value={line.quantity}
-                  onChange={(e) => updateLine(index, { quantity: Number(e.target.value) || 0 })}
-                  className="col-span-3 rounded-lg border border-gray-300 px-2 py-2 text-sm"
-                  placeholder="Qty"
-                />
-                <button
-                  type="button"
-                  onClick={() => removeLine(index)}
-                  className="col-span-2 rounded-lg border border-red-200 text-red-600 text-sm py-2"
-                >
-                  Remove
-                </button>
-              </div>
-            ))
+            details.map((line, index) => {
+              const rawMaterial = rawMaterials.find((p) => p.id === line.rawMaterialProductId);
+              return (
+                <div key={index} className="grid grid-cols-1 items-center gap-2 sm:grid-cols-12">
+                  <select
+                    value={line.rawMaterialProductId || ''}
+                    onChange={(e) =>
+                      updateLine(index, { rawMaterialProductId: Number(e.target.value) || 0 })
+                    }
+                    className="rounded-lg border border-gray-300 px-2 py-2 text-sm sm:col-span-5"
+                  >
+                    <option value="">Raw material…</option>
+                    {rawMaterials.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.productName}{p.baseUnitName ? ` (${p.baseUnitName})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="flex items-center gap-2 sm:col-span-5">
+                    <input
+                      type="number"
+                      min={0.0001}
+                      step="any"
+                      value={line.quantity}
+                      onChange={(e) => updateLine(index, { quantity: Number(e.target.value) || 0 })}
+                      className="min-w-0 flex-1 rounded-lg border border-gray-300 px-2 py-2 text-sm"
+                      placeholder="Qty"
+                    />
+                    <span className="min-w-[3rem] text-sm text-gray-600">
+                      {rawMaterial?.baseUnitName ?? (line.rawMaterialProductId ? '' : 'unit')}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => removeLine(index)}
+                    className="rounded-lg border border-red-200 py-2 text-sm text-red-600 sm:col-span-2"
+                  >
+                    Remove
+                  </button>
+                </div>
+              );
+            })
           )}
         </div>
 

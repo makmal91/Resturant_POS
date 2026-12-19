@@ -576,7 +576,48 @@ const ProductDetailView: React.FC<{ product: ProductDetail }> = ({ product }) =>
     )}
 
     {unitFeatureEnabled && (
-      <DetailList title="Units" rows={product.units.map((unit) => `${unit.unitName} | factor ${unit.conversionFactor}${unit.isBaseUnit ? ' | Base' : ''}`)} />
+      <section>
+        <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500">Units &amp; Pricing</h3>
+        {product.units.length === 0 ? (
+          <p className="text-sm text-gray-500">No units added.</p>
+        ) : (
+          <div className="overflow-x-auto rounded-lg border border-gray-200">
+            <table className="w-full min-w-[460px] divide-y divide-gray-200 text-sm">
+              <thead className="bg-gray-50">
+                <tr>
+                  {['Unit', 'Factor', 'Purchase', 'Sale', 'Wholesale'].map((header, index) => (
+                    <th
+                      key={header}
+                      className={`whitespace-nowrap px-3 py-2 text-xs font-semibold uppercase tracking-wide text-gray-500 ${index === 0 ? 'text-left' : 'text-right'}`}
+                    >
+                      {header}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100 bg-white">
+                {product.units.map((unit) => (
+                  <tr key={unit.id ?? unit.unitName}>
+                    <td className="px-3 py-2 text-gray-900">
+                      <span className="font-medium">{unit.unitName}</span>
+                      {unit.isBaseUnit && (
+                        <span className="ml-2 rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">Base</span>
+                      )}
+                      {unit.isDefaultSaleUnit && (
+                        <span className="ml-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">Default</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums text-gray-700">{unit.conversionFactor}</td>
+                    <td className="px-3 py-2 text-right tabular-nums text-gray-700">{formatUnitPrice(unit.costPrice)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums text-gray-700">{formatUnitPrice(unit.sellingPrice)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums text-gray-700">{formatUnitPrice(unit.wholesalePrice)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     )}
     {variantFeatureEnabled && (
       <DetailList title="Variants" rows={product.variants.map((variant) => `${variant.variantName}${variant.size ? ` | ${variant.size}` : ''}${variant.color ? ` | ${variant.color}` : ''} | +${variant.additionalPrice}`)} />
@@ -607,6 +648,9 @@ const ProductDetailView: React.FC<{ product: ProductDetail }> = ({ product }) =>
   </div>
   );
 };
+
+const formatUnitPrice = (value?: number | null): string =>
+  value == null ? '—' : Number(value).toFixed(2);
 
 const Info: React.FC<{ label: string; value: string }> = ({ label, value }) => (
   <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">

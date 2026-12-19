@@ -53,6 +53,13 @@ public class Product : BaseEntity
     /// <summary>Restaurant/recipe: when true and EnableRecipe is on, sale deducts raw materials.</summary>
     public bool HasRecipe { get; set; }
 
+    /// <summary>
+    /// User choice: does selling this item move its OWN stock?
+    /// true = own stock; false = no own stock (raw materials are used instead when a recipe applies);
+    /// null = not chosen yet, behave as before (derived from product type and recipe).
+    /// </summary>
+    public bool? TrackStock { get; set; }
+
     /// <summary>Medical: default MRP when EnableMRP is on (nullable — line MRP may override).</summary>
     public decimal? MRP { get; set; }
     public int? CompanyId { get; set; }

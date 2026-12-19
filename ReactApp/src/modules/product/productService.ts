@@ -92,6 +92,8 @@ export interface ProductPayload {
   hasBatch?: boolean;
   hasExpiry?: boolean;
   hasRecipe?: boolean;
+  /** true = own stock, false = no own stock (recipe/raw materials), null = legacy */
+  trackStock?: boolean | null;
   /** Spec alias for hasBatch */
   hasBatchTracking?: boolean;
   /** Spec alias for hasExpiry */
@@ -131,6 +133,7 @@ export interface ProductListItem {
   hasBatch?: boolean;
   hasExpiry?: boolean;
   hasRecipe?: boolean;
+  trackStock?: boolean | null;
   mrp?: number | null;
   companyId?: number | null;
   companyName?: string | null;
@@ -295,6 +298,7 @@ const normalizePayload = (data: ProductPayload, branchId: number) => ({
   hasBatch: Boolean(data.hasBatch ?? data.hasBatchTracking),
   hasExpiry: Boolean(data.hasExpiry ?? data.hasExpiryTracking),
   hasRecipe: Boolean(data.hasRecipe),
+  trackStock: typeof data.trackStock === 'boolean' ? data.trackStock : null,
   mrp: data.mrp != null && Number(data.mrp) > 0 ? Number(data.mrp) : null,
   companyId: data.companyId ? Number(data.companyId) : null,
   genericId: data.genericId ? Number(data.genericId) : null,

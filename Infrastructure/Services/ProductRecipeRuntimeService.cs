@@ -59,9 +59,15 @@ public class ProductRecipeRuntimeService : IProductRecipeRuntimeService
         if (product == null)
             return result;
 
-        // Service: no stock
-        if (product.ProductTypeDefinition?.IsService == true ||
-            product.ProductTypeDefinition is { IsStockItem: false })
+        // User chose "track this item's own stock": the item itself moves stock, recipe is not used at sale.
+        if (product.TrackStock == true)
+            return result;
+
+        // Service / non-stock type: no stock and no recipe, unless the user explicitly turned tracking off
+        // (TrackStock == false), which lets a service use raw materials from its recipe.
+        if (product.TrackStock == null &&
+            (product.ProductTypeDefinition?.IsService == true ||
+             product.ProductTypeDefinition is { IsStockItem: false }))
             return result;
 
         var recipeRequired = product.HasRecipe || product.ProductTypeDefinition?.IsRecipeRequired == true;

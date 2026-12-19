@@ -39,6 +39,11 @@ public static class MedicalRestaurantDatabaseInitializer
             IF COL_LENGTH(N'[dbo].[Products]', N'HasRecipe') IS NULL
                 ALTER TABLE [dbo].[Products] ADD [HasRecipe] BIT NOT NULL CONSTRAINT [DF_Products_HasRecipe] DEFAULT 0;
             """,
+            // TrackStock: NULL = legacy behaviour (derived from product type/recipe); true/false = user choice.
+            """
+            IF COL_LENGTH(N'[dbo].[Products]', N'TrackStock') IS NULL
+                ALTER TABLE [dbo].[Products] ADD [TrackStock] BIT NULL;
+            """,
             """
             IF COL_LENGTH(N'[dbo].[Products]', N'MRP') IS NULL
                 ALTER TABLE [dbo].[Products] ADD [MRP] DECIMAL(18,2) NULL;
