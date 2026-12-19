@@ -124,6 +124,7 @@ public static class ServiceRegistration
         services.AddScoped<IMedicineMasterService, MedicineMasterService>();
         services.AddScoped<ITableManagementService, TableManagementService>();
         services.AddScoped<IProductRecipeService, ProductRecipeService>();
+        services.AddScoped<POSSystem.Application.ProductPackages.Interfaces.IProductPackageService, ProductPackageService>();
         services.AddScoped<IProductRecipeRuntimeService, ProductRecipeRuntimeService>();
 
         services.AddScoped<IExceptionLogService, ExceptionLogService>();

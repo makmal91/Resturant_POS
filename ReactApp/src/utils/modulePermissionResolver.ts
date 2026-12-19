@@ -69,6 +69,7 @@ const MODULE_ALIASES: Record<string, string> = {
   'POS Billing.Tables': PERMISSION_MODULES.PosBilling,
   'POS Billing.Kitchen': PERMISSION_MODULES.PosBilling,
   'Products.Recipes': PERMISSION_MODULES.Products,
+  'Products.Packages': PERMISSION_MODULES.Products,
   'System Settings.Modules': PERMISSION_MODULES.SystemSettings,
   Orders: PERMISSION_MODULES.Orders,
   Sales: PERMISSION_MODULES.Sales,

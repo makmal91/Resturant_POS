@@ -1499,7 +1499,10 @@ const ProductForm: React.FC<ProductFormProps> = ({
                 className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:outline-none"
               >
                 {productTypes.length === 0 && <option value={0}>Finished (default)</option>}
-                {productTypes.map((t) => (
+                {productTypes
+                  // Packages are created and managed from the Packages screen.
+                  .filter((t) => t.code !== 'Package' || t.id === formData.productTypeId)
+                  .map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.name}
                   </option>

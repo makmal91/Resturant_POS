@@ -244,11 +244,15 @@ const RecipeManagementPage: React.FC = () => {
         isActive: true,
         businessId,
         branchId,
-        details: clean.map((l) => ({
-          rawMaterialProductId: l.rawMaterialProductId,
-          quantity: Number(l.quantity),
-          unitId: l.unitId,
-        })),
+        details: clean.map((l) => {
+          const raw = rawById.get(l.rawMaterialProductId);
+          const validUnitId = raw?.units.some((u) => u.id === l.unitId) ? l.unitId : null;
+          return {
+            rawMaterialProductId: l.rawMaterialProductId,
+            quantity: Number(l.quantity),
+            unitId: validUnitId,
+          };
+        }),
       };
       if (recipe?.id) await productRecipeService.update(recipe.id, payload, branchId);
       else await productRecipeService.create(payload, branchId);
@@ -516,7 +520,9 @@ const RecipeManagementPage: React.FC = () => {
                       {lines.map((line, index) => {
                         const raw = rawById.get(line.rawMaterialProductId);
                         const baseUnit = raw?.units.find((u) => u.isBaseUnit);
-                        const unitValue = line.unitId ?? baseUnit?.id ?? '';
+                        // A stale unit id (units are re-created when a product is edited) falls back to base.
+                        const validUnitId = raw?.units.some((u) => u.id === line.unitId) ? line.unitId : null;
+                        const unitValue = validUnitId ?? baseUnit?.id ?? '';
                         const chosen = raw?.units.find((u) => u.id === unitValue);
                         const showConversion = raw && chosen && !chosen.isBaseUnit && line.quantity > 0;
                         return (

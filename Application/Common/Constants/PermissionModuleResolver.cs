@@ -20,6 +20,7 @@ public static class PermissionModuleResolver
         ["POS Billing.Tables"] = PermissionModules.PosBilling,
         ["POS Billing.Kitchen"] = PermissionModules.PosBilling,
         ["Products.Recipes"] = PermissionModules.Products,
+        ["Products.Packages"] = PermissionModules.Products,
         ["System Settings.Modules"] = PermissionModules.SystemSettings,
         ["Orders"] = PermissionModules.Orders,
         ["Sales"] = PermissionModules.Sales,

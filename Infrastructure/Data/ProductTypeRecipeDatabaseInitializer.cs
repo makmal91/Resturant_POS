@@ -67,6 +67,23 @@ public static class ProductTypeRecipeDatabaseInitializer
                 );
                 CREATE INDEX [IX_RecipeDetails_RecipeId] ON [dbo].[RecipeDetails]([RecipeId]);
             END
+            """,
+            """
+            IF OBJECT_ID(N'[dbo].[ProductPackageItems]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[ProductPackageItems] (
+                    [Id] INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    [PackageProductId] INT NOT NULL,
+                    [ComponentProductId] INT NOT NULL,
+                    [Quantity] DECIMAL(18,6) NOT NULL,
+                    [BusinessId] INT NOT NULL,
+                    [BranchId] INT NOT NULL,
+                    CONSTRAINT [FK_ProductPackageItems_Package] FOREIGN KEY ([PackageProductId]) REFERENCES [dbo].[Products]([Id]),
+                    CONSTRAINT [FK_ProductPackageItems_Component] FOREIGN KEY ([ComponentProductId]) REFERENCES [dbo].[Products]([Id])
+                );
+                CREATE INDEX [IX_ProductPackageItems_Package]
+                    ON [dbo].[ProductPackageItems]([BusinessId], [BranchId], [PackageProductId]);
+            END
             """
         };
 
@@ -95,6 +112,8 @@ public static class ProductTypeRecipeDatabaseInitializer
             ("RecipeItem", "Recipe Item", true, false, true, true, false, false),
             ("BatchItem", "Batch Item", true, true, true, false, true, false),
             ("Service", "Service", true, false, false, false, false, true),
+            // Package / deal: sold directly, has no stock of its own; its components go out when sold.
+            ("Package", "Package", true, false, false, false, false, false),
         };
 
         try

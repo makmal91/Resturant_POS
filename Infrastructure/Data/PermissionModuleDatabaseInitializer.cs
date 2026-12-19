@@ -527,6 +527,7 @@ public static class PermissionModuleSeeder
         new("Medicine Generics", PermissionModules.MedicineGenerics, "Product Management", 10, "/medicine-generics", "MG"),
         new("Products", PermissionModules.Products, "Product Management", 4, "/products", "P"),
         new("Recipes", "Products.Recipes", "Product Management", 5, "/recipes", "Rc"),
+        new("Packages", "Products.Packages", "Product Management", 11, "/packages", "Pk"),
         new("Units", PermissionModules.Units, "Product Management", 6, "/units", "Un"),
         new("Variants", PermissionModules.Variants, "Product Management", 7, null, "V"),
         new("Barcodes", PermissionModules.Barcodes, "Product Management", 8, "/barcodes", "Bc"),

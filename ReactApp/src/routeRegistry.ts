@@ -21,6 +21,7 @@ import MedicineCompaniesPage from './modules/medicine/MedicineCompaniesPage';
 import MedicineGenericsPage from './modules/medicine/MedicineGenericsPage';
 import ProductPage from './modules/product/ProductPage';
 import RecipeManagementPage from './modules/product/RecipeManagementPage';
+import PackagesPage from './modules/product/PackagesPage';
 import CustomerPage from './modules/customer/CustomerPage';
 import SupplierPage from './modules/supplier/SupplierPage';
 import UnitPage from './modules/unit/UnitPage';
@@ -91,6 +92,7 @@ export const routeRegistry: RouteDefinition[] = [
   { path: '/medicine-generics', label: 'Medicine Generics', component: MedicineGenericsPage, module: 'Medicine Generics' },
   { path: '/products', label: 'Products', component: ProductPage, module: 'Products' },
   { path: '/recipes', label: 'Recipes', component: RecipeManagementPage, module: 'Products.Recipes' },
+  { path: '/packages', label: 'Packages', component: PackagesPage, module: 'Products.Packages' },
   { path: '/barcodes', label: 'Barcodes', component: BarcodePrintPage, module: 'Barcodes', feature: 'product.barcode.enable' },
   { path: '/customers', label: 'Customers', component: CustomerPage, module: 'Customers' },
   { path: '/suppliers', label: 'Suppliers', component: SupplierPage, module: 'Suppliers' },
@@ -158,6 +160,7 @@ const extraRouteContext: Record<string, { module: string; form: string }> = {
   '/tables': { module: 'POS Billing.Tables', form: 'TableManagement' },
   '/kitchen': { module: 'POS Billing.Kitchen', form: 'KitchenScreen' },
   '/recipes': { module: 'Products.Recipes', form: 'Recipes' },
+  '/packages': { module: 'Products.Packages', form: 'Packages' },
   '/settings/module-settings': { module: 'System Settings.Modules', form: 'ModuleSettings' },
   '/sales-invoices/edit': { module: 'Sales', form: 'EditInvoice' },
   '/cashflow/opening': { module: 'Cash Flow', form: 'OpeningCash' },
