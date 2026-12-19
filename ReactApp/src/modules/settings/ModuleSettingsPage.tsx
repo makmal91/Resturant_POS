@@ -46,6 +46,7 @@ const PRODUCT_TOGGLES: SettingToggleDef[] = [
   { key: 'EnableMultiUnit', label: 'Enable Multi Unit' },
   { key: 'EnableVariants', label: 'Enable Variants' },
   { key: 'EnableStockTracking', label: 'Enable Stock Tracking' },
+  { key: 'EnablePackages', label: 'Enable Packages / Deals' },
 ];
 
 const ModuleSettingsPage: React.FC = () => {

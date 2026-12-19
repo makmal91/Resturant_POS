@@ -56,6 +56,12 @@ public class FeaturePermissionService : IFeaturePermissionService
             _tenantContext.BranchId);
     }
 
+    public Task<bool> IsPackagesEnabledAsync() =>
+        _moduleSettings.GetBool(
+            ModuleSettingKeys.Product,
+            ModuleSettingKeys.ProductSettings.EnablePackages,
+            _tenantContext.BranchId);
+
     public Task<bool> IsBarcodeEnabledAsync() => IsEnabledAsync(PermissionFeatureKeys.BarcodeEnable);
 
     public async Task<bool> IsEnabledAsync(string featureKey)

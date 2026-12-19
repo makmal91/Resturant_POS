@@ -41,6 +41,7 @@ public static class ModuleSettingsDatabaseInitializer
             (ModuleSettingKeys.ProductSettings.EnableMultiUnit, "true"),
             (ModuleSettingKeys.ProductSettings.EnableVariants, "true"),
             (ModuleSettingKeys.ProductSettings.EnableStockTracking, "true"),
+            (ModuleSettingKeys.ProductSettings.EnablePackages, "false"),
         ]),
     ];
 

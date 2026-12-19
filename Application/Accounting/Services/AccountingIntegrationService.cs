@@ -339,7 +339,7 @@ public class AccountingIntegrationService : IAccountingIntegrationService
         decimal total = 0;
         foreach (var item in activeItems)
         {
-            if (recipeEnabled)
+            // Resolve always so packages (components) are costed even if recipes are off.
             {
                 var resolution = await _recipeRuntime.ResolveForSaleAsync(
                     item.ProductId, item.BaseQuantity, invoice.BusinessId, invoice.BranchId);

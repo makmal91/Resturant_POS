@@ -48,6 +48,12 @@ public class ProductRecipeRuntimeService : IProductRecipeRuntimeService
             SoldBaseQuantity = soldBaseQuantity
         };
 
+        // A package sells as one product but moves the stock of its components (works even when
+        // recipe management is off; each component then follows its own rule).
+        var packageResolution = await ResolvePackageAsync(productId, soldBaseQuantity, businessId, branchId);
+        if (packageResolution != null)
+            return packageResolution;
+
         if (!await IsRecipeManagementEnabledAsync(branchId > 0 ? branchId : null))
             return result;
 
@@ -128,6 +134,83 @@ public class ProductRecipeRuntimeService : IProductRecipeRuntimeService
         result.IngredientLines = lines;
         result.RecipeCogs = Math.Round(cogs, 2, MidpointRounding.AwayFromZero);
         return result;
+    }
+
+    /// <summary>
+    /// Expands a package into the stock lines of its components. Normal component -> its own stock;
+    /// recipe component -> its raw materials. Returns null when the product is not a package.
+    /// </summary>
+    private async Task<RecipeSaleResolution?> ResolvePackageAsync(
+        int packageProductId, decimal soldBaseQuantity, int businessId, int branchId)
+    {
+        var items = await _db.ProductPackageItems.AsNoTracking()
+            .Where(i => i.PackageProductId == packageProductId &&
+                        i.BusinessId == businessId && i.BranchId == branchId)
+            .ToListAsync();
+        if (items.Count == 0)
+            return null;
+
+        var componentIds = items.Select(i => i.ComponentProductId).Distinct().ToList();
+        var components = await _db.Products.AsNoTracking()
+            .Include(p => p.ProductTypeDefinition)
+            .Include(p => p.Units)
+            .Where(p => componentIds.Contains(p.Id) && p.BusinessId == businessId &&
+                        p.BranchId == branchId && !p.IsDeleted)
+            .ToDictionaryAsync(p => p.Id);
+        var costs = await _productRepository.GetCostPricesByIdsAsync(businessId, branchId, componentIds);
+
+        var lines = new List<RecipeStockLine>();
+        decimal cogs = 0;
+
+        foreach (var item in items)
+        {
+            if (!components.TryGetValue(item.ComponentProductId, out var component))
+                throw new InvalidOperationException(
+                    "A product in this package no longer exists. Please edit the package.");
+
+            var qty = soldBaseQuantity * item.Quantity;
+
+            // Recipe-based component: its raw materials go out.
+            var sub = await ResolveForSaleAsync(component.Id, qty, businessId, branchId);
+            if (sub.UseRecipeDeduction)
+            {
+                lines.AddRange(sub.IngredientLines);
+                cogs += sub.RecipeCogs;
+                continue;
+            }
+
+            // Component that keeps no stock of its own (and has no recipe): nothing to deduct.
+            var skipsOwnStock = component.TrackStock.HasValue
+                ? component.TrackStock.Value == false
+                : component.ProductTypeDefinition?.IsService == true ||
+                  component.ProductTypeDefinition?.IsStockItem == false;
+            if (skipsOwnStock)
+                continue;
+
+            var baseUnit = component.Units.FirstOrDefault(u => u.IsBaseUnit && !u.IsDeleted);
+            lines.Add(new RecipeStockLine
+            {
+                ProductId = component.Id,
+                ProductName = component.ProductName,
+                BaseQuantity = qty,
+                UnitId = baseUnit?.Id,
+                UnitQuantity = qty,
+                BaseUnitName = baseUnit?.UnitName ?? "base unit"
+            });
+
+            if (costs.TryGetValue(component.Id, out var unitCost))
+                cogs += qty * unitCost;
+        }
+
+        return new RecipeSaleResolution
+        {
+            UseRecipeDeduction = true,
+            IsPackage = true,
+            SoldProductId = packageProductId,
+            SoldBaseQuantity = soldBaseQuantity,
+            IngredientLines = lines,
+            RecipeCogs = Math.Round(cogs, 2, MidpointRounding.AwayFromZero)
+        };
     }
 
     public async Task ValidateIngredientStockAsync(

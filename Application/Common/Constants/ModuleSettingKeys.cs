@@ -53,5 +53,7 @@ public static class ModuleSettingKeys
         public const string EnableVariants = "EnableVariants";
         /// <summary>When true, inventory/stock tracking is active; when false, simple billing mode.</summary>
         public const string EnableStockTracking = "EnableStockTracking";
+        /// <summary>When true, the Packages / deals screen and package sales are available.</summary>
+        public const string EnablePackages = "EnablePackages";
     }
 }

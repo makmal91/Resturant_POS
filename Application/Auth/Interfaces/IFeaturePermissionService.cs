@@ -6,6 +6,7 @@ public interface IFeaturePermissionService
     Task<bool> IsUnitEnabledAsync();
     Task<bool> IsVariantEnabledAsync();
     Task<bool> IsStockEnabledAsync();
+    Task<bool> IsPackagesEnabledAsync();
     Task<bool> IsBarcodeEnabledAsync();
     Task<IReadOnlySet<string>> GetEnabledFeaturesAsync();
     Task<IReadOnlyList<string>> GetEnabledFeaturesForRoleAsync(int roleId, string roleName);

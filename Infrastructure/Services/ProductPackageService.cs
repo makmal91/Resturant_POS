@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using POSSystem.Application.Common.Constants;
 using POSSystem.Application.Common.DTOs;
+using POSSystem.Application.ModuleSettings.Interfaces;
 using POSSystem.Application.Product.DTOs;
 using POSSystem.Application.Product.Interfaces;
 using POSSystem.Application.ProductPackages.DTOs;
@@ -17,16 +19,30 @@ public class ProductPackageService : IProductPackageService
     private readonly POSDbContext _db;
     private readonly IProductService _products;
     private readonly IUnitRepository _units;
+    private readonly IModuleSettingService _moduleSettings;
 
-    public ProductPackageService(POSDbContext db, IProductService products, IUnitRepository units)
+    public ProductPackageService(
+        POSDbContext db, IProductService products, IUnitRepository units, IModuleSettingService moduleSettings)
     {
         _db = db;
         _products = products;
         _units = units;
+        _moduleSettings = moduleSettings;
+    }
+
+    private async Task EnsurePackagesEnabledAsync(int branchId)
+    {
+        var on = await _moduleSettings.GetBool(
+            ModuleSettingKeys.Product,
+            ModuleSettingKeys.ProductSettings.EnablePackages,
+            branchId > 0 ? branchId : null);
+        if (!on)
+            throw new InvalidOperationException("Packages are not enabled. Enable them in Module Settings.");
     }
 
     public async Task<PackageListResultDto> GetPagedAsync(int businessId, int branchId, PagedListQueryDto query)
     {
+        await EnsurePackagesEnabledAsync(branchId);
         var (page, pageSize) = query.Normalize();
         var q = _db.Products.AsNoTracking()
             .Where(p => p.BusinessId == businessId && p.BranchId == branchId && !p.IsDeleted &&
@@ -72,12 +88,14 @@ public class ProductPackageService : IProductPackageService
 
     public async Task<PackageDto?> GetByIdAsync(int id, int businessId, int branchId)
     {
+        await EnsurePackagesEnabledAsync(branchId);
         var product = await LoadPackageProductAsync(id, businessId, branchId, asNoTracking: true);
         return product == null ? null : await MapAsync(product);
     }
 
     public async Task<IReadOnlyList<PackageComponentOptionDto>> GetComponentOptionsAsync(int businessId, int branchId)
     {
+        await EnsurePackagesEnabledAsync(branchId);
         var rows = await _db.Products.AsNoTracking()
             .Include(p => p.Units)
             .Where(p => p.BusinessId == businessId && p.BranchId == branchId && !p.IsDeleted && p.Status &&
@@ -96,6 +114,7 @@ public class ProductPackageService : IProductPackageService
                 ProductCode = p.ProductCode,
                 BaseUnitName = units.FirstOrDefault(u => u.IsBaseUnit)?.UnitName ?? string.Empty,
                 SellingPrice = p.SellingPrice,
+                CostPrice = p.CostPrice,
                 Units = units.Select(u => new PackageComponentUnitDto
                 {
                     Id = u.Id,
@@ -109,6 +128,7 @@ public class ProductPackageService : IProductPackageService
 
     public async Task<PackageDto> CreateAsync(SavePackageDto dto)
     {
+        await EnsurePackagesEnabledAsync(dto.BranchId);
         Validate(dto);
         var lines = await ToBaseLinesAsync(dto);
         var packageType = await GetPackageTypeAsync();
@@ -153,6 +173,7 @@ public class ProductPackageService : IProductPackageService
 
     public async Task<PackageDto> UpdateAsync(int id, SavePackageDto dto)
     {
+        await EnsurePackagesEnabledAsync(dto.BranchId);
         Validate(dto);
         var product = await LoadPackageProductAsync(id, dto.BusinessId, dto.BranchId, asNoTracking: false)
             ?? throw new InvalidOperationException("Package not found.");
@@ -196,6 +217,7 @@ public class ProductPackageService : IProductPackageService
 
     public async Task DeleteAsync(int id, int businessId, int branchId)
     {
+        await EnsurePackagesEnabledAsync(branchId);
         var product = await LoadPackageProductAsync(id, businessId, branchId, asNoTracking: false)
             ?? throw new InvalidOperationException("Package not found.");
 

@@ -114,6 +114,8 @@ public class RecipeSaleResolution
 {
     /// <summary>When true, deduct recipe ingredients instead of the finished product.</summary>
     public bool UseRecipeDeduction { get; set; }
+    /// <summary>True when the sold product is a package and the lines are its components' stock.</summary>
+    public bool IsPackage { get; set; }
     public int SoldProductId { get; set; }
     public decimal SoldBaseQuantity { get; set; }
     public IReadOnlyList<RecipeStockLine> IngredientLines { get; set; } = Array.Empty<RecipeStockLine>();

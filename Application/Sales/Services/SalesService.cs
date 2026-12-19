@@ -9,6 +9,7 @@ using POSSystem.Application.Medical.DTOs;
 using POSSystem.Application.Medical.Interfaces;
 using POSSystem.Application.Payments.Interfaces;
 using POSSystem.Application.Product.Interfaces;
+using POSSystem.Application.ProductRecipes.DTOs;
 using POSSystem.Application.ProductRecipes.Interfaces;
 using POSSystem.Application.Sales.DTOs;
 using POSSystem.Application.Sales.Interfaces;
@@ -86,7 +87,61 @@ public class SalesService : ISalesService
                 businessId, branchId, product.Id, variantId, warehouseId.Value);
         }
 
+        var packageStock = await GetPackageAvailableAsync(product, businessId, branchId, warehouseId);
+        if (packageStock.HasValue)
+        {
+            // Packages switched off for this customer: they cannot be sold at POS.
+            if (!await _featurePermission.IsPackagesEnabledAsync())
+                return null;
+            stock = packageStock.Value;
+        }
+
         return MapProductToLookup(product, matchedBarcode, barcode, stock);
+    }
+
+    /// <summary>
+    /// A package keeps no stock of its own, so POS shows how many packages can still be made from the
+    /// components' stock (the scarcest component decides). Null when the product is not a package.
+    /// </summary>
+    private async Task<decimal?> GetPackageAvailableAsync(
+        ProductEntity product, int businessId, int branchId, int? warehouseId)
+    {
+        if (product.TrackStock != false)
+            return null;
+
+        RecipeSaleResolution resolution;
+        try
+        {
+            resolution = await _recipeRuntime.ResolveForSaleAsync(product.Id, 1m, businessId, branchId);
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+
+        if (!resolution.IsPackage)
+            return null;
+
+        // The same raw material can appear in several components: add them up before comparing.
+        var needPerPackage = resolution.IngredientLines
+            .GroupBy(l => l.ProductId)
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.BaseQuantity));
+        if (needPerPackage.Count == 0)
+            return null;
+
+        var stockMap = await _stockLedgerRepository.GetStockForProductsAsync(
+            businessId, branchId, needPerPackage.Keys, warehouseId);
+
+        decimal? available = null;
+        foreach (var (componentId, need) in needPerPackage)
+        {
+            if (need <= 0) continue;
+            var onHand = stockMap.TryGetValue($"{componentId}:0", out var s) ? s : 0m;
+            var canMake = Math.Floor(Math.Max(0m, onHand) / need);
+            available = available.HasValue ? Math.Min(available.Value, canMake) : canMake;
+        }
+
+        return available ?? 0m;
     }
 
     public async Task<List<PosProductLookupDto>> SearchProductsAsync(string query, int businessId, int branchId)
@@ -94,7 +149,16 @@ public class SalesService : ISalesService
         if (string.IsNullOrWhiteSpace(query)) return new List<PosProductLookupDto>();
 
         var products = await _salesRepository.SearchProductsAsync(query.Trim(), businessId, branchId, 20);
-        return products.Select(p => MapProductToLookup(p, null, string.Empty, 0)).ToList();
+        var packagesEnabled = await _featurePermission.IsPackagesEnabledAsync();
+        var lookups = new List<PosProductLookupDto>();
+        foreach (var p in products)
+        {
+            if (!packagesEnabled &&
+                await GetPackageAvailableAsync(p, businessId, branchId, null) != null)
+                continue; // packages are switched off: not sellable at POS
+            lookups.Add(MapProductToLookup(p, null, string.Empty, 0));
+        }
+        return lookups;
     }
 
     public async Task<List<PosSearchGroupDto>> SearchProductsGroupedAsync(
@@ -109,11 +173,19 @@ public class SalesService : ISalesService
         var productIds = products.Select(p => p.Id).Distinct();
         var stockMap = await _stockLedgerRepository.GetStockForProductsAsync(businessId, branchId, productIds, warehouseId);
 
+        var packagesEnabled = await _featurePermission.IsPackagesEnabledAsync();
         var result = new List<PosSearchGroupDto>();
         foreach (var p in products)
         {
             var baseUnit = p.Units.FirstOrDefault(u => u.IsBaseUnit) ?? p.Units.FirstOrDefault();
             var noVariantStock = stockMap.TryGetValue($"{p.Id}:0", out var s) ? s : 0m;
+            var packageStock = await GetPackageAvailableAsync(p, businessId, branchId, warehouseId);
+            if (packageStock.HasValue)
+            {
+                if (!packagesEnabled)
+                    continue; // packages are switched off: not sellable at POS
+                noVariantStock = packageStock.Value;
+            }
 
             var group = new PosSearchGroupDto
             {
@@ -566,7 +638,7 @@ public class SalesService : ISalesService
                 (product.ProductTypeDefinition?.IsService == true || product.ProductTypeDefinition?.IsStockItem == false))
                 continue;
 
-            if (recipeEnabled)
+            // Resolve always: it handles recipes (when enabled) and packages (components).
             {
                 var resolution = await _recipeRuntime.ResolveForSaleAsync(
                     item.ProductId, item.BaseQuantity, businessId, branchId);

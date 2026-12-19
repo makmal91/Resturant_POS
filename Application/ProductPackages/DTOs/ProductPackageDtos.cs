@@ -63,6 +63,8 @@ public class PackageComponentOptionDto
     public string ProductCode { get; set; } = string.Empty;
     public string BaseUnitName { get; set; } = string.Empty;
     public decimal SellingPrice { get; set; }
+    /// <summary>Cost per base unit.</summary>
+    public decimal CostPrice { get; set; }
     public List<PackageComponentUnitDto> Units { get; set; } = new();
 }
 

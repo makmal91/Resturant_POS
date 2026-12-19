@@ -48,6 +48,8 @@ export interface PackageComponentOption {
   productCode: string;
   baseUnitName: string;
   sellingPrice: number;
+  /** Cost per base unit. */
+  costPrice: number;
   units: PackageComponentUnit[];
 }
 

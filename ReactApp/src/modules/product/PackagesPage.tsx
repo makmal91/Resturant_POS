@@ -4,6 +4,7 @@ import DataTable, { type Action, type Column } from '../../components/DataTable'
 import { useAuth } from '../../contexts/AuthContext';
 import { useConfirmDialog } from '../../contexts/ConfirmDialogContext';
 import { useModuleCrudAccess } from '../../hooks/useModuleCrudAccess';
+import { useModuleSettings } from '../../hooks/useModuleSettings';
 import { getApiErrorMessage } from '../../services/api';
 import { hasBranchContext } from '../../types/permissions';
 import { categoryService } from '../category/categoryService';
@@ -33,6 +34,10 @@ const PackagesPage: React.FC = () => {
     useModuleCrudAccess('Products');
   const branchId = hasBranchContext(selectedBranchId) && selectedBranchId !== null ? selectedBranchId : 0;
   const businessId = (user as { businessId?: number })?.businessId ?? 1;
+  const productSettings = useModuleSettings('product', branchId > 0 ? branchId : undefined);
+  const packagesEnabled = productSettings.getBool('EnablePackages');
+  // Wait for the setting before calling the API (it refuses when packages are off).
+  const canLoad = branchId > 0 && !productSettings.loading && packagesEnabled;
 
   // List state (server-side paging / search / sort)
   const [items, setItems] = useState<PackageListItem[]>([]);
@@ -70,7 +75,7 @@ const PackagesPage: React.FC = () => {
   const componentById = useMemo(() => new Map(components.map((c) => [c.id, c])), [components]);
 
   const loadList = useCallback(async () => {
-    if (branchId <= 0) return;
+    if (!canLoad) return;
     setListLoading(true);
     try {
       const res = await productPackageService.list(branchId, {
@@ -89,10 +94,10 @@ const PackagesPage: React.FC = () => {
     } finally {
       setListLoading(false);
     }
-  }, [branchId, currentPage, pageSize, searchTerm, sortColumn, sortDirection]);
+  }, [branchId, canLoad, currentPage, pageSize, searchTerm, sortColumn, sortDirection]);
 
   const loadCatalog = useCallback(async () => {
-    if (branchId <= 0) return;
+    if (!canLoad) return;
     try {
       const [comps, catRes] = await Promise.all([
         productPackageService.getComponents(branchId),
@@ -108,7 +113,7 @@ const PackagesPage: React.FC = () => {
     } catch (err) {
       setError(getApiErrorMessage(err, 'Failed to load products or categories.'));
     }
-  }, [branchId]);
+  }, [branchId, canLoad]);
 
   useEffect(() => {
     const timer = setTimeout(() => void loadList(), searchTerm ? 300 : 0);
@@ -229,6 +234,19 @@ const PackagesPage: React.FC = () => {
     [lines, componentById],
   );
 
+  // Sum of the components' cost: what this package costs to make.
+  const componentsCost = useMemo(
+    () =>
+      lines.reduce((sum, l) => {
+        const comp = componentById.get(l.componentProductId);
+        if (!comp || l.quantity <= 0) return sum;
+        const unit = comp.units.find((u) => u.id === l.unitId);
+        const factor = unit && unit.conversionFactor > 0 ? unit.conversionFactor : 1;
+        return sum + (comp.costPrice || 0) * l.quantity * factor;
+      }, 0),
+    [lines, componentById],
+  );
+
   const handleSave = async () => {
     if (branchId <= 0) return;
     if (!name.trim()) {
@@ -332,6 +350,16 @@ const PackagesPage: React.FC = () => {
 
   if (branchId <= 0) {
     return <div className="p-4 text-sm text-gray-700 sm:p-6">Select a branch to manage packages.</div>;
+  }
+
+  if (!productSettings.loading && !packagesEnabled) {
+    return (
+      <div className="p-4 sm:p-6">
+        <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <strong>Packages</strong> are not enabled for this business. Contact your provider to enable them.
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -481,12 +509,27 @@ const PackagesPage: React.FC = () => {
                         className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
                       />
                       {componentsTotal > 0 && (
-                        <p className="mt-1 text-xs text-gray-500">
-                          Products sold separately: {formatMoney(componentsTotal)}
-                          {sellingPrice > 0 && componentsTotal > sellingPrice
-                            ? ` (customer saves ${formatMoney(componentsTotal - sellingPrice)})`
-                            : ''}
-                        </p>
+                        <div className="mt-1 space-y-0.5 text-xs text-gray-500">
+                          <p>
+                            Products sold separately: {formatMoney(componentsTotal)}
+                            {sellingPrice > 0 && componentsTotal > sellingPrice
+                              ? ` (customer saves ${formatMoney(componentsTotal - sellingPrice)})`
+                              : ''}
+                          </p>
+                          <p>Total cost: {formatMoney(componentsCost)}</p>
+                          {sellingPrice > 0 && (
+                            <p
+                              className={
+                                sellingPrice >= componentsCost
+                                  ? 'font-medium text-green-600'
+                                  : 'font-medium text-red-600'
+                              }
+                            >
+                              {sellingPrice >= componentsCost ? 'Profit' : 'Loss'}:{' '}
+                              {formatMoney(Math.abs(sellingPrice - componentsCost))}
+                            </p>
+                          )}
+                        </div>
                       )}
                     </div>
                     <div>
