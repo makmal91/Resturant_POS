@@ -185,6 +185,8 @@ public class ProductService : IProductService
 
         if (await _featurePermission.IsUnitEnabledAsync())
             await ReplaceUnitsAsync(product, dto.Units, dto.BusinessId, dto.BranchId);
+        else
+            SyncBaseUnitPricesFromProduct(product);
 
         if (await _featurePermission.IsVariantEnabledAsync())
             ReplaceVariants(product, dto.IsVariantEnabled ? dto.Variants : new List<ProductVariantWriteDto>(), dto.BusinessId, dto.BranchId);
@@ -605,6 +607,21 @@ public class ProductService : IProductService
 
         if (duplicateNames.Count > 0)
             throw new InvalidOperationException("Duplicate units are not allowed on the same product.");
+    }
+
+    /// <summary>
+    /// Single-unit mode: prices are edited on the product, but sales/purchase pricing reads the base unit's own
+    /// price first (UnitPricingService). Keep the base unit in step so an edited price is not ignored.
+    /// </summary>
+    private static void SyncBaseUnitPricesFromProduct(ProductEntity product)
+    {
+        var baseUnit = product.Units.FirstOrDefault(u => u.IsBaseUnit && !u.IsDeleted);
+        if (baseUnit == null)
+            return;
+
+        baseUnit.CostPrice = product.CostPrice;
+        baseUnit.SellingPrice = product.SellingPrice;
+        baseUnit.WholesalePrice = product.WholesalePrice;
     }
 
     private static void SyncBaseUnitId(ProductEntity product)

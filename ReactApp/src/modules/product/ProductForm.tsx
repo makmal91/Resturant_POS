@@ -234,6 +234,8 @@ const ProductForm: React.FC<ProductFormProps> = ({
   const visibleTabs = useMemo(
     () => formTabs.filter((tab) => {
       if (tab.id === 'units') return unitFeatureEnabled;
+      // Multi-unit: prices are set on the Units tab and discount moves there too.
+      if (tab.id === 'pricing') return !unitFeatureEnabled;
       if (tab.id === 'variants') return variantFeatureEnabled;
       if (tab.id === 'stock') return stockFeatureEnabled;
       if (tab.id === 'barcodes') return barcodeFeatureEnabled;
@@ -1294,6 +1296,31 @@ const ProductForm: React.FC<ProductFormProps> = ({
     }
   };
 
+  // Discount is a product-level setting. It is shown on the Pricing tab, or on the Units tab
+  // when multi-unit is enabled (the Pricing tab is hidden then, as prices live on the Units tab).
+  const discountFields = (
+    <div className="space-y-4">
+      <label className="flex items-center gap-2 text-sm text-gray-700">
+        <input type="checkbox" checked={formData.isDiscountAllowed} onChange={(event) => setFormData((prev) => ({ ...prev, isDiscountAllowed: event.target.checked }))} />
+        Discount allowed
+      </label>
+      {formData.isDiscountAllowed && (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <select value={formData.discountType ?? 'Percentage'} onChange={(event) => setFormData((prev) => ({ ...prev, discountType: event.target.value as 'Percentage' | 'Fixed' }))} className="rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:outline-none">
+            <option value="Percentage">Percentage</option>
+            <option value="Fixed">Fixed</option>
+          </select>
+          <input type="number" min={0} step="0.01" value={Number(formData.discountValue ?? 0)} onChange={(event) => setFormData((prev) => ({ ...prev, discountValue: Number(event.target.value || 0) }))} className="rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:outline-none" />
+        </div>
+      )}
+      {formData.isDiscountAllowed && formData.discountType === 'Fixed' && unitFeatureEnabled && (
+        <p className="text-xs text-gray-500">
+          A fixed discount is one amount per product and is the same for every unit. Use Percentage to scale with unit price.
+        </p>
+      )}
+    </div>
+  );
+
   return (
     <form onSubmit={handleSubmit} className="flex h-full flex-col">
       <div className="border-b border-gray-200 bg-gray-50 px-6 py-4">
@@ -1807,19 +1834,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
               )}
             </div>
           )}
-          <label className="flex items-center gap-2 text-sm text-gray-700">
-            <input type="checkbox" checked={formData.isDiscountAllowed} onChange={(event) => setFormData((prev) => ({ ...prev, isDiscountAllowed: event.target.checked }))} />
-            Discount allowed
-          </label>
-          {formData.isDiscountAllowed && (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <select value={formData.discountType ?? 'Percentage'} onChange={(event) => setFormData((prev) => ({ ...prev, discountType: event.target.value as 'Percentage' | 'Fixed' }))} className="rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:outline-none">
-                <option value="Percentage">Percentage</option>
-                <option value="Fixed">Fixed</option>
-              </select>
-              <input type="number" min={0} step="0.01" value={Number(formData.discountValue ?? 0)} onChange={(event) => setFormData((prev) => ({ ...prev, discountValue: Number(event.target.value || 0) }))} className="rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:outline-none" />
-            </div>
-          )}
+          {discountFields}
         </section>
         )}
 
@@ -1984,6 +1999,10 @@ const ProductForm: React.FC<ProductFormProps> = ({
               </table>
             </div>
           </DynamicSection>
+          <div className="space-y-3 border-t border-gray-200 pt-5">
+            <h4 className="text-base font-semibold text-gray-900">Discount</h4>
+            {discountFields}
+          </div>
         </section>
         )}
 

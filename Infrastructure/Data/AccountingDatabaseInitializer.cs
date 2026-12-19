@@ -347,6 +347,15 @@ public static class AccountingDatabaseInitializer
             """
             IF OBJECT_ID(N'[dbo].[Accounts]', N'U') IS NOT NULL
             BEGIN
+                -- A column cannot be dropped while a default constraint (DF_Accounts_*) still depends on it.
+                DECLARE @dropDefaults NVARCHAR(MAX) = N'';
+                SELECT @dropDefaults += N'ALTER TABLE [dbo].[Accounts] DROP CONSTRAINT [' + dc.name + N'];'
+                FROM sys.default_constraints dc
+                INNER JOIN sys.columns c ON c.object_id = dc.parent_object_id AND c.column_id = dc.parent_column_id
+                WHERE dc.parent_object_id = OBJECT_ID(N'[dbo].[Accounts]')
+                  AND c.name IN (N'BusinessId', N'BranchId');
+                IF LEN(@dropDefaults) > 0 EXEC sp_executesql @dropDefaults;
+
                 IF COL_LENGTH(N'dbo.Accounts', N'BusinessId') IS NOT NULL
                     ALTER TABLE [dbo].[Accounts] DROP COLUMN [BusinessId];
                 IF COL_LENGTH(N'dbo.Accounts', N'BranchId') IS NOT NULL
