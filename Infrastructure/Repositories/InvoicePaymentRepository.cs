@@ -497,8 +497,8 @@ public class InvoicePaymentRepository : IInvoicePaymentRepository
     {
         payment.IsDeleted = true;
         payment.DeletedBy = deletedBy;
-        payment.ModifiedAt = DateTime.UtcNow;
-        payment.ModifiedBy = deletedBy;
+        payment.UpdatedAt = DateTime.UtcNow;
+        payment.UpdatedBy = deletedBy;
         return Task.CompletedTask;
     }
 
@@ -507,8 +507,8 @@ public class InvoicePaymentRepository : IInvoicePaymentRepository
         foreach (var allocation in allocations)
         {
             allocation.IsDeleted = true;
-            allocation.ModifiedAt = DateTime.UtcNow;
-            allocation.ModifiedBy = deletedBy;
+            allocation.UpdatedAt = DateTime.UtcNow;
+            allocation.UpdatedBy = deletedBy;
         }
 
         return Task.CompletedTask;

@@ -123,8 +123,8 @@ public class PosRegisterService : IPosRegisterService
         register.Name = request.Name.Trim();
         register.LinkedCashAccountId = request.LinkedCashAccountId;
         register.IsActive = request.IsActive;
-        register.ModifiedBy = userId;
-        register.ModifiedAt = DateTime.UtcNow;
+        register.UpdatedBy = userId;
+        register.UpdatedAt = DateTime.UtcNow;
 
         await _registers.UpdateRegisterMasterAsync(register);
         return MapRegister(register, false, null);
@@ -268,8 +268,8 @@ public class PosRegisterService : IPosRegisterService
         session.IsClosed = true;
         session.ClosedBy = userId;
         session.ClosedAt = DateTime.UtcNow;
-        session.ModifiedBy = userId;
-        session.ModifiedAt = DateTime.UtcNow;
+        session.UpdatedBy = userId;
+        session.UpdatedAt = DateTime.UtcNow;
 
         await _registers.SaveChangesAsync();
 

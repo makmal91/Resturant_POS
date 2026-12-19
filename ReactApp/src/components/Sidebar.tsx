@@ -9,7 +9,8 @@ import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useMenuStore } from '../stores/useMenuStore'
 import { hasFeature } from '../hooks/useFeature'
-import { MODULE_FEATURE_MAP } from '../types/featurePermissions'
+import { FEATURE_KEYS, MODULE_FEATURE_MAP } from '../types/featurePermissions'
+import { useStockTrackingSettings } from '../hooks/useUnitVariantSettings'
 import { sidebarService, type SidebarTreeItem } from '../services/menuService'
 import { APP_NAME } from '../constants/appBranding'
 import MenuIcon from './MenuIcon'
@@ -213,7 +214,10 @@ const AccordionGroup: React.FC<AccordionGroupProps> = ({ item, currentPath }) =>
 
 const Sidebar: React.FC = () => {
   const location = useLocation()
-  const { user, logout } = useAuth()
+  const { user, logout, selectedBranchId } = useAuth()
+  const { stockFeatureEnabled } = useStockTrackingSettings(
+    selectedBranchId && selectedBranchId > 0 ? selectedBranchId : undefined
+  )
 
   const sidebarTree = useMenuStore((state) => state.sidebarTree)
   const isLoading = useMenuStore((state) => state.isLoading)
@@ -305,7 +309,11 @@ const Sidebar: React.FC = () => {
         .map((item) => {
           const children = item.children?.length ? filterItems(item.children) : []
           const featureKey = item.moduleName ? MODULE_FEATURE_MAP[item.moduleName] : undefined
-          const featureAllowed = !featureKey || hasFeature(featureKey)
+          const featureAllowed = !featureKey
+            ? true
+            : featureKey === FEATURE_KEYS.STOCK
+              ? stockFeatureEnabled
+              : hasFeature(featureKey)
 
           if (item.children?.length) {
             if (children.length === 0) return null
@@ -319,7 +327,7 @@ const Sidebar: React.FC = () => {
         .filter((item): item is SidebarTreeItem => item !== null)
 
     return filterItems(sidebarTree)
-  }, [sidebarTree])
+  }, [sidebarTree, stockFeatureEnabled])
 
   const activeSubmenuItem = useMemo(
     () => activeSubmenu ? filteredSidebarTree.find((i) => i.id === activeSubmenu.itemId) ?? null : null,

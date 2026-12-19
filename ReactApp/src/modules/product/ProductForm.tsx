@@ -16,7 +16,14 @@ import { useBranchStore } from '../../stores/useBranchStore';
 import { resolveEffectiveBranchId } from '../../utils/resolveBranchId';
 import { warehouseService, type WarehouseItem } from '../warehouse/warehouseService';
 import { useHasFeature } from '../../hooks/useFeature';
+import { useModuleSettings } from '../../hooks/useModuleSettings';
+import { useProductFeatureSettings } from '../../hooks/useUnitVariantSettings';
 import { FEATURE_KEYS } from '../../types/featurePermissions';
+import { productRecipeService, type ProductTypeDto } from './productRecipeService';
+import { medicineMasterService } from '../medicine/medicineMasterService';
+import { inlineMasterApi } from './inlineMasterApi';
+import SmartDropdown, { type SmartDropdownOption } from '../../components/forms/SmartDropdown';
+import apiClient from '../../services/api';
 
 export interface ProductOption {
   id: number;
@@ -34,6 +41,8 @@ interface ProductFormProps {
   isSubmitting: boolean;
   onCancel: () => void;
   onSubmit: (payload: ProductPayload, primaryImageFile: File | null, imageFiles: File[]) => Promise<void>;
+  /** Refresh parent master lists after inline create */
+  onMasterCreated?: () => void | Promise<void>;
 }
 
 const emptyUnit = (): ProductUnitPayload => ({
@@ -164,6 +173,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
   isSubmitting,
   onCancel,
   onSubmit,
+  onMasterCreated,
 }) => {
   const selectedBranchId = useBranchStore((state) => state.selectedBranchId);
   const effectiveBranchId = useMemo(
@@ -171,10 +181,55 @@ const ProductForm: React.FC<ProductFormProps> = ({
     [branchId, selectedBranchId],
   );
 
-  const unitFeatureEnabled = useHasFeature(FEATURE_KEYS.UNIT);
-  const variantFeatureEnabled = useHasFeature(FEATURE_KEYS.VARIANT);
-  const stockFeatureEnabled = useHasFeature(FEATURE_KEYS.STOCK);
+  const { unitFeatureEnabled, variantFeatureEnabled, stockFeatureEnabled } =
+    useProductFeatureSettings(effectiveBranchId > 0 ? effectiveBranchId : undefined);
   const barcodeFeatureEnabled = useHasFeature(FEATURE_KEYS.BARCODE);
+  const { getBool: getRestaurantSetting } = useModuleSettings(
+    'restaurant',
+    effectiveBranchId > 0 ? effectiveBranchId : undefined
+  );
+  const restaurantEnabled = getRestaurantSetting('IsRestaurantEnabled');
+  const kitchenFlowEnabled = restaurantEnabled && getRestaurantSetting('EnableKitchenOrder');
+  const { getBool: getRecipeSetting } = useModuleSettings(
+    'recipe',
+    effectiveBranchId > 0 ? effectiveBranchId : undefined
+  );
+  const recipeEnabled = getRecipeSetting('EnableRecipeManagement');
+  const { getBool: getMedicalSetting, settings: medicalSettings, loading: medicalSettingsLoading } = useModuleSettings(
+    'medical',
+    effectiveBranchId > 0 ? effectiveBranchId : undefined
+  );
+  const medicalEnabled = getMedicalSetting('IsMedicalEnabled');
+  const batchTrackingEnabled = medicalEnabled && getMedicalSetting('EnableBatchTracking');
+  const expiryTrackingEnabled = medicalEnabled && getMedicalSetting('EnableExpiryTracking');
+  const mrpEnabled =
+    medicalEnabled &&
+    (!('EnableMRP' in medicalSettings) || getMedicalSetting('EnableMRP'));
+  const companyEnabled =
+    medicalEnabled &&
+    (!('EnableCompany' in medicalSettings) || getMedicalSetting('EnableCompany'));
+  const genericEnabled =
+    medicalEnabled &&
+    (!('EnableGeneric' in medicalSettings) || getMedicalSetting('EnableGeneric'));
+  const brandEnabled =
+    !medicalEnabled ||
+    !('EnableBrand' in medicalSettings) ||
+    getMedicalSetting('EnableBrand');
+  const openingStockOnCreateEnabled =
+    !medicalEnabled ||
+    !('EnableOpeningStockOnProductCreate' in medicalSettings) ||
+    getMedicalSetting('EnableOpeningStockOnProductCreate');
+  const [kitchenSections, setKitchenSections] = useState<Array<{ id: number; name: string }>>([]);
+  const [medicineCompanies, setMedicineCompanies] = useState<SmartDropdownOption[]>([]);
+  const [medicineGenerics, setMedicineGenerics] = useState<SmartDropdownOption[]>([]);
+  const [categoryOptions, setCategoryOptions] = useState<SmartDropdownOption[]>([]);
+  const [subCategoryOptions, setSubCategoryOptions] = useState<
+    Array<SmartDropdownOption & { categoryId: number }>
+  >([]);
+  const [brandOptions, setBrandOptions] = useState<SmartDropdownOption[]>([]);
+  const [medicalInfoOpen, setMedicalInfoOpen] = useState(true);
+  const [inventoryControlOpen, setInventoryControlOpen] = useState(true);
+  const [productTypes, setProductTypes] = useState<ProductTypeDto[]>([]);
 
   const visibleTabs = useMemo(
     () => formTabs.filter((tab) => {
@@ -228,9 +283,51 @@ const ProductForm: React.FC<ProductFormProps> = ({
     openingStockWarehouseId: null,
     openingStockVariantWise: false,
     openingStockByVariant: [],
+    isKitchenItem: false,
+    kitchenSectionId: null,
+    preparationTime: null,
+    productTypeId: null,
+    hasBatch: false,
+    hasExpiry: false,
+    hasRecipe: false,
+    mrp: null,
+    companyId: null,
+    genericId: null,
   });
 
+  const showMedicalInfo =
+    mrpEnabled ||
+    companyEnabled ||
+    genericEnabled ||
+    (medicalSettingsLoading &&
+      Boolean(
+        initialData?.companyId ||
+          initialData?.genericId ||
+          (initialData?.mrp != null && Number(initialData.mrp) > 0) ||
+          formData.companyId ||
+          formData.genericId ||
+          (formData.mrp != null && Number(formData.mrp) > 0)
+      ));
+  const showCompanyField =
+    companyEnabled ||
+    (medicalSettingsLoading && Boolean(initialData?.companyId || formData.companyId));
+  const showGenericField =
+    genericEnabled ||
+    (medicalSettingsLoading && Boolean(initialData?.genericId || formData.genericId));
+  const showMrpField =
+    mrpEnabled ||
+    (medicalSettingsLoading &&
+      ((initialData?.mrp != null && Number(initialData.mrp) > 0) ||
+        (formData.mrp != null && Number(formData.mrp) > 0)));
+
   const defaultUnitName = unitOptions[0]?.name ?? 'Piece';
+
+  useEffect(() => {
+    void productRecipeService
+      .getProductTypes()
+      .then(setProductTypes)
+      .catch(() => setProductTypes([]));
+  }, []);
 
   useEffect(() => {
     if (effectiveBranchId > 0) {
@@ -243,7 +340,207 @@ const ProductForm: React.FC<ProductFormProps> = ({
   }, [effectiveBranchId]);
 
   useEffect(() => {
+    if (!restaurantEnabled || effectiveBranchId <= 0) {
+      setKitchenSections([]);
+      return;
+    }
+    void apiClient
+      .get<Array<{ id: number; name: string }>>('/Kitchen/sections', {
+        params: { branchId: effectiveBranchId },
+      })
+      .then((res) => setKitchenSections(Array.isArray(res.data) ? res.data : []))
+      .catch(() => setKitchenSections([]));
+  }, [restaurantEnabled, effectiveBranchId]);
+
+  useEffect(() => {
+    setCategoryOptions((prev) => {
+      const fromProps = categories.map((c) => ({ id: c.id, name: c.name }));
+      const localOnly = prev.filter((p) => !fromProps.some((f) => f.id === p.id));
+      return [...fromProps, ...localOnly];
+    });
+  }, [categories]);
+
+  useEffect(() => {
+    setSubCategoryOptions((prev) => {
+      const fromProps = subCategories.map((s) => ({
+        id: s.id,
+        name: s.name,
+        categoryId: s.categoryId,
+      }));
+      const localOnly = prev.filter((p) => !fromProps.some((f) => f.id === p.id));
+      return [...fromProps, ...localOnly];
+    });
+  }, [subCategories]);
+
+  useEffect(() => {
+    setBrandOptions((prev) => {
+      const fromProps = brands.map((b) => ({ id: b.id, name: b.name }));
+      const localOnly = prev.filter((p) => !fromProps.some((f) => f.id === p.id));
+      return [...fromProps, ...localOnly];
+    });
+  }, [brands]);
+
+  // Keep selected masters visible even if parent list is stale / paginated.
+  useEffect(() => {
+    if (!initialData) return;
+    const companyId = Number(initialData.companyId ?? 0);
+    const genericId = Number(initialData.genericId ?? 0);
+    if (initialData.categoryId > 0 && initialData.categoryName) {
+      setCategoryOptions((prev) =>
+        prev.some((o) => o.id === initialData.categoryId)
+          ? prev
+          : [...prev, { id: initialData.categoryId, name: initialData.categoryName }]
+      );
+    }
+    if (initialData.subCategoryId && initialData.subCategoryName) {
+      setSubCategoryOptions((prev) =>
+        prev.some((o) => o.id === initialData.subCategoryId)
+          ? prev
+          : [
+              ...prev,
+              {
+                id: initialData.subCategoryId!,
+                name: initialData.subCategoryName,
+                categoryId: initialData.categoryId,
+              },
+            ]
+      );
+    }
+    if (initialData.brandId && initialData.brandName) {
+      setBrandOptions((prev) =>
+        prev.some((o) => o.id === initialData.brandId)
+          ? prev
+          : [...prev, { id: initialData.brandId!, name: initialData.brandName }]
+      );
+    }
+    if (companyId > 0) {
+      setMedicineCompanies((prev) =>
+        prev.some((o) => o.id === companyId)
+          ? prev
+          : [...prev, { id: companyId, name: initialData.companyName?.trim() || `Company #${companyId}` }]
+      );
+    }
+    if (genericId > 0) {
+      setMedicineGenerics((prev) =>
+        prev.some((o) => o.id === genericId)
+          ? prev
+          : [...prev, { id: genericId, name: initialData.genericName?.trim() || `Generic #${genericId}` }]
+      );
+    }
+  }, [initialData]);
+
+  // Re-assert selected company/generic into options whenever form values or lists change.
+  useEffect(() => {
+    const companyId = Number(formData.companyId ?? 0);
+    if (companyId <= 0) return;
+    setMedicineCompanies((prev) => {
+      if (prev.some((o) => o.id === companyId)) return prev;
+      const name =
+        initialData?.companyId === companyId && initialData.companyName
+          ? initialData.companyName
+          : `Company #${companyId}`;
+      return [...prev, { id: companyId, name }];
+    });
+  }, [formData.companyId, initialData?.companyId, initialData?.companyName]);
+
+  useEffect(() => {
+    const genericId = Number(formData.genericId ?? 0);
+    if (genericId <= 0) return;
+    setMedicineGenerics((prev) => {
+      if (prev.some((o) => o.id === genericId)) return prev;
+      const name =
+        initialData?.genericId === genericId && initialData.genericName
+          ? initialData.genericName
+          : `Generic #${genericId}`;
+      return [...prev, { id: genericId, name }];
+    });
+  }, [formData.genericId, initialData?.genericId, initialData?.genericName]);
+
+  // Load subcategories for the selected category (avoids stale/partial master list).
+  useEffect(() => {
+    const categoryId = Number(formData.categoryId);
+    if (categoryId <= 0 || effectiveBranchId <= 0) return;
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await apiClient.get('/subcategories', {
+          params: { branchId: effectiveBranchId, categoryId, pageSize: 100, status: true },
+          headers: { 'X-Branch-Id': String(effectiveBranchId) },
+        });
+        const rows = Array.isArray(res.data?.subCategories) ? res.data.subCategories : [];
+        const mapped = rows
+          .map((item: Record<string, unknown>) => ({
+            id: Number(item.id ?? item.Id ?? 0),
+            name: String(item.name ?? item.Name ?? ''),
+            categoryId: Number(item.categoryId ?? item.CategoryId ?? categoryId),
+          }))
+          .filter((item: { id: number; name: string }) => item.id > 0 && item.name);
+
+        if (cancelled) return;
+        setSubCategoryOptions((prev) => {
+          const others = prev.filter((p) => p.categoryId !== categoryId);
+          const byId = new Map<number, { id: number; name: string; categoryId: number }>();
+          for (const row of [...mapped, ...prev.filter((p) => p.categoryId === categoryId)]) {
+            byId.set(row.id, row);
+          }
+          return [...others, ...Array.from(byId.values())];
+        });
+      } catch {
+        /* keep existing options */
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [formData.categoryId, effectiveBranchId]);
+
+  useEffect(() => {
+    if (!companyEnabled || effectiveBranchId <= 0) {
+      // Do not wipe selected options when settings are still loading / feature temporarily off.
+      return;
+    }
+    void medicineMasterService
+      .listActiveOptions('company', effectiveBranchId)
+      .then((rows) =>
+        setMedicineCompanies((prev) => {
+          const localOnly = prev.filter((p) => !rows.some((r) => r.id === p.id));
+          return [...rows, ...localOnly];
+        })
+      )
+      .catch(() => {
+        /* keep current options (including selected) */
+      });
+  }, [companyEnabled, effectiveBranchId]);
+
+  useEffect(() => {
+    if (!genericEnabled || effectiveBranchId <= 0) {
+      return;
+    }
+    void medicineMasterService
+      .listActiveOptions('generic', effectiveBranchId)
+      .then((rows) =>
+        setMedicineGenerics((prev) => {
+          const localOnly = prev.filter((p) => !rows.some((r) => r.id === p.id));
+          return [...rows, ...localOnly];
+        })
+      )
+      .catch(() => {
+        /* keep current options (including selected) */
+      });
+  }, [genericEnabled, effectiveBranchId]);
+
+  // Initialize form once per mount (ProductPage remounts via formSessionKey).
+  // Do NOT re-run on categories/unitOptions changes — that was wiping Category/SubCategory selections.
+  useEffect(() => {
     if (initialData) {
+      const raw = initialData as ProductDetail & Record<string, unknown>;
+      const companyId = Number(raw.companyId ?? raw.CompanyId ?? 0) || null;
+      const genericId = Number(raw.genericId ?? raw.GenericId ?? 0) || null;
+      const companyName = String(raw.companyName ?? raw.CompanyName ?? '').trim();
+      const genericName = String(raw.genericName ?? raw.GenericName ?? '').trim();
+
       setFormData({
         id: initialData.id,
         productName: initialData.productName,
@@ -275,34 +572,92 @@ const ProductForm: React.FC<ProductFormProps> = ({
         openingStockWarehouseId: null,
         openingStockVariantWise: initialData.openingStockVariantWise ?? false,
         openingStockByVariant: initialData.openingStockByVariant ?? [],
+        isKitchenItem: initialData.isKitchenItem ?? false,
+        kitchenSectionId: initialData.kitchenSectionId ?? null,
+        preparationTime: initialData.preparationTime ?? null,
+        productTypeId: initialData.productTypeId ?? null,
+        hasBatch: initialData.hasBatch ?? false,
+        hasExpiry: initialData.hasExpiry ?? false,
+        hasRecipe: initialData.hasRecipe ?? false,
+        mrp: initialData.mrp ?? (raw.MRP != null ? Number(raw.MRP) : null),
+        companyId: companyId && companyId > 0 ? companyId : null,
+        genericId: genericId && genericId > 0 ? genericId : null,
       });
+
+      if (companyId && companyId > 0) {
+        setMedicineCompanies((prev) =>
+          prev.some((o) => o.id === companyId)
+            ? prev
+            : [...prev, { id: companyId, name: companyName || `Company #${companyId}` }]
+        );
+      }
+      if (genericId && genericId > 0) {
+        setMedicineGenerics((prev) =>
+          prev.some((o) => o.id === genericId)
+            ? prev
+            : [...prev, { id: genericId, name: genericName || `Generic #${genericId}` }]
+        );
+      }
     } else {
-      setFormData((prev) => ({
-        ...prev,
-        branchId,
+      setFormData({
+        productName: '',
+        productCode: '',
+        sku: '',
         categoryId: categories[0]?.id ?? 0,
         subCategoryId: null,
         brandId: null,
-        units:
-          prev.units.length > 0
-            ? syncUnitsWithMaster(
-                prev.units.map((unit) => ({
-                  ...unit,
-                  unitName: unit.unitName || defaultUnitName,
-                })),
-                unitOptions,
-              )
-            : syncUnitsWithMaster(
-                [{ ...emptyUnit(), unitName: defaultUnitName, isBaseUnit: true, isDefaultSaleUnit: true }],
-                unitOptions,
-              ),
-      }));
+        description: '',
+        status: true,
+        costPrice: 0,
+        sellingPrice: 0,
+        wholesalePrice: 0,
+        useAutoUnitPricing: true,
+        isVariantEnabled: false,
+        isDiscountAllowed: false,
+        discountType: 'Percentage',
+        discountValue: 0,
+        branchId,
+        units: syncUnitsWithMaster(
+          [{ ...emptyUnit(), unitName: defaultUnitName, isBaseUnit: true, isDefaultSaleUnit: true }],
+          unitOptions,
+        ),
+        variants: [],
+        barcodes: [],
+        allowNegativeStock: false,
+        enableLowStockAlert: false,
+        lowStockAlertLevel: null,
+        openingStock: 0,
+        openingStockCostPrice: 0,
+        openingStockWarehouseId: null,
+        openingStockVariantWise: false,
+        openingStockByVariant: [],
+        isKitchenItem: false,
+        kitchenSectionId: null,
+        preparationTime: null,
+        productTypeId: null,
+        hasBatch: false,
+        hasExpiry: false,
+        hasRecipe: false,
+        mrp: null,
+        companyId: null,
+        genericId: null,
+      });
     }
     setPrimaryImageFile(null);
     setImageFiles([]);
     setError('');
     setActiveTab('basic');
-  }, [branchId, categories, defaultUnitName, initialData, unitOptions]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only init; parent remounts form via key
+  }, []);
+
+  // If masters arrive after mount on create, set default category only when still empty.
+  useEffect(() => {
+    if (initialData) return;
+    setFormData((prev) => {
+      if (prev.categoryId > 0 || !categories[0]?.id) return prev;
+      return { ...prev, categoryId: categories[0].id, subCategoryId: null };
+    });
+  }, [categories, initialData]);
 
   useEffect(() => {
     if (unitOptions.length === 0) return;
@@ -312,7 +667,11 @@ const ProductForm: React.FC<ProductFormProps> = ({
     }));
   }, [unitOptions]);
 
-  const filteredSubCategories = subCategories.filter((item) => item.categoryId === Number(formData.categoryId));
+  const filteredSubCategories = useMemo(
+    () =>
+      subCategoryOptions.filter((item) => item.categoryId === Number(formData.categoryId)),
+    [subCategoryOptions, formData.categoryId]
+  );
 
   const activeVariants = useMemo(
     () => formData.variants.filter((variant) => variant.variantName.trim()),
@@ -780,12 +1139,12 @@ const ProductForm: React.FC<ProductFormProps> = ({
       }
     }
 
-    if (Number(formData.openingStock ?? 0) < 0) {
+    if (openingStockOnCreateEnabled && Number(formData.openingStock ?? 0) < 0) {
       showValidationError('Opening stock cannot be negative.', 'stock');
       return;
     }
 
-    if (formData.openingStockVariantWise && canUseVariantWiseOpening) {
+    if (openingStockOnCreateEnabled && formData.openingStockVariantWise && canUseVariantWiseOpening) {
       const hasNegative = (formData.openingStockByVariant ?? []).some((line) => Number(line.quantity ?? 0) < 0);
       if (hasNegative) {
         showValidationError('Opening stock quantity cannot be negative for any variant.', 'stock');
@@ -793,9 +1152,12 @@ const ProductForm: React.FC<ProductFormProps> = ({
       }
     }
 
-    const totalOpeningQty = formData.openingStockVariantWise && canUseVariantWiseOpening
-      ? variantOpeningLines.reduce((sum, line) => sum + Number(line.quantity ?? 0), 0)
-      : Number(formData.openingStock ?? 0);
+    const totalOpeningQty =
+      openingStockOnCreateEnabled && formData.openingStockVariantWise && canUseVariantWiseOpening
+        ? variantOpeningLines.reduce((sum, line) => sum + Number(line.quantity ?? 0), 0)
+        : openingStockOnCreateEnabled
+          ? Number(formData.openingStock ?? 0)
+          : 0;
 
     if (formData.enableLowStockAlert) {
       const level = Number(formData.lowStockAlertLevel ?? -1);
@@ -805,7 +1167,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
       }
     }
 
-    if (!initialData && totalOpeningQty > 0 && warehouses.length === 0) {
+    if (!initialData && openingStockOnCreateEnabled && totalOpeningQty > 0 && warehouses.length === 0) {
       showValidationError('Create at least one active warehouse before setting opening stock.', 'stock');
       return;
     }
@@ -837,7 +1199,42 @@ const ProductForm: React.FC<ProductFormProps> = ({
         branchId: effectiveBranchId > 0 ? effectiveBranchId : branchId,
         categoryId: Number(formData.categoryId),
         subCategoryId: formData.subCategoryId ? Number(formData.subCategoryId) : null,
-        brandId: formData.brandId ? Number(formData.brandId) : null,
+        brandId: brandEnabled
+          ? (formData.brandId ? Number(formData.brandId) : null)
+          : (initialData?.brandId ?? formData.brandId ?? null),
+        // Never wipe medical masters on save when settings are loading or the feature UI is hidden.
+        companyId: (() => {
+          const current = formData.companyId ? Number(formData.companyId) : null;
+          const existing = initialData?.companyId ? Number(initialData.companyId) : null;
+          if (medicalSettingsLoading) return current ?? existing;
+          if (!medicalEnabled) return existing ?? current;
+          if (!companyEnabled) return existing ?? current;
+          return current && current > 0 ? current : null;
+        })(),
+        genericId: (() => {
+          const current = formData.genericId ? Number(formData.genericId) : null;
+          const existing = initialData?.genericId ? Number(initialData.genericId) : null;
+          if (medicalSettingsLoading) return current ?? existing;
+          if (!medicalEnabled) return existing ?? current;
+          if (!genericEnabled) return existing ?? current;
+          return current && current > 0 ? current : null;
+        })(),
+        mrp: (() => {
+          const current =
+            formData.mrp != null && Number(formData.mrp) > 0 ? Number(formData.mrp) : null;
+          const existing =
+            initialData?.mrp != null && Number(initialData.mrp) > 0 ? Number(initialData.mrp) : null;
+          if (medicalSettingsLoading) return current ?? existing;
+          if (!medicalEnabled) return existing ?? current;
+          if (!mrpEnabled) return existing ?? current;
+          return current;
+        })(),
+        hasBatch: medicalEnabled || medicalSettingsLoading
+          ? Boolean(formData.hasBatch)
+          : Boolean(initialData?.hasBatch),
+        hasExpiry: medicalEnabled || medicalSettingsLoading
+          ? Boolean(formData.hasExpiry)
+          : Boolean(initialData?.hasExpiry),
         costPrice: productCostPrice,
         sellingPrice: productSellingPrice,
         wholesalePrice: productWholesalePrice,
@@ -845,17 +1242,19 @@ const ProductForm: React.FC<ProductFormProps> = ({
         allowNegativeStock: stockFeatureEnabled ? Boolean(formData.allowNegativeStock) : true,
         enableLowStockAlert: stockFeatureEnabled ? Boolean(formData.enableLowStockAlert) : false,
         lowStockAlertLevel: stockFeatureEnabled && formData.enableLowStockAlert ? Number(formData.lowStockAlertLevel ?? 0) : null,
-        openingStock: stockFeatureEnabled && !initialData
+        openingStock: stockFeatureEnabled && !initialData && openingStockOnCreateEnabled
           ? (formData.openingStockVariantWise && canUseVariantWiseOpening
             ? variantOpeningLines.reduce((sum, line) => sum + Number(line.quantity ?? 0), 0)
             : Number(formData.openingStock ?? 0))
           : 0,
-        openingStockCostPrice: stockFeatureEnabled && !initialData
+        openingStockCostPrice: stockFeatureEnabled && !initialData && openingStockOnCreateEnabled
           ? Number(formData.openingStockCostPrice ?? baseUnitCost)
           : 0,
-        openingStockWarehouseId: stockFeatureEnabled && !initialData ? (formData.openingStockWarehouseId ? Number(formData.openingStockWarehouseId) : null) : null,
-        openingStockVariantWise: stockFeatureEnabled && Boolean(formData.openingStockVariantWise && canUseVariantWiseOpening),
-        openingStockByVariant: stockFeatureEnabled && formData.openingStockVariantWise && canUseVariantWiseOpening
+        openingStockWarehouseId: stockFeatureEnabled && !initialData && openingStockOnCreateEnabled
+          ? (formData.openingStockWarehouseId ? Number(formData.openingStockWarehouseId) : null)
+          : null,
+        openingStockVariantWise: stockFeatureEnabled && openingStockOnCreateEnabled && Boolean(formData.openingStockVariantWise && canUseVariantWiseOpening),
+        openingStockByVariant: stockFeatureEnabled && openingStockOnCreateEnabled && formData.openingStockVariantWise && canUseVariantWiseOpening
           ? variantOpeningLines.map((line) => ({
               variantName: line.variantName,
               variantId: line.variantId ?? null,
@@ -967,38 +1366,152 @@ const ProductForm: React.FC<ProductFormProps> = ({
               />
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">Category *</label>
-              <select
-                value={formData.categoryId}
-                onChange={(event) => setFormData((prev) => ({ ...prev, categoryId: Number(event.target.value), subCategoryId: null }))}
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:outline-none"
-              >
-                <option value={0}>Select Category</option>
-                {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-              </select>
+              <SmartDropdown
+                entityName="Category"
+                label="Category"
+                required
+                value={formData.categoryId || null}
+                valueLabel={
+                  formData.categoryId === initialData?.categoryId
+                    ? initialData?.categoryName
+                    : undefined
+                }
+                options={categoryOptions}
+                allowClear={false}
+                placeholder="Select Category"
+                onChange={(id) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    categoryId: id ?? 0,
+                    subCategoryId: null,
+                  }))
+                }
+                onCreate={async ({ name }) => {
+                  const created = await inlineMasterApi.createCategory(effectiveBranchId, name);
+                  setCategoryOptions((prev) =>
+                    prev.some((o) => o.id === created.id)
+                      ? prev
+                      : [...prev, created].sort((a, b) => a.name.localeCompare(b.name))
+                  );
+                  void onMasterCreated?.();
+                  return created;
+                }}
+              />
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">SubCategory</label>
-              <select
-                value={formData.subCategoryId ?? 0}
-                onChange={(event) => setFormData((prev) => ({ ...prev, subCategoryId: Number(event.target.value) || null }))}
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:outline-none"
-              >
-                <option value={0}>None</option>
-                {filteredSubCategories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-              </select>
+              <SmartDropdown
+                entityName="SubCategory"
+                label="SubCategory"
+                value={formData.subCategoryId}
+                valueLabel={
+                  formData.subCategoryId && formData.subCategoryId === initialData?.subCategoryId
+                    ? initialData?.subCategoryName
+                    : undefined
+                }
+                options={filteredSubCategories}
+                dependencyId={formData.categoryId || null}
+                dependencyRequired
+                dependencyLabel="Category"
+                dependencyOptions={categoryOptions}
+                lockDependency
+                placeholder="Select SubCategory"
+                disabled={!formData.categoryId}
+                onChange={(id) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    subCategoryId: id,
+                  }))
+                }
+                onCreate={async ({ name, dependencyId }) => {
+                  const catId = Number(dependencyId ?? formData.categoryId);
+                  if (catId <= 0) {
+                    throw new Error('Select a category before adding a subcategory.');
+                  }
+                  const created = await inlineMasterApi.createSubCategory(
+                    effectiveBranchId,
+                    name,
+                    catId
+                  );
+                  setSubCategoryOptions((prev) =>
+                    prev.some((o) => o.id === created.id)
+                      ? prev
+                      : [...prev, { ...created, categoryId: catId }].sort((a, b) =>
+                          a.name.localeCompare(b.name)
+                        )
+                  );
+                  void onMasterCreated?.();
+                  return created;
+                }}
+              />
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">Brand</label>
+              <label className="mb-1 block text-sm font-medium text-gray-700">Product Type</label>
               <select
-                value={formData.brandId ?? 0}
-                onChange={(event) => setFormData((prev) => ({ ...prev, brandId: Number(event.target.value) || null }))}
+                value={formData.productTypeId ?? 0}
+                onChange={(event) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    productTypeId: Number(event.target.value) || null,
+                  }))
+                }
                 className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:outline-none"
               >
-                <option value={0}>None</option>
-                {brands.map((brand) => <option key={brand.id} value={brand.id}>{brand.name}</option>)}
+                <option value={0}>Finished (default)</option>
+                {productTypes.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
               </select>
+              {(() => {
+                const selectedType = productTypes.find((t) => t.id === formData.productTypeId);
+                const showRecipeLink =
+                  recipeEnabled &&
+                  Boolean(formData.hasRecipe || selectedType?.isRecipeRequired) &&
+                  Boolean(initialData?.id);
+                if (!showRecipeLink) return null;
+                return (
+                  <Link
+                    to={`/recipes?productId=${initialData!.id}`}
+                    className="mt-2 inline-block text-sm font-medium text-blue-600 hover:underline"
+                  >
+                    Manage Recipe →
+                  </Link>
+                );
+              })()}
             </div>
+            {brandEnabled && (
+              <div>
+                <SmartDropdown
+                  entityName="Brand"
+                  label="Brand"
+                  value={formData.brandId}
+                  valueLabel={
+                    formData.brandId && formData.brandId === initialData?.brandId
+                      ? initialData?.brandName
+                      : undefined
+                  }
+                  options={brandOptions}
+                  placeholder="Select Brand"
+                  onChange={(id) =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      brandId: id,
+                    }))
+                  }
+                  onCreate={async ({ name }) => {
+                    const created = await inlineMasterApi.createBrand(effectiveBranchId, name);
+                    setBrandOptions((prev) =>
+                      prev.some((o) => o.id === created.id)
+                        ? prev
+                        : [...prev, created].sort((a, b) => a.name.localeCompare(b.name))
+                    );
+                    void onMasterCreated?.();
+                    return created;
+                  }}
+                />
+              </div>
+            )}
             <div>
               <label className="mb-1 block text-sm font-medium text-gray-700">Status</label>
               <select value={formData.status ? 'active' : 'inactive'} onChange={(event) => setFormData((prev) => ({ ...prev, status: event.target.value === 'active' }))} className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:outline-none">
@@ -1011,6 +1524,221 @@ const ProductForm: React.FC<ProductFormProps> = ({
             <label className="mb-1 block text-sm font-medium text-gray-700">Description</label>
             <textarea value={formData.description ?? ''} onChange={(event) => setFormData((prev) => ({ ...prev, description: event.target.value }))} className="h-20 w-full resize-none rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:outline-none" />
           </div>
+          {showMedicalInfo && (
+            <div className="rounded-lg border border-sky-100 bg-sky-50/40">
+              <button
+                type="button"
+                onClick={() => setMedicalInfoOpen((open) => !open)}
+                className="flex w-full items-center justify-between px-4 py-3 text-left"
+              >
+                <h4 className="text-sm font-semibold text-gray-900">Medical Info</h4>
+                <span className="text-xs text-gray-500">{medicalInfoOpen ? 'Hide' : 'Show'}</span>
+              </button>
+              {medicalInfoOpen && (
+                <div className="space-y-3 border-t border-sky-100 px-4 py-3">
+                  {showCompanyField && (
+                    <SmartDropdown
+                      entityName="Company"
+                      label="Company"
+                      value={formData.companyId}
+                      valueLabel={
+                        formData.companyId
+                          ? medicineCompanies.find((c) => c.id === formData.companyId)?.name ??
+                            (formData.companyId === initialData?.companyId
+                              ? initialData?.companyName ?? undefined
+                              : undefined)
+                          : undefined
+                      }
+                      options={medicineCompanies}
+                      placeholder="Select Company"
+                      onChange={(id) =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          companyId: id,
+                        }))
+                      }
+                      onCreate={async ({ name }) => {
+                        const created = await inlineMasterApi.createCompany(effectiveBranchId, name);
+                        setMedicineCompanies((prev) =>
+                          prev.some((o) => o.id === created.id)
+                            ? prev
+                            : [...prev, created].sort((a, b) => a.name.localeCompare(b.name))
+                        );
+                        void onMasterCreated?.();
+                        return created;
+                      }}
+                    />
+                  )}
+                  {showGenericField && (
+                    <SmartDropdown
+                      entityName="Generic"
+                      label="Generic"
+                      value={formData.genericId}
+                      valueLabel={
+                        formData.genericId
+                          ? medicineGenerics.find((g) => g.id === formData.genericId)?.name ??
+                            (formData.genericId === initialData?.genericId
+                              ? initialData?.genericName ?? undefined
+                              : undefined)
+                          : undefined
+                      }
+                      options={medicineGenerics}
+                      placeholder="Select Generic"
+                      onChange={(id) =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          genericId: id,
+                        }))
+                      }
+                      onCreate={async ({ name }) => {
+                        const created = await inlineMasterApi.createGeneric(effectiveBranchId, name);
+                        setMedicineGenerics((prev) =>
+                          prev.some((o) => o.id === created.id)
+                            ? prev
+                            : [...prev, created].sort((a, b) => a.name.localeCompare(b.name))
+                        );
+                        void onMasterCreated?.();
+                        return created;
+                      }}
+                    />
+                  )}
+                  {showMrpField && (
+                    <div>
+                      <label className="mb-1 block text-sm font-medium text-gray-700">MRP</label>
+                      <input
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        value={formData.mrp ?? ''}
+                        onChange={(event) =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            mrp: event.target.value === '' ? null : Number(event.target.value),
+                          }))
+                        }
+                        className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:outline-none"
+                        placeholder="Optional default MRP"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+          {medicalEnabled && (
+            <div className="rounded-lg border border-sky-100 bg-sky-50/40">
+              <button
+                type="button"
+                onClick={() => setInventoryControlOpen((open) => !open)}
+                className="flex w-full items-center justify-between px-4 py-3 text-left"
+              >
+                <h4 className="text-sm font-semibold text-gray-900">Inventory Control</h4>
+                <span className="text-xs text-gray-500">{inventoryControlOpen ? 'Hide' : 'Show'}</span>
+              </button>
+              {inventoryControlOpen && (
+                <div className="space-y-3 border-t border-sky-100 px-4 py-3">
+                  <label className="flex items-center gap-2 text-sm text-gray-700">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(formData.hasBatch)}
+                      onChange={(event) =>
+                        setFormData((prev) => ({ ...prev, hasBatch: event.target.checked }))
+                      }
+                    />
+                    Has Batch Tracking
+                  </label>
+                  <label className="flex items-center gap-2 text-sm text-gray-700">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(formData.hasExpiry)}
+                      onChange={(event) =>
+                        setFormData((prev) => ({ ...prev, hasExpiry: event.target.checked }))
+                      }
+                    />
+                    Has Expiry Tracking
+                  </label>
+                  <p className="text-xs text-gray-500">
+                    Opening Stock / Purchase show Batch &amp; Expiry only when these flags are on and module tracking is enabled.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+          {recipeEnabled && (
+            <div className="rounded-lg border border-emerald-100 bg-emerald-50/50 p-4 space-y-3">
+              <h4 className="text-sm font-semibold text-gray-900">Recipe</h4>
+              <label className="flex items-center gap-2 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={Boolean(formData.hasRecipe)}
+                  onChange={(event) =>
+                    setFormData((prev) => ({ ...prev, hasRecipe: event.target.checked }))
+                  }
+                />
+                Has Recipe
+              </label>
+              {formData.hasRecipe && initialData?.id ? (
+                <Link
+                  to={`/recipes?productId=${initialData.id}`}
+                  className="inline-block text-sm font-medium text-blue-600 hover:underline"
+                >
+                  Manage Recipe →
+                </Link>
+              ) : null}
+            </div>
+          )}
+          {kitchenFlowEnabled && (
+            <div className="rounded-lg border border-orange-100 bg-orange-50/50 p-4 space-y-4">
+              <h4 className="text-sm font-semibold text-gray-900">Kitchen (Restaurant)</h4>
+              <label className="flex items-center gap-2 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={Boolean(formData.isKitchenItem)}
+                  onChange={(event) =>
+                    setFormData((prev) => ({ ...prev, isKitchenItem: event.target.checked }))
+                  }
+                />
+                Send to Kitchen
+              </label>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700">Kitchen Section</label>
+                  <select
+                    value={formData.kitchenSectionId ?? 0}
+                    onChange={(event) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        kitchenSectionId: Number(event.target.value) || null,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:outline-none"
+                  >
+                    <option value={0}>None</option>
+                    {kitchenSections.map((section) => (
+                      <option key={section.id} value={section.id}>
+                        {section.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700">Preparation Time (min)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={formData.preparationTime ?? ''}
+                    onChange={(event) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        preparationTime: event.target.value === '' ? null : Number(event.target.value),
+                      }))
+                    }
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
           <div className="rounded-lg border border-dashed border-gray-300 bg-gray-50 p-4">
             <label className="mb-1 block text-sm font-medium text-gray-700">Primary Product Image</label>
             <p className="mb-3 text-xs text-gray-500">
@@ -1058,6 +1786,25 @@ const ProductForm: React.FC<ProductFormProps> = ({
                   <input type="number" min={0} step="0.01" value={Number(formData[field] ?? 0)} onChange={(event) => setFormData((prev) => ({ ...prev, [field]: Number(event.target.value || 0) }))} className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:outline-none" />
                 </div>
               ))}
+              {mrpEnabled && (
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700">MRP</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={formData.mrp ?? ''}
+                    onChange={(event) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        mrp: event.target.value === '' ? null : Number(event.target.value),
+                      }))
+                    }
+                    placeholder="Optional"
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
+              )}
             </div>
           )}
           <label className="flex items-center gap-2 text-sm text-gray-700">
@@ -1348,7 +2095,13 @@ const ProductForm: React.FC<ProductFormProps> = ({
             </p>
           </div>
 
-          {!initialData && renderOpeningStockFields(false)}
+          {!initialData && openingStockOnCreateEnabled && renderOpeningStockFields(false)}
+
+          {!initialData && !openingStockOnCreateEnabled && (
+            <p className="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600">
+              Opening stock on product create is disabled. Add stock later from the Opening Stock module.
+            </p>
+          )}
 
           {initialData && (initialData.hasOpeningStockApplied || (initialData.openingStock ?? 0) > 0) && (
             renderOpeningStockFields(true)

@@ -60,6 +60,8 @@ public class OpeningStockVoucherLineConfiguration : IEntityTypeConfiguration<Ope
         builder.Property(x => x.ConversionFactor).HasPrecision(18, 4);
         builder.Property(x => x.CostPrice).HasPrecision(18, 4);
         builder.Property(x => x.TotalAmount).HasPrecision(18, 2);
+        builder.Property(x => x.BatchNo).HasMaxLength(100);
+        builder.Property(x => x.MRP).HasPrecision(18, 2);
 
         builder.HasOne(x => x.Product)
             .WithMany()

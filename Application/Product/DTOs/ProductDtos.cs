@@ -40,6 +40,22 @@ public class ProductListDto
     public decimal? LowStockAlertLevel { get; set; }
     public decimal CostPrice { get; set; }
     public string BaseUnitName { get; set; } = string.Empty;
+    public int? ProductTypeId { get; set; }
+    public string? ProductTypeCode { get; set; }
+    public string? ProductTypeName { get; set; }
+    public bool IsRecipeRequired { get; set; }
+    public bool IsBatchRequired { get; set; }
+    public bool IsService { get; set; }
+    public bool HasBatch { get; set; }
+    public bool HasExpiry { get; set; }
+    public bool HasRecipe { get; set; }
+    public bool HasBatchTracking { get => HasBatch; set => HasBatch = value; }
+    public bool HasExpiryTracking { get => HasExpiry; set => HasExpiry = value; }
+    public decimal? MRP { get; set; }
+    public int? CompanyId { get; set; }
+    public string? CompanyName { get; set; }
+    public int? GenericId { get; set; }
+    public string? GenericName { get; set; }
 }
 
 public class ProductDetailDto : ProductListDto
@@ -59,6 +75,10 @@ public class ProductDetailDto : ProductListDto
     public bool HasOpeningStockApplied { get; set; }
     public bool OpeningStockVariantWise { get; set; }
     public List<ProductOpeningStockDto> OpeningStockByVariant { get; set; } = new();
+    public bool? IsKitchenItem { get; set; }
+    public int? KitchenSectionId { get; set; }
+    public string? KitchenSectionName { get; set; }
+    public int? PreparationTime { get; set; }
 }
 
 public class ProductOpeningStockWriteDto
@@ -106,6 +126,18 @@ public class CreateProductDto
     public int? OpeningStockWarehouseId { get; set; }
     public bool OpeningStockVariantWise { get; set; }
     public List<ProductOpeningStockWriteDto> OpeningStockByVariant { get; set; } = new();
+    public bool? IsKitchenItem { get; set; }
+    public int? KitchenSectionId { get; set; }
+    public int? PreparationTime { get; set; }
+    public int? ProductTypeId { get; set; }
+    public bool HasBatch { get; set; }
+    public bool HasExpiry { get; set; }
+    public bool HasRecipe { get; set; }
+    public bool HasBatchTracking { get => HasBatch; set => HasBatch = value; }
+    public bool HasExpiryTracking { get => HasExpiry; set => HasExpiry = value; }
+    public decimal? MRP { get; set; }
+    public int? CompanyId { get; set; }
+    public int? GenericId { get; set; }
 }
 
 public class UpdateProductDto : CreateProductDto

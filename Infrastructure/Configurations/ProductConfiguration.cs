@@ -26,13 +26,41 @@ public class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.Property(p => p.LowStockAlertLevel).HasPrecision(18, 4);
         builder.Property(p => p.OpeningStock).HasPrecision(18, 4).HasDefaultValue(0m);
         builder.Property(p => p.OpeningStockVariantWise).HasDefaultValue(false);
+        builder.Property(p => p.HasBatch).HasDefaultValue(false);
+        builder.Property(p => p.HasExpiry).HasDefaultValue(false);
+        builder.Property(p => p.HasRecipe).HasDefaultValue(false);
+        builder.Property(p => p.MRP).HasPrecision(18, 2);
 
         builder.HasOne(p => p.BaseUnit)
             .WithMany()
             .HasForeignKey(p => p.BaseUnitId)
             .OnDelete(DeleteBehavior.NoAction);
 
+        builder.HasOne(p => p.KitchenSection)
+            .WithMany()
+            .HasForeignKey(p => p.KitchenSectionId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(p => p.Company)
+            .WithMany()
+            .HasForeignKey(p => p.CompanyId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(p => p.Generic)
+            .WithMany()
+            .HasForeignKey(p => p.GenericId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(p => p.ProductTypeDefinition)
+            .WithMany(t => t.Products)
+            .HasForeignKey(p => p.ProductTypeId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasIndex(p => p.BaseUnitId).HasDatabaseName("idx_product_base_unit_id");
+        builder.HasIndex(p => p.KitchenSectionId).HasDatabaseName("idx_product_kitchen_section_id");
 
         builder.HasIndex(p => new { p.BusinessId, p.BranchId, p.ProductCode })
             .IsUnique()

@@ -100,6 +100,36 @@ public static class UnitConversionHelper
     }
 
     /// <summary>
+    /// Converts MRP entered in a product unit to per-base-unit MRP (MRPBase).
+    /// MRPBase = enteredMrp ÷ conversionFactor.
+    /// </summary>
+    public static decimal ToBaseMrp(decimal enteredMrp, decimal conversionFactor)
+    {
+        if (enteredMrp < 0)
+            throw new InvalidOperationException("MRP cannot be negative.");
+
+        if (enteredMrp == 0)
+            return 0;
+
+        if (conversionFactor <= 0)
+            throw new InvalidOperationException("ConversionFactor must be greater than zero to convert MRP.");
+
+        return enteredMrp / conversionFactor;
+    }
+
+    /// <summary>
+    /// Converts per-base MRP to the equivalent MRP for a selling/purchase unit.
+    /// unitMrp = mrpBase × conversionFactor.
+    /// </summary>
+    public static decimal FromBaseMrp(decimal mrpBase, decimal conversionFactor)
+    {
+        if (conversionFactor <= 0)
+            throw new InvalidOperationException("ConversionFactor must be greater than zero to convert MRP.");
+
+        return mrpBase * conversionFactor;
+    }
+
+    /// <summary>
     /// Breaks base-unit stock into whole units of the largest pack plus a base-unit remainder.
     /// Example: 7 PCS (base), Package factor 3 → 2 Package + 1 PCS.
     /// </summary>

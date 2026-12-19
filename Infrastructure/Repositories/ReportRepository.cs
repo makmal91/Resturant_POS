@@ -857,6 +857,435 @@ public class ReportRepository : IReportRepository
         };
     }
 
+    public async Task<ReportPagedResultDto<TableWiseSalesReportRowDto>> GetTableWiseSalesReportAsync(ReportFilterDto filter)
+    {
+        var (pageNumber, pageSize) = filter.Normalize();
+        var (from, toExclusive) = filter.ResolveDateRange();
+
+        var query = _db.SaleInvoices
+            .AsNoTracking()
+            .Where(i => i.BusinessId == filter.BusinessId
+                     && !i.IsDeleted
+                     && i.Status == SaleInvoiceStatus.Completed
+                     && i.TableOrderId != null
+                     && i.SaleDate >= from
+                     && i.SaleDate < toExclusive);
+
+        if (filter.BranchId > 0)
+            query = query.Where(i => i.BranchId == filter.BranchId);
+
+        var grouped = query
+            .Where(i => i.TableOrder != null)
+            .GroupBy(i => new
+            {
+                TableId = i.TableOrder!.TableId,
+                TableNumber = i.TableOrder.Table.TableNumber,
+                TableName = i.TableOrder.Table.Name,
+                Floor = i.TableOrder.Table.Floor
+            })
+            .Select(g => new TableWiseSalesReportRowDto
+            {
+                TableId = g.Key.TableId,
+                TableNumber = g.Key.TableNumber,
+                TableName = string.IsNullOrWhiteSpace(g.Key.TableName)
+                    ? $"T-{g.Key.TableNumber}"
+                    : g.Key.TableName,
+                Floor = g.Key.Floor ?? string.Empty,
+                OrderCount = g.Select(x => x.TableOrderId).Distinct().Count(),
+                InvoiceCount = g.Count(),
+                SubTotal = g.Sum(x => x.SubTotal),
+                DiscountAmount = g.Sum(x => x.DiscountAmount),
+                TaxAmount = g.Sum(x => x.TaxAmount),
+                GrandTotal = g.Sum(x => x.GrandTotal),
+                PaidAmount = g.Sum(x => x.PaidAmount),
+            });
+
+        if (!string.IsNullOrWhiteSpace(filter.Search))
+        {
+            var term = filter.Search.Trim().ToLower();
+            grouped = grouped.Where(r =>
+                r.TableName.ToLower().Contains(term) ||
+                r.Floor.ToLower().Contains(term));
+        }
+
+        grouped = (filter.SortColumn ?? "grandTotal").ToLowerInvariant() switch
+        {
+            "tablename" or "table" => filter.IsDescending()
+                ? grouped.OrderByDescending(r => r.TableName)
+                : grouped.OrderBy(r => r.TableName),
+            "tablenumber" => filter.IsDescending()
+                ? grouped.OrderByDescending(r => r.TableNumber)
+                : grouped.OrderBy(r => r.TableNumber),
+            "invoicecount" => filter.IsDescending()
+                ? grouped.OrderByDescending(r => r.InvoiceCount)
+                : grouped.OrderBy(r => r.InvoiceCount),
+            "ordercount" => filter.IsDescending()
+                ? grouped.OrderByDescending(r => r.OrderCount)
+                : grouped.OrderBy(r => r.OrderCount),
+            _ => filter.IsDescending()
+                ? grouped.OrderByDescending(r => r.GrandTotal)
+                : grouped.OrderBy(r => r.GrandTotal),
+        };
+
+        return await PaginateAsync(grouped, pageNumber, pageSize);
+    }
+
+    public async Task<ReportPagedResultDto<KitchenItemSalesReportRowDto>> GetKitchenItemSalesReportAsync(ReportFilterDto filter)
+    {
+        var (pageNumber, pageSize) = filter.Normalize();
+        var (from, toExclusive) = filter.ResolveDateRange();
+
+        var itemQuery = _db.SaleInvoiceItems
+            .AsNoTracking()
+            .Where(i => i.BusinessId == filter.BusinessId
+                     && !i.IsDeleted
+                     && !i.SaleInvoice.IsDeleted
+                     && i.SaleInvoice.Status == SaleInvoiceStatus.Completed
+                     && i.Product.IsKitchenItem == true
+                     && i.SaleInvoice.SaleDate >= from
+                     && i.SaleInvoice.SaleDate < toExclusive);
+
+        if (filter.BranchId > 0)
+            itemQuery = itemQuery.Where(i => i.BranchId == filter.BranchId);
+
+        var grouped = itemQuery
+            .GroupBy(i => new
+            {
+                i.ProductId,
+                i.Product.ProductName,
+                i.Product.ProductCode,
+                KitchenSection = i.Product.KitchenSection != null ? i.Product.KitchenSection.Name : null
+            })
+            .Select(g => new KitchenItemSalesReportRowDto
+            {
+                ProductId = g.Key.ProductId,
+                ProductName = g.Key.ProductName,
+                ProductCode = g.Key.ProductCode,
+                KitchenSection = g.Key.KitchenSection,
+                TotalQuantity = g.Sum(x => x.Quantity),
+                TotalAmount = g.Sum(x => x.LineTotal),
+                InvoiceCount = g.Select(x => x.SaleInvoiceId).Distinct().Count(),
+            });
+
+        if (!string.IsNullOrWhiteSpace(filter.Search))
+        {
+            var term = filter.Search.Trim().ToLower();
+            grouped = grouped.Where(r =>
+                r.ProductName.ToLower().Contains(term) ||
+                r.ProductCode.ToLower().Contains(term) ||
+                (r.KitchenSection != null && r.KitchenSection.ToLower().Contains(term)));
+        }
+
+        grouped = (filter.SortColumn ?? "totalQuantity").ToLowerInvariant() switch
+        {
+            "productname" or "product" => filter.IsDescending()
+                ? grouped.OrderByDescending(r => r.ProductName)
+                : grouped.OrderBy(r => r.ProductName),
+            "totalamount" or "amount" => filter.IsDescending()
+                ? grouped.OrderByDescending(r => r.TotalAmount)
+                : grouped.OrderBy(r => r.TotalAmount),
+            "invoicecount" => filter.IsDescending()
+                ? grouped.OrderByDescending(r => r.InvoiceCount)
+                : grouped.OrderBy(r => r.InvoiceCount),
+            _ => filter.IsDescending()
+                ? grouped.OrderByDescending(r => r.TotalQuantity)
+                : grouped.OrderBy(r => r.TotalQuantity),
+        };
+
+        return await PaginateAsync(grouped, pageNumber, pageSize);
+    }
+
+    public async Task<ReportPagedResultDto<WaiterWiseSalesReportRowDto>> GetWaiterWiseSalesReportAsync(ReportFilterDto filter)
+    {
+        var (pageNumber, pageSize) = filter.Normalize();
+        var (from, toExclusive) = filter.ResolveDateRange();
+
+        var query = _db.SaleInvoices
+            .AsNoTracking()
+            .Where(i => i.BusinessId == filter.BusinessId
+                     && !i.IsDeleted
+                     && i.Status == SaleInvoiceStatus.Completed
+                     && i.SaleDate >= from
+                     && i.SaleDate < toExclusive);
+
+        if (filter.BranchId > 0)
+            query = query.Where(i => i.BranchId == filter.BranchId);
+
+        // Group by assigned waiter (not cashier / logged-in user).
+        var grouped = query
+            .GroupBy(i => string.IsNullOrWhiteSpace(i.WaiterName) ? "Unassigned" : i.WaiterName!.Trim())
+            .Select(g => new WaiterWiseSalesReportRowDto
+            {
+                WaiterName = g.Key,
+                InvoiceCount = g.Count(),
+                SubTotal = g.Sum(x => x.SubTotal),
+                DiscountAmount = g.Sum(x => x.DiscountAmount),
+                TaxAmount = g.Sum(x => x.TaxAmount),
+                GrandTotal = g.Sum(x => x.GrandTotal),
+                PaidAmount = g.Sum(x => x.PaidAmount),
+                CashAmount = g.Sum(x => x.CashAmount),
+                CardAmount = g.Sum(x => x.CardAmount),
+            });
+
+        if (!string.IsNullOrWhiteSpace(filter.Search))
+        {
+            var term = filter.Search.Trim().ToLower();
+            grouped = grouped.Where(r => r.WaiterName.ToLower().Contains(term));
+        }
+
+        grouped = (filter.SortColumn ?? "grandTotal").ToLowerInvariant() switch
+        {
+            "waitername" or "waiter" => filter.IsDescending()
+                ? grouped.OrderByDescending(r => r.WaiterName)
+                : grouped.OrderBy(r => r.WaiterName),
+            "invoicecount" => filter.IsDescending()
+                ? grouped.OrderByDescending(r => r.InvoiceCount)
+                : grouped.OrderBy(r => r.InvoiceCount),
+            _ => filter.IsDescending()
+                ? grouped.OrderByDescending(r => r.GrandTotal)
+                : grouped.OrderBy(r => r.GrandTotal),
+        };
+
+        return await PaginateAsync(grouped, pageNumber, pageSize);
+    }
+
+    public async Task<ReportPagedResultDto<ExpiryReportRowDto>> GetExpiryReportAsync(ReportFilterDto filter)
+    {
+        var (pageNumber, pageSize) = filter.Normalize();
+        var (from, toExclusive) = filter.ResolveDateRange();
+        var today = DateTime.UtcNow.Date;
+
+        var query = _db.ProductBatches
+            .AsNoTracking()
+            .Where(b => b.BusinessId == filter.BusinessId
+                     && b.ExpiryDate != null
+                     && b.Qty > 0
+                     && b.ExpiryDate >= from
+                     && b.ExpiryDate < toExclusive);
+
+        if (filter.BranchId > 0)
+            query = query.Where(b => b.BranchId == filter.BranchId);
+
+        if (filter.ProductId is > 0)
+            query = query.Where(b => b.ProductId == filter.ProductId);
+
+        var projected = query.Select(b => new
+        {
+            b.Id,
+            b.ProductId,
+            ProductName = b.Product.ProductName,
+            ProductCode = b.Product.ProductCode,
+            b.BatchNo,
+            b.ExpiryDate,
+            b.Qty,
+            b.WarehouseId,
+            WarehouseName = b.Warehouse.Name,
+            b.SaleRate,
+        });
+
+        if (!string.IsNullOrWhiteSpace(filter.Search))
+        {
+            var term = filter.Search.Trim().ToLower();
+            projected = projected.Where(r =>
+                r.ProductName.ToLower().Contains(term) ||
+                r.ProductCode.ToLower().Contains(term) ||
+                r.BatchNo.ToLower().Contains(term));
+        }
+
+        projected = (filter.SortColumn ?? "expiryDate").ToLowerInvariant() switch
+        {
+            "productname" => filter.IsDescending()
+                ? projected.OrderByDescending(r => r.ProductName)
+                : projected.OrderBy(r => r.ProductName),
+            "batchno" or "batch" => filter.IsDescending()
+                ? projected.OrderByDescending(r => r.BatchNo)
+                : projected.OrderBy(r => r.BatchNo),
+            "qty" or "quantity" => filter.IsDescending()
+                ? projected.OrderByDescending(r => r.Qty)
+                : projected.OrderBy(r => r.Qty),
+            _ => filter.IsDescending()
+                ? projected.OrderByDescending(r => r.ExpiryDate)
+                : projected.OrderBy(r => r.ExpiryDate),
+        };
+
+        var totalRecords = await projected.CountAsync();
+        var pageRows = await projected
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
+
+        var data = pageRows.Select(b =>
+        {
+            var expiry = b.ExpiryDate!.Value.Date;
+            var days = (expiry - today).Days;
+            var status = days < 0 ? "Expired" : days <= 30 ? "Near Expiry" : "Valid";
+            return new ExpiryReportRowDto
+            {
+                ProductBatchId = b.Id,
+                ProductId = b.ProductId,
+                ProductName = b.ProductName,
+                ProductCode = b.ProductCode,
+                BatchNo = b.BatchNo,
+                ExpiryDate = b.ExpiryDate,
+                DaysToExpiry = days,
+                Status = status,
+                Qty = b.Qty,
+                WarehouseId = b.WarehouseId,
+                WarehouseName = b.WarehouseName,
+                SaleRate = b.SaleRate,
+            };
+        }).ToList();
+
+        return ReportPagedResultDto<ExpiryReportRowDto>.Create(data, totalRecords, pageNumber, pageSize);
+    }
+
+    public async Task<ReportPagedResultDto<BatchStockReportRowDto>> GetBatchStockReportAsync(ReportFilterDto filter)
+    {
+        var (pageNumber, pageSize) = filter.Normalize();
+        var (from, toExclusive) = filter.ResolveDateRange();
+
+        var query = _db.ProductBatches
+            .AsNoTracking()
+            .Where(b => b.BusinessId == filter.BusinessId && b.Qty != 0);
+
+        if (filter.BranchId > 0)
+            query = query.Where(b => b.BranchId == filter.BranchId);
+
+        if (filter.ProductId is > 0)
+            query = query.Where(b => b.ProductId == filter.ProductId);
+
+        // Date filter: batches created in range, or expiring in range when expiry is set.
+        query = query.Where(b =>
+            (b.CreatedAt >= from && b.CreatedAt < toExclusive) ||
+            (b.ExpiryDate != null && b.ExpiryDate >= from && b.ExpiryDate < toExclusive));
+
+        var projected = query.Select(b => new BatchStockReportRowDto
+        {
+            ProductBatchId = b.Id,
+            ProductId = b.ProductId,
+            ProductName = b.Product.ProductName,
+            ProductCode = b.Product.ProductCode,
+            BatchNo = b.BatchNo,
+            ExpiryDate = b.ExpiryDate,
+            Qty = b.Qty,
+            PurchaseRate = b.PurchaseRate,
+            SaleRate = b.SaleRate,
+            StockValue = b.Qty * b.PurchaseRate,
+            WarehouseId = b.WarehouseId,
+            WarehouseName = b.Warehouse.Name,
+        });
+
+        if (!string.IsNullOrWhiteSpace(filter.Search))
+        {
+            var term = filter.Search.Trim().ToLower();
+            projected = projected.Where(r =>
+                r.ProductName.ToLower().Contains(term) ||
+                r.ProductCode.ToLower().Contains(term) ||
+                r.BatchNo.ToLower().Contains(term) ||
+                r.WarehouseName.ToLower().Contains(term));
+        }
+
+        projected = (filter.SortColumn ?? "productName").ToLowerInvariant() switch
+        {
+            "batchno" or "batch" => filter.IsDescending()
+                ? projected.OrderByDescending(r => r.BatchNo)
+                : projected.OrderBy(r => r.BatchNo),
+            "qty" or "quantity" => filter.IsDescending()
+                ? projected.OrderByDescending(r => r.Qty)
+                : projected.OrderBy(r => r.Qty),
+            "stockvalue" or "value" => filter.IsDescending()
+                ? projected.OrderByDescending(r => r.StockValue)
+                : projected.OrderBy(r => r.StockValue),
+            "expirydate" or "expiry" => filter.IsDescending()
+                ? projected.OrderByDescending(r => r.ExpiryDate)
+                : projected.OrderBy(r => r.ExpiryDate),
+            _ => filter.IsDescending()
+                ? projected.OrderByDescending(r => r.ProductName)
+                : projected.OrderBy(r => r.ProductName),
+        };
+
+        return await PaginateAsync(projected, pageNumber, pageSize);
+    }
+
+    public async Task<ReportPagedResultDto<FastMovingMedicineReportRowDto>> GetFastMovingMedicinesReportAsync(ReportFilterDto filter)
+    {
+        var (pageNumber, pageSize) = filter.Normalize();
+        var (from, toExclusive) = filter.ResolveDateRange();
+
+        var itemQuery = _db.SaleInvoiceItems
+            .AsNoTracking()
+            .Where(i => i.BusinessId == filter.BusinessId
+                     && !i.IsDeleted
+                     && !i.SaleInvoice.IsDeleted
+                     && i.SaleInvoice.Status == SaleInvoiceStatus.Completed
+                     && i.SaleInvoice.SaleDate >= from
+                     && i.SaleInvoice.SaleDate < toExclusive);
+
+        if (filter.BranchId > 0)
+            itemQuery = itemQuery.Where(i => i.BranchId == filter.BranchId);
+
+        if (filter.CategoryId is > 0)
+            itemQuery = itemQuery.Where(i => i.Product.CategoryId == filter.CategoryId);
+
+        var grouped = itemQuery
+            .GroupBy(i => new
+            {
+                i.ProductId,
+                i.Product.ProductName,
+                i.Product.ProductCode,
+                CategoryName = i.Product.Category.Name
+            })
+            .Select(g => new FastMovingMedicineReportRowDto
+            {
+                ProductId = g.Key.ProductId,
+                ProductName = g.Key.ProductName,
+                ProductCode = g.Key.ProductCode,
+                CategoryName = g.Key.CategoryName,
+                TotalQuantity = g.Sum(x => x.Quantity),
+                TotalBaseQuantity = g.Sum(x => x.BaseQuantity),
+                TotalAmount = g.Sum(x => x.LineTotal),
+                InvoiceCount = g.Select(x => x.SaleInvoiceId).Distinct().Count(),
+                Rank = 0,
+            });
+
+        if (!string.IsNullOrWhiteSpace(filter.Search))
+        {
+            var term = filter.Search.Trim().ToLower();
+            grouped = grouped.Where(r =>
+                r.ProductName.ToLower().Contains(term) ||
+                r.ProductCode.ToLower().Contains(term) ||
+                (r.CategoryName != null && r.CategoryName.ToLower().Contains(term)));
+        }
+
+        // Fast movers: highest quantity first by default.
+        grouped = (filter.SortColumn ?? "totalQuantity").ToLowerInvariant() switch
+        {
+            "productname" => filter.IsDescending()
+                ? grouped.OrderByDescending(r => r.ProductName)
+                : grouped.OrderBy(r => r.ProductName),
+            "totalamount" => filter.IsDescending()
+                ? grouped.OrderByDescending(r => r.TotalAmount)
+                : grouped.OrderBy(r => r.TotalAmount),
+            "invoicecount" => filter.IsDescending()
+                ? grouped.OrderByDescending(r => r.InvoiceCount)
+                : grouped.OrderBy(r => r.InvoiceCount),
+            _ => filter.SortColumn == null || !filter.IsDescending()
+                ? grouped.OrderByDescending(r => r.TotalQuantity)
+                : grouped.OrderBy(r => r.TotalQuantity),
+        };
+
+        var paged = await PaginateAsync(grouped, pageNumber, pageSize);
+        var rankBase = (paged.PageNumber - 1) * paged.PageSize;
+        var ranked = paged.Data.Select((row, index) =>
+        {
+            row.Rank = rankBase + index + 1;
+            return row;
+        }).ToList();
+
+        return ReportPagedResultDto<FastMovingMedicineReportRowDto>.Create(
+            ranked, paged.TotalRecords, paged.PageNumber, paged.PageSize);
+    }
+
     public async Task<AgingReportPagedResultDto<ReceivableAgingRowDto>> GetReceivableAgingReportAsync(ReportFilterDto filter)
     {
         var (pageNumber, pageSize) = filter.Normalize();

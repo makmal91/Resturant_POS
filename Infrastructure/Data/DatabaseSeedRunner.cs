@@ -11,6 +11,8 @@ public static class DatabaseSeedRunner
         await TenantSeedDatabaseInitializer.EnsureSeedDataAsync(context, logger);
 
         await PermissionModuleSeeder.SeedDefaultModulesAsync(context, logger);
+        await ModuleSettingsDatabaseInitializer.SeedDefaultSettingsAsync(context, logger);
+        await MedicalRestaurantDatabaseInitializer.SeedDefaultKitchenSectionsAsync(context, logger);
 
         await NavigationMenuDatabaseInitializer.EnsureSchemaAsync(context, logger);
         await NavigationMenuSeeder.SeedDefaultMenusAsync(context, logger);

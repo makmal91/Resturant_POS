@@ -53,8 +53,8 @@ public static class PermissionModuleDatabaseInitializer
                     [DisplayOrder] INT NOT NULL DEFAULT 0,
                     [IsActive] BIT NOT NULL DEFAULT 1,
                     [IsDeleted] BIT NOT NULL DEFAULT 0,
-                    [CreatedDate] DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
-                    [UpdatedDate] DATETIME2 NULL,
+                    [CreatedAt] DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+                    [UpdatedAt] DATETIME2 NULL,
                     CONSTRAINT [FK_Modules_ParentModuleId] FOREIGN KEY ([ParentModuleId]) REFERENCES [Modules]([Id])
                 );
                 CREATE UNIQUE INDEX [idx_module_key] ON [Modules]([ModuleKey]) WHERE [ModuleKey] <> '' AND [IsDeleted] = 0;
@@ -78,8 +78,8 @@ public static class PermissionModuleDatabaseInitializer
                     [IsActive] BIT NOT NULL DEFAULT 1,
                     [SortOrder] INT NOT NULL DEFAULT 0,
                     [IsDeleted] BIT NOT NULL DEFAULT 0,
-                    [CreatedDate] DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
-                    [UpdatedDate] DATETIME2 NULL,
+                    [CreatedAt] DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+                    [UpdatedAt] DATETIME2 NULL,
                     CONSTRAINT [FK_ModuleForms_ModuleId] FOREIGN KEY ([ModuleId]) REFERENCES [Modules]([Id]) ON DELETE CASCADE
                 );
                 CREATE UNIQUE INDEX [idx_module_form_code] ON [ModuleForms]([FormCode]) WHERE [IsDeleted] = 0;
@@ -97,8 +97,8 @@ public static class PermissionModuleDatabaseInitializer
                     [CanEdit] BIT NOT NULL DEFAULT 0,
                     [CanDelete] BIT NOT NULL DEFAULT 0,
                     [IsDeleted] BIT NOT NULL DEFAULT 0,
-                    [CreatedDate] DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
-                    [UpdatedDate] DATETIME2 NULL,
+                    [CreatedAt] DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+                    [UpdatedAt] DATETIME2 NULL,
                     CONSTRAINT [FK_RoleFormPermissions_RoleId] FOREIGN KEY ([RoleId]) REFERENCES [Roles]([Id]) ON DELETE CASCADE,
                     CONSTRAINT [FK_RoleFormPermissions_FormId] FOREIGN KEY ([FormId]) REFERENCES [ModuleForms]([Id]) ON DELETE CASCADE
                 );
@@ -110,10 +110,10 @@ public static class PermissionModuleDatabaseInitializer
                 ALTER TABLE [RolePermissions] ADD [ModuleId] INT NULL;
             IF COL_LENGTH('RolePermissions', 'IsDeleted') IS NULL
                 ALTER TABLE [RolePermissions] ADD [IsDeleted] BIT NOT NULL CONSTRAINT [DF_RolePermissions_IsDeleted] DEFAULT 0;
-            IF COL_LENGTH('RolePermissions', 'CreatedDate') IS NULL
-                ALTER TABLE [RolePermissions] ADD [CreatedDate] DATETIME2 NOT NULL CONSTRAINT [DF_RolePermissions_CreatedDate] DEFAULT GETUTCDATE();
-            IF COL_LENGTH('RolePermissions', 'UpdatedDate') IS NULL
-                ALTER TABLE [RolePermissions] ADD [UpdatedDate] DATETIME2 NULL;
+            IF COL_LENGTH('RolePermissions', 'CreatedAt') IS NULL
+                ALTER TABLE [RolePermissions] ADD [CreatedAt] DATETIME2 NOT NULL CONSTRAINT [DF_RolePermissions_CreatedDate] DEFAULT GETUTCDATE();
+            IF COL_LENGTH('RolePermissions', 'UpdatedAt') IS NULL
+                ALTER TABLE [RolePermissions] ADD [UpdatedAt] DATETIME2 NULL;
             """
         };
 
@@ -146,7 +146,7 @@ public static class PermissionModuleDatabaseInitializer
                     [ModuleName] = N'Receivables',
                     [Icon] = N'RCV',
                     [IsActive] = 1,
-                    [UpdatedDate] = GETUTCDATE()
+                    [UpdatedAt] = GETUTCDATE()
                 WHERE [ModuleKey] = N'Party Ledger';
 
                 UPDATE [Modules] SET
@@ -154,17 +154,17 @@ public static class PermissionModuleDatabaseInitializer
                     [ModuleName] = N'Payables',
                     [Icon] = N'PAY',
                     [IsActive] = 1,
-                    [UpdatedDate] = GETUTCDATE()
+                    [UpdatedAt] = GETUTCDATE()
                 WHERE [ModuleKey] = N'PartyLedger.PaySupplier';
 
                 UPDATE [Modules] SET
                     [Route] = N'/finance/expenses',
-                    [UpdatedDate] = GETUTCDATE()
+                    [UpdatedAt] = GETUTCDATE()
                 WHERE [ModuleKey] = N'Expenses' AND [Route] = N'/expenses';
 
                 IF NOT EXISTS (SELECT 1 FROM [Modules] WHERE [ModuleKey] = N'CashFlow.JournalVoucher')
                 BEGIN
-                    INSERT INTO [Modules] ([ModuleName], [ModuleKey], [ParentModuleId], [DisplayOrder], [Route], [Icon], [IsActive], [CreatedDate], [IsDeleted])
+                    INSERT INTO [Modules] ([ModuleName], [ModuleKey], [ParentModuleId], [DisplayOrder], [Route], [Icon], [IsActive], [CreatedAt], [IsDeleted])
                     SELECT N'Journal Vouchers', N'CashFlow.JournalVoucher', p.[Id], 6, N'/finance/journal-vouchers', N'JV', 1, GETUTCDATE(), 0
                     FROM [Modules] p
                     WHERE p.[ModuleName] = N'Finance' AND p.[ParentModuleId] IS NULL;
@@ -175,12 +175,12 @@ public static class PermissionModuleDatabaseInitializer
                     [ModuleName] = N'Journal Vouchers',
                     [Icon] = N'JV',
                     [IsActive] = 1,
-                    [UpdatedDate] = GETUTCDATE()
+                    [UpdatedAt] = GETUTCDATE()
                 WHERE [ModuleKey] = N'CashFlow.JournalVoucher';
 
                 IF NOT EXISTS (SELECT 1 FROM [Modules] WHERE [ModuleKey] = N'Account Ledger')
                 BEGIN
-                    INSERT INTO [Modules] ([ModuleName], [ModuleKey], [ParentModuleId], [DisplayOrder], [Route], [Icon], [IsActive], [CreatedDate], [IsDeleted])
+                    INSERT INTO [Modules] ([ModuleName], [ModuleKey], [ParentModuleId], [DisplayOrder], [Route], [Icon], [IsActive], [CreatedAt], [IsDeleted])
                     SELECT N'Account Ledger', N'Account Ledger', p.[Id], 11, N'/accounting/ledger', N'AL', 1, GETUTCDATE(), 0
                     FROM [Modules] p
                     WHERE p.[ModuleName] = N'Finance' AND p.[ParentModuleId] IS NULL;
@@ -191,10 +191,10 @@ public static class PermissionModuleDatabaseInitializer
                     [ModuleName] = N'Account Ledger',
                     [Icon] = N'AL',
                     [IsActive] = 1,
-                    [UpdatedDate] = GETUTCDATE()
+                    [UpdatedAt] = GETUTCDATE()
                 WHERE [ModuleKey] = N'Account Ledger';
 
-                INSERT INTO [RolePermissions] ([RoleId], [ModuleId], [ModuleName], [CanView], [CanCreate], [CanEdit], [CanDelete], [CanExport], [CanUpload], [IsDeleted], [CreatedDate])
+                INSERT INTO [RolePermissions] ([RoleId], [ModuleId], [ModuleName], [CanView], [CanCreate], [CanEdit], [CanDelete], [CanExport], [CanUpload], [IsDeleted], [CreatedAt])
                 SELECT r.[Id], m.[Id], N'Account Ledger', 1, 1, 1, 1, 1, 1, 0, GETUTCDATE()
                 FROM [Roles] r
                 CROSS JOIN [Modules] m
@@ -212,7 +212,7 @@ public static class PermissionModuleDatabaseInitializer
 
                 IF NOT EXISTS (SELECT 1 FROM [Modules] WHERE [ModuleKey] = N'Trial Balance Report')
                 BEGIN
-                    INSERT INTO [Modules] ([ModuleName], [ModuleKey], [ParentModuleId], [DisplayOrder], [Route], [Icon], [IsActive], [CreatedDate], [IsDeleted])
+                    INSERT INTO [Modules] ([ModuleName], [ModuleKey], [ParentModuleId], [DisplayOrder], [Route], [Icon], [IsActive], [CreatedAt], [IsDeleted])
                     SELECT N'Trial Balance', N'Trial Balance Report', p.[Id], 11, N'/reports/trial-balance', N'TB', 1, GETUTCDATE(), 0
                     FROM [Modules] p
                     WHERE p.[ModuleName] = N'Reports' AND p.[ParentModuleId] IS NULL;
@@ -223,10 +223,10 @@ public static class PermissionModuleDatabaseInitializer
                     [ModuleName] = N'Trial Balance',
                     [Icon] = N'TB',
                     [IsActive] = 1,
-                    [UpdatedDate] = GETUTCDATE()
+                    [UpdatedAt] = GETUTCDATE()
                 WHERE [ModuleKey] = N'Trial Balance Report';
 
-                INSERT INTO [RolePermissions] ([RoleId], [ModuleId], [ModuleName], [CanView], [CanCreate], [CanEdit], [CanDelete], [CanExport], [CanUpload], [IsDeleted], [CreatedDate])
+                INSERT INTO [RolePermissions] ([RoleId], [ModuleId], [ModuleName], [CanView], [CanCreate], [CanEdit], [CanDelete], [CanExport], [CanUpload], [IsDeleted], [CreatedAt])
                 SELECT r.[Id], m.[Id], N'Trial Balance Report', 1, 1, 1, 1, 1, 1, 0, GETUTCDATE()
                 FROM [Roles] r
                 CROSS JOIN [Modules] m
@@ -287,7 +287,7 @@ public static class PermissionModuleDatabaseInitializer
                     DisplayOrder = 11,
                     IsActive = true,
                     IsDeleted = false,
-                    CreatedDate = DateTime.UtcNow,
+                    CreatedAt = DateTime.UtcNow,
                 };
                 await context.PermissionModules.AddAsync(module);
             }
@@ -300,7 +300,7 @@ public static class PermissionModuleDatabaseInitializer
                 module.DisplayOrder = 11;
                 module.IsActive = true;
                 module.IsDeleted = false;
-                module.UpdatedDate = DateTime.UtcNow;
+                module.UpdatedAt = DateTime.UtcNow;
             }
 
             await context.SaveChangesAsync();
@@ -346,7 +346,7 @@ public static class PermissionModuleDatabaseInitializer
                         CanExport = true,
                         CanUpload = false,
                         IsDeleted = false,
-                        CreatedDate = DateTime.UtcNow,
+                        CreatedAt = DateTime.UtcNow,
                     });
                     continue;
                 }
@@ -356,7 +356,7 @@ public static class PermissionModuleDatabaseInitializer
                 permission.CanView = true;
                 permission.CanExport = true;
                 permission.IsDeleted = false;
-                permission.UpdatedDate = DateTime.UtcNow;
+                permission.UpdatedAt = DateTime.UtcNow;
             }
 
             await context.SaveChangesAsync();
@@ -400,7 +400,7 @@ public static class PermissionModuleDatabaseInitializer
                     DisplayOrder = 7,
                     IsActive = true,
                     IsDeleted = false,
-                    CreatedDate = DateTime.UtcNow,
+                    CreatedAt = DateTime.UtcNow,
                 };
                 await context.PermissionModules.AddAsync(module);
             }
@@ -413,7 +413,7 @@ public static class PermissionModuleDatabaseInitializer
                 module.DisplayOrder = 7;
                 module.IsActive = true;
                 module.IsDeleted = false;
-                module.UpdatedDate = DateTime.UtcNow;
+                module.UpdatedAt = DateTime.UtcNow;
             }
 
             await context.SaveChangesAsync();
@@ -454,7 +454,7 @@ public static class PermissionModuleDatabaseInitializer
                         CanExport = true,
                         CanUpload = false,
                         IsDeleted = false,
-                        CreatedDate = DateTime.UtcNow,
+                        CreatedAt = DateTime.UtcNow,
                     });
                     continue;
                 }
@@ -464,7 +464,7 @@ public static class PermissionModuleDatabaseInitializer
                 permission.CanView = true;
                 permission.CanExport = true;
                 permission.IsDeleted = false;
-                permission.UpdatedDate = DateTime.UtcNow;
+                permission.UpdatedAt = DateTime.UtcNow;
             }
 
             await context.SaveChangesAsync();
@@ -523,10 +523,13 @@ public static class PermissionModuleSeeder
         new("Categories", PermissionModules.Categories, "Product Management", 1, "/categories", "C"),
         new("Sub Categories", PermissionModules.SubCategories, "Product Management", 2, "/subcategories", "SC"),
         new("Brands", PermissionModules.Brands, "Product Management", 3, "/brands", "Bn"),
+        new("Medicine Companies", PermissionModules.MedicineCompanies, "Product Management", 9, "/medicine-companies", "MC"),
+        new("Medicine Generics", PermissionModules.MedicineGenerics, "Product Management", 10, "/medicine-generics", "MG"),
         new("Products", PermissionModules.Products, "Product Management", 4, "/products", "P"),
-        new("Units", PermissionModules.Units, "Product Management", 5, "/units", "Un"),
-        new("Variants", PermissionModules.Variants, "Product Management", 6, null, "V"),
-        new("Barcodes", PermissionModules.Barcodes, "Product Management", 7, "/barcodes", "Bc"),
+        new("Recipes", "Products.Recipes", "Product Management", 5, "/recipes", "Rc"),
+        new("Units", PermissionModules.Units, "Product Management", 6, "/units", "Un"),
+        new("Variants", PermissionModules.Variants, "Product Management", 7, null, "V"),
+        new("Barcodes", PermissionModules.Barcodes, "Product Management", 8, "/barcodes", "Bc"),
 
         // Inventory Management
         new("Stock", PermissionModules.Stock, "Inventory Management", 1, "/stock", "St"),
@@ -541,9 +544,11 @@ public static class PermissionModuleSeeder
 
         // Sales Management
         new("POS", PermissionModules.PosBilling, "Sales Management", 1, "/pos", "POS"),
-        new("Sales", PermissionModules.Orders, "Sales Management", 2, "/orders", "S"),
-        new("Customers", PermissionModules.Customers, "Sales Management", 3, "/customers", "Cu"),
-        new("Invoices", PermissionModules.Sales, "Sales Management", 4, "/sales-invoices", "I"),
+        new("Table Management", "POS Billing.Tables", "Sales Management", 2, "/tables", "Tbl"),
+        new("Kitchen Screen", "POS Billing.Kitchen", "Sales Management", 3, "/kitchen", "Kit"),
+        new("Sales", PermissionModules.Orders, "Sales Management", 4, "/orders", "S"),
+        new("Customers", PermissionModules.Customers, "Sales Management", 5, "/customers", "Cu"),
+        new("Invoices", PermissionModules.Sales, "Sales Management", 6, "/sales-invoices", "I"),
 
         // Finance
         new("Expenses", PermissionModules.Expenses, "Finance", 1, "/finance/expenses", "Exp"),
@@ -572,14 +577,21 @@ public static class PermissionModuleSeeder
         new("Stock By Unit Report", "StockReports.ByUnit", "Reports", 10, "/reports/stock-by-unit", "SBU"),
         new("Receivable Aging", PermissionModules.CustomerReceivableAgingReport, "Reports", 8, "/reports/receivable-aging", "RA"),
         new("Payable Aging", PermissionModules.SupplierPayableAgingReport, "Reports", 9, "/reports/payable-aging", "PA"),
+        new("Table Wise Sales", PermissionModules.TableWiseSalesReport, "Reports", 12, "/reports/table-wise-sales", "TWS"),
+        new("Kitchen Item Sales", PermissionModules.KitchenItemSalesReport, "Reports", 13, "/reports/kitchen-item-sales", "KIS"),
+        new("Waiter Wise Sales", PermissionModules.WaiterWiseSalesReport, "Reports", 14, "/reports/waiter-wise-sales", "WWS"),
+        new("Expiry Report", PermissionModules.ExpiryReport, "Reports", 15, "/reports/expiry", "EXP"),
+        new("Batch Stock Report", PermissionModules.BatchStockReport, "Reports", 16, "/reports/batch-stock", "BSR"),
+        new("Fast Moving Medicines", PermissionModules.FastMovingMedicinesReport, "Reports", 17, "/reports/fast-moving-medicines", "FMM"),
 
         // Settings
         new("System Settings", PermissionModules.SystemSettings, "Settings", 1, "/settings", "settings"),
-        new("Code Sequences", PermissionModules.CodeSequences, "Settings", 2, "/settings/code-sequences", "codeseq"),
-        new("Countries", PermissionModules.Countries, "Settings", 3, "/settings/countries", "countries"),
-        new("Cities", PermissionModules.Cities, "Settings", 4, "/settings/cities", "cities"),
-        new("Sizes", PermissionModules.Sizes, "Settings", 5, "/settings/sizes", "sizes"),
-        new("Colors", PermissionModules.Colors, "Settings", 6, "/settings/colors", "colors"),
+        new("Module Settings", "System Settings.Modules", "Settings", 2, "/settings/module-settings", "modset"),
+        new("Code Sequences", PermissionModules.CodeSequences, "Settings", 3, "/settings/code-sequences", "codeseq"),
+        new("Countries", PermissionModules.Countries, "Settings", 4, "/settings/countries", "countries"),
+        new("Cities", PermissionModules.Cities, "Settings", 5, "/settings/cities", "cities"),
+        new("Sizes", PermissionModules.Sizes, "Settings", 6, "/settings/sizes", "sizes"),
+        new("Colors", PermissionModules.Colors, "Settings", 7, "/settings/colors", "colors"),
     ];
 
     public static async Task SeedDefaultModulesAsync(POSDbContext context, ILogger logger)
@@ -699,7 +711,7 @@ public static class PermissionModuleSeeder
 
                     duplicate.IsDeleted = true;
                     duplicate.IsActive = false;
-                    duplicate.UpdatedDate = DateTime.UtcNow;
+                    duplicate.UpdatedAt = DateTime.UtcNow;
                     changed = true;
                 }
 
@@ -738,7 +750,7 @@ public static class PermissionModuleSeeder
             foreach (var module in legacyModules)
             {
                 module.IsActive = false;
-                module.UpdatedDate = DateTime.UtcNow;
+                module.UpdatedAt = DateTime.UtcNow;
             }
 
             if (legacyModules.Count > 0)
@@ -767,7 +779,7 @@ public static class PermissionModuleSeeder
             foreach (var module in modules)
             {
                 module.IsActive = false;
-                module.UpdatedDate = DateTime.UtcNow;
+                module.UpdatedAt = DateTime.UtcNow;
             }
 
             if (modules.Count > 0)
@@ -789,7 +801,7 @@ public static class PermissionModuleSeeder
         try
         {
             await context.Database.ExecuteSqlRawAsync("""
-                UPDATE [Modules] SET [IsActive] = 0, [UpdatedDate] = GETUTCDATE()
+                UPDATE [Modules] SET [IsActive] = 0, [UpdatedAt] = GETUTCDATE()
                 WHERE [ModuleName] = N'Master Data' AND ([ModuleKey] = N'' OR [ModuleKey] IS NULL);
                 UPDATE [Menus] SET [IsActive] = 0
                 WHERE [Route] LIKE N'/masters/%';
@@ -819,13 +831,14 @@ public static class PermissionModuleSeeder
             if (existing != null)
             {
                 existing.ModuleName = module.ModuleName;
+                existing.ModuleKey = module.ModuleKey;
                 existing.ParentModuleId = parentId;
                 existing.DisplayOrder = module.DisplayOrder;
                 existing.Route = module.Route;
                 existing.Icon = module.Icon;
                 existing.IsActive = true;
                 existing.IsDeleted = false;
-                existing.UpdatedDate = DateTime.UtcNow;
+                existing.UpdatedAt = DateTime.UtcNow;
                 await context.SaveChangesAsync();
                 return existing.Id;
             }
@@ -840,7 +853,7 @@ public static class PermissionModuleSeeder
                 DisplayOrder = module.DisplayOrder,
                 IsActive = true,
                 IsDeleted = false,
-                CreatedDate = DateTime.UtcNow
+                CreatedAt = DateTime.UtcNow
             };
 
             await context.PermissionModules.AddAsync(entity);
@@ -927,7 +940,7 @@ public static class ModuleFormSeeder
                     SortOrder = 1,
                     IsActive = true,
                     IsDeleted = false,
-                    CreatedDate = DateTime.UtcNow
+                    CreatedAt = DateTime.UtcNow
                 });
             }
 
@@ -980,7 +993,7 @@ public static class ModuleFormSeeder
                 SortOrder = sortOrder,
                 IsActive = true,
                 IsDeleted = false,
-                CreatedDate = DateTime.UtcNow
+                CreatedAt = DateTime.UtcNow
             });
         }
     }
@@ -1031,7 +1044,7 @@ public static class ModuleFormSeeder
                         CanEdit = modulePerm?.CanEdit ?? false,
                         CanDelete = modulePerm?.CanDelete ?? false,
                         IsDeleted = false,
-                        CreatedDate = DateTime.UtcNow
+                        CreatedAt = DateTime.UtcNow
                     });
                 }
             }

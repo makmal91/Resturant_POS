@@ -128,9 +128,9 @@ public class BrandRepository : IBrandRepository
                 BranchId = b.BranchId,
                 BranchName = b.Branch != null ? b.Branch.Name : string.Empty,
                 CreatedAt = b.CreatedAt,
-                ModifiedAt = b.ModifiedAt,
+                UpdatedAt = b.UpdatedAt,
                 CreatedBy = b.CreatedBy,
-                ModifiedBy = b.ModifiedBy
+                UpdatedBy = b.UpdatedBy
             })
             .FirstOrDefaultAsync();
     }

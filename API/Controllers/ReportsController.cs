@@ -73,6 +73,54 @@ public class ReportsController : ControllerBase
     public async Task<IActionResult> GetProductWiseSalesReport([FromQuery] ReportQueryParams q)
         => Ok(await _reportService.GetProductWiseSalesReportAsync(BuildFilter(q)));
 
+    [HttpGet("table-wise-sales")]
+    [RequirePermission(PermissionModules.TableWiseSalesReport, PermissionActions.View)]
+    public async Task<IActionResult> GetTableWiseSalesReport([FromQuery] ReportQueryParams q)
+    {
+        try { return Ok(await _reportService.GetTableWiseSalesReportAsync(BuildFilter(q))); }
+        catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpGet("kitchen-item-sales")]
+    [RequirePermission(PermissionModules.KitchenItemSalesReport, PermissionActions.View)]
+    public async Task<IActionResult> GetKitchenItemSalesReport([FromQuery] ReportQueryParams q)
+    {
+        try { return Ok(await _reportService.GetKitchenItemSalesReportAsync(BuildFilter(q))); }
+        catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpGet("waiter-wise-sales")]
+    [RequirePermission(PermissionModules.WaiterWiseSalesReport, PermissionActions.View)]
+    public async Task<IActionResult> GetWaiterWiseSalesReport([FromQuery] ReportQueryParams q)
+    {
+        try { return Ok(await _reportService.GetWaiterWiseSalesReportAsync(BuildFilter(q))); }
+        catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpGet("expiry")]
+    [RequirePermission(PermissionModules.ExpiryReport, PermissionActions.View)]
+    public async Task<IActionResult> GetExpiryReport([FromQuery] ReportQueryParams q)
+    {
+        try { return Ok(await _reportService.GetExpiryReportAsync(BuildFilter(q))); }
+        catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpGet("batch-stock")]
+    [RequirePermission(PermissionModules.BatchStockReport, PermissionActions.View)]
+    public async Task<IActionResult> GetBatchStockReport([FromQuery] ReportQueryParams q)
+    {
+        try { return Ok(await _reportService.GetBatchStockReportAsync(BuildFilter(q))); }
+        catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpGet("fast-moving-medicines")]
+    [RequirePermission(PermissionModules.FastMovingMedicinesReport, PermissionActions.View)]
+    public async Task<IActionResult> GetFastMovingMedicinesReport([FromQuery] ReportQueryParams q)
+    {
+        try { return Ok(await _reportService.GetFastMovingMedicinesReportAsync(BuildFilter(q))); }
+        catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
     private ReportFilterDto BuildFilter(ReportQueryParams q)
     {
         var pageNumber = q.PageNumber ?? q.Page ?? 1;

@@ -141,7 +141,7 @@ public class ModuleRepository : IModuleRepository
         foreach (var row in existing.Where(r => !incomingFormIds.Contains(r.FormId)))
         {
             row.IsDeleted = true;
-            row.UpdatedDate = DateTime.UtcNow;
+            row.UpdatedAt = DateTime.UtcNow;
         }
 
         foreach (var item in deduped)
@@ -149,14 +149,14 @@ public class ModuleRepository : IModuleRepository
             var matches = existing
                 .Where(r => r.FormId == item.FormId)
                 .OrderByDescending(r => !r.IsDeleted)
-                .ThenByDescending(r => r.UpdatedDate ?? r.CreatedDate)
+                .ThenByDescending(r => r.UpdatedAt ?? r.CreatedAt)
                 .ToList();
 
             var row = matches.FirstOrDefault();
             foreach (var duplicate in matches.Skip(1))
             {
                 duplicate.IsDeleted = true;
-                duplicate.UpdatedDate = DateTime.UtcNow;
+                duplicate.UpdatedAt = DateTime.UtcNow;
             }
 
             if (row == null)
@@ -170,7 +170,7 @@ public class ModuleRepository : IModuleRepository
                     CanEdit = item.CanEdit,
                     CanDelete = item.CanDelete,
                     IsDeleted = false,
-                    CreatedDate = DateTime.UtcNow
+                    CreatedAt = DateTime.UtcNow
                 });
                 continue;
             }
@@ -180,7 +180,7 @@ public class ModuleRepository : IModuleRepository
             row.CanEdit = item.CanEdit;
             row.CanDelete = item.CanDelete;
             row.IsDeleted = false;
-            row.UpdatedDate = DateTime.UtcNow;
+            row.UpdatedAt = DateTime.UtcNow;
         }
     }
 

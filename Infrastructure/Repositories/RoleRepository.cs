@@ -128,7 +128,7 @@ public class RoleRepository : IRoleRepository
                      !incomingKeys.Contains(r.ModuleName)))
         {
             row.IsDeleted = true;
-            row.UpdatedDate = DateTime.UtcNow;
+            row.UpdatedAt = DateTime.UtcNow;
         }
 
         foreach (var row in existing.Where(r =>
@@ -137,7 +137,7 @@ public class RoleRepository : IRoleRepository
                      !incomingKeys.Contains(r.ModuleName)))
         {
             row.IsDeleted = true;
-            row.UpdatedDate = DateTime.UtcNow;
+            row.UpdatedAt = DateTime.UtcNow;
         }
 
         foreach (var permission in permissions)
@@ -159,7 +159,7 @@ public class RoleRepository : IRoleRepository
                     CanExport = permission.CanExport,
                     CanUpload = permission.CanUpload,
                     IsDeleted = false,
-                    CreatedDate = DateTime.UtcNow
+                    CreatedAt = DateTime.UtcNow
                 });
                 continue;
             }
@@ -173,7 +173,7 @@ public class RoleRepository : IRoleRepository
             row.CanExport = permission.CanExport;
             row.CanUpload = permission.CanUpload;
             row.IsDeleted = false;
-            row.UpdatedDate = DateTime.UtcNow;
+            row.UpdatedAt = DateTime.UtcNow;
         }
 
         _cache.Remove(GetPermissionCacheKey(roleId));
@@ -187,13 +187,13 @@ public class RoleRepository : IRoleRepository
         {
             var keeper = group
                 .OrderByDescending(r => r.ModuleId.HasValue)
-                .ThenByDescending(r => r.UpdatedDate ?? r.CreatedDate)
+                .ThenByDescending(r => r.UpdatedAt ?? r.CreatedAt)
                 .First();
 
             foreach (var duplicate in group.Where(r => r.Id != keeper.Id))
             {
                 duplicate.IsDeleted = true;
-                duplicate.UpdatedDate = DateTime.UtcNow;
+                duplicate.UpdatedAt = DateTime.UtcNow;
             }
         }
     }
@@ -215,7 +215,7 @@ public class RoleRepository : IRoleRepository
             .Where(r => MatchesModulePermission(r, moduleId, moduleName))
             .OrderByDescending(r => !r.IsDeleted)
             .ThenByDescending(r => r.ModuleId.HasValue)
-            .ThenByDescending(r => r.UpdatedDate ?? r.CreatedDate)
+            .ThenByDescending(r => r.UpdatedAt ?? r.CreatedAt)
             .ToList();
 
         if (matches.Count == 0)
@@ -225,7 +225,7 @@ public class RoleRepository : IRoleRepository
         foreach (var duplicate in matches.Skip(1))
         {
             duplicate.IsDeleted = true;
-            duplicate.UpdatedDate = DateTime.UtcNow;
+            duplicate.UpdatedAt = DateTime.UtcNow;
         }
 
         return keeper;

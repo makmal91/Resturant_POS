@@ -11,6 +11,7 @@ import PermissionGate from '../../components/PermissionGate';
 import ProductForm from './ProductForm';
 import { ProductDetail, ProductListItem, ProductPayload, productService } from './productService';
 import { useHasFeature } from '../../hooks/useFeature';
+import { useProductFeatureSettings } from '../../hooks/useUnitVariantSettings';
 import { FEATURE_KEYS } from '../../types/featurePermissions';
 import FeatureWrapper from '../../components/FeatureWrapper';
 
@@ -35,6 +36,7 @@ const ProductPage: React.FC = () => {
   const [brands, setBrands] = useState<Array<{ id: number; name: string }>>([]);
   const [units, setUnits] = useState<Array<{ id: number; name: string; defaultConversionFactor?: number }>>(fallbackUnits);
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [formSessionKey, setFormSessionKey] = useState(0);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
@@ -48,9 +50,10 @@ const ProductPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<boolean | null>(null);
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
-  const unitFeatureEnabled = useHasFeature(FEATURE_KEYS.UNIT);
-  const variantFeatureEnabled = useHasFeature(FEATURE_KEYS.VARIANT);
-  const stockFeatureEnabled = useHasFeature(FEATURE_KEYS.STOCK);
+  const { unitFeatureEnabled, variantFeatureEnabled, stockFeatureEnabled } =
+    useProductFeatureSettings(
+      selectedBranchId && selectedBranchId > 0 ? selectedBranchId : undefined
+    );
   const barcodeFeatureEnabled = useHasFeature(FEATURE_KEYS.BARCODE);
 
   const branchId = selectedBranchId && selectedBranchId > 0 ? selectedBranchId : 0;
@@ -71,9 +74,9 @@ const ProductPage: React.FC = () => {
 
     try {
       const requests: Promise<unknown>[] = [
-        apiClient.get('/categories', { params: { branchId, pageSize: 100 }, headers: { 'X-Branch-Id': String(branchId) } }),
-        apiClient.get('/subcategories', { params: { branchId, pageSize: 100 }, headers: { 'X-Branch-Id': String(branchId) } }),
-        apiClient.get('/brands', { params: { branchId, pageSize: 100 }, headers: { 'X-Branch-Id': String(branchId) } }),
+        apiClient.get('/categories', { params: { branchId, pageSize: 500 }, headers: { 'X-Branch-Id': String(branchId) } }),
+        apiClient.get('/subcategories', { params: { branchId, pageSize: 500 }, headers: { 'X-Branch-Id': String(branchId) } }),
+        apiClient.get('/brands', { params: { branchId, pageSize: 500 }, headers: { 'X-Branch-Id': String(branchId) } }),
       ];
 
       if (unitFeatureEnabled) {
@@ -205,6 +208,8 @@ const ProductPage: React.FC = () => {
       return;
     }
     setEditingProduct(null);
+    setFormSessionKey((key) => key + 1);
+    void loadMasters();
     setIsFormOpen(true);
   };
 
@@ -215,8 +220,23 @@ const ProductPage: React.FC = () => {
       return;
     }
     try {
+      await loadMasters();
       const response = await productService.getById(item.id, item.branchId);
-      setEditingProduct(response.data);
+      const raw = response.data as ProductDetail & Record<string, unknown>;
+      setEditingProduct({
+        ...raw,
+        companyId: Number(raw.companyId ?? raw.CompanyId ?? 0) || null,
+        companyName: String(raw.companyName ?? raw.CompanyName ?? '') || null,
+        genericId: Number(raw.genericId ?? raw.GenericId ?? 0) || null,
+        genericName: String(raw.genericName ?? raw.GenericName ?? '') || null,
+        mrp:
+          raw.mrp != null || raw.MRP != null
+            ? Number(raw.mrp ?? raw.MRP)
+            : null,
+        hasBatch: Boolean(raw.hasBatch ?? raw.HasBatch ?? false),
+        hasExpiry: Boolean(raw.hasExpiry ?? raw.HasExpiry ?? false),
+      });
+      setFormSessionKey((key) => key + 1);
       setIsFormOpen(true);
     } catch (error) {
       showNotification('error', getApiErrorMessage(error, 'Failed to load product details.'));
@@ -254,6 +274,7 @@ const ProductPage: React.FC = () => {
 
       setIsFormOpen(false);
       setEditingProduct(null);
+      await loadMasters();
       if (!editingProduct) {
         setCurrentPage(1);
         setSearchTerm('');
@@ -433,6 +454,7 @@ const ProductPage: React.FC = () => {
       {isFormOpen && (
         <SlideOver title={editingProduct ? 'Edit Product' : 'Create Product'} onClose={() => setIsFormOpen(false)}>
           <ProductForm
+            key={formSessionKey}
             initialData={editingProduct}
             branchId={branchId}
             categories={categories}
@@ -442,6 +464,7 @@ const ProductPage: React.FC = () => {
             isSubmitting={submitting}
             onCancel={() => setIsFormOpen(false)}
             onSubmit={handleSubmit}
+            onMasterCreated={loadMasters}
           />
         </SlideOver>
       )}
@@ -469,7 +492,8 @@ const SlideOver: React.FC<{ title: string; onClose: () => void; children: React.
 );
 
 const ProductDetailView: React.FC<{ product: ProductDetail }> = ({ product }) => {
-  const variantFeatureEnabled = useHasFeature(FEATURE_KEYS.VARIANT);
+  const { unitFeatureEnabled, variantFeatureEnabled, stockFeatureEnabled } =
+    useProductFeatureSettings();
 
   return (
   <div className="h-full space-y-6 overflow-y-auto px-6 py-5">
@@ -482,6 +506,21 @@ const ProductDetailView: React.FC<{ product: ProductDetail }> = ({ product }) =>
         <Info label="Category" value={product.categoryName} />
         <Info label="SubCategory" value={product.subCategoryName || '-'} />
         <Info label="Brand" value={product.brandName || '-'} />
+        {(product.companyName || product.genericName || (product.mrp != null && product.mrp > 0)) && (
+          <>
+            {product.companyName ? <Info label="Company" value={product.companyName} /> : null}
+            {product.genericName ? <Info label="Generic" value={product.genericName} /> : null}
+            {product.mrp != null && product.mrp > 0 ? (
+              <Info label="MRP" value={product.mrp.toFixed(2)} />
+            ) : null}
+          </>
+        )}
+        {(product.hasBatch || product.hasExpiry) && (
+          <>
+            {product.hasBatch ? <Info label="Batch Tracking" value="Yes" /> : null}
+            {product.hasExpiry ? <Info label="Expiry Tracking" value="Yes" /> : null}
+          </>
+        )}
       </div>
       <p className="mt-3 text-sm text-gray-600">{product.description || 'No description provided.'}</p>
     </section>
@@ -497,6 +536,7 @@ const ProductDetailView: React.FC<{ product: ProductDetail }> = ({ product }) =>
       <Info label="Status" value={product.status ? 'Active' : 'Inactive'} />
     </section>
 
+    {stockFeatureEnabled && (
     <FeatureWrapper feature={FEATURE_KEYS.STOCK}>
     <section>
       <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500">Stock Settings</h3>
@@ -533,13 +573,14 @@ const ProductDetailView: React.FC<{ product: ProductDetail }> = ({ product }) =>
       )}
     </section>
     </FeatureWrapper>
+    )}
 
-    <FeatureWrapper feature={FEATURE_KEYS.UNIT}>
+    {unitFeatureEnabled && (
       <DetailList title="Units" rows={product.units.map((unit) => `${unit.unitName} | factor ${unit.conversionFactor}${unit.isBaseUnit ? ' | Base' : ''}`)} />
-    </FeatureWrapper>
-    <FeatureWrapper feature={FEATURE_KEYS.VARIANT}>
+    )}
+    {variantFeatureEnabled && (
       <DetailList title="Variants" rows={product.variants.map((variant) => `${variant.variantName}${variant.size ? ` | ${variant.size}` : ''}${variant.color ? ` | ${variant.color}` : ''} | +${variant.additionalPrice}`)} />
-    </FeatureWrapper>
+    )}
     <FeatureWrapper feature={FEATURE_KEYS.BARCODE}>
       <DetailList title="Barcodes" rows={product.barcodes.map((barcode) => `${barcode.barcodeValue}${barcode.isPrimary ? ' | Primary' : ''}`)} />
     </FeatureWrapper>

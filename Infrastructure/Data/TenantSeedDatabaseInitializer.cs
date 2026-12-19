@@ -127,7 +127,7 @@ public static class TenantSeedDatabaseInitializer
             SET IDENTITY_INSERT [Businesses] ON;
             INSERT INTO [Businesses] (
                 [Id], [Name], [LegalName], [Phone], [Email], [Address], [TaxNumber],
-                [Currency], [TimeZone], [IsActive], [IsDeleted], [CreatedDate], [CreatedById])
+                [Currency], [TimeZone], [IsActive], [IsDeleted], [CreatedAt], [CreatedBy])
             VALUES (
                 {DefaultBusinessId}, N'AKHSOFT', N'AKHSOFT', N'+923432998052',
                 N'owner@restaurant.com', N'123 Main Street', N'NTN-0001',
@@ -149,7 +149,7 @@ public static class TenantSeedDatabaseInitializer
             SET IDENTITY_INSERT [Branches] ON;
             INSERT INTO [Branches] (
                 [Id], [Name], [Code], [Address], [CountryId], [CityId], [Phone], [Email],
-                [OpeningTime], [ClosingTime], [IsActive], [BusinessId], [IsDeleted], [CreatedDate], [CreatedById])
+                [OpeningTime], [ClosingTime], [IsActive], [BusinessId], [IsDeleted], [CreatedAt], [CreatedBy])
             VALUES (
                 {DefaultBranchId}, N'Main Branch', N'MAIN', N'123 Main Street',
                 {PakistanCountryId}, {KarachiCityId}, N'+923001234567', N'main@restaurant.com',
@@ -236,7 +236,7 @@ public static class TenantSeedDatabaseInitializer
                     {
                         await context.Database.ExecuteSqlInterpolatedAsync($"""
                             SET IDENTITY_INSERT [Roles] ON;
-                            INSERT INTO [Roles] ([Id], [Name], [Description], [Permissions], [IsActive], [BusinessId], [BranchId], [CreatedDate], [IsDeleted])
+                            INSERT INTO [Roles] ([Id], [Name], [Description], [Permissions], [IsActive], [BusinessId], [BranchId], [CreatedAt], [IsDeleted])
                             VALUES ({role.Id}, {role.Name}, {role.Description}, {role.Permissions}, 1, 1, 1, {SeedDate}, 0);
                             SET IDENTITY_INSERT [Roles] OFF;
                             """);
@@ -245,7 +245,7 @@ public static class TenantSeedDatabaseInitializer
                     {
                         await context.Database.ExecuteSqlInterpolatedAsync($"""
                             SET IDENTITY_INSERT [Roles] ON;
-                            INSERT INTO [Roles] ([Id], [Name], [Description], [Permissions], [IsActive], [CreatedDate], [IsDeleted])
+                            INSERT INTO [Roles] ([Id], [Name], [Description], [Permissions], [IsActive], [CreatedAt], [IsDeleted])
                             VALUES ({role.Id}, {role.Name}, {role.Description}, {role.Permissions}, 1, {SeedDate}, 0);
                             SET IDENTITY_INSERT [Roles] OFF;
                             """);
@@ -254,14 +254,14 @@ public static class TenantSeedDatabaseInitializer
                 else if (useLegacyTenantColumns)
                 {
                     await context.Database.ExecuteSqlInterpolatedAsync($"""
-                        INSERT INTO [Roles] ([Name], [Description], [Permissions], [IsActive], [BusinessId], [BranchId], [CreatedDate], [IsDeleted])
+                        INSERT INTO [Roles] ([Name], [Description], [Permissions], [IsActive], [BusinessId], [BranchId], [CreatedAt], [IsDeleted])
                         VALUES ({role.Name}, {role.Description}, {role.Permissions}, 1, 1, 1, {SeedDate}, 0);
                         """);
                 }
                 else
                 {
                     await context.Database.ExecuteSqlInterpolatedAsync($"""
-                        INSERT INTO [Roles] ([Name], [Description], [Permissions], [IsActive], [CreatedDate], [IsDeleted])
+                        INSERT INTO [Roles] ([Name], [Description], [Permissions], [IsActive], [CreatedAt], [IsDeleted])
                         VALUES ({role.Name}, {role.Description}, {role.Permissions}, 1, {SeedDate}, 0);
                         """);
                 }
@@ -357,7 +357,7 @@ public static class TenantSeedDatabaseInitializer
                     SET IDENTITY_INSERT [Users] ON;
                     INSERT INTO [Users] (
                         [Id], [FullName], [Username], [PasswordHash], [Phone], [Email], [RoleId], [BusinessId], [BranchId],
-                        [IsActive], [Salary], [ShiftType], [Status], [CreatedDate], [CreatedById], [IsDeleted])
+                        [IsActive], [Salary], [ShiftType], [Status], [CreatedAt], [CreatedBy], [IsDeleted])
                     VALUES (
                         {DefaultAdminUserId}, N'System Administrator', {AdminUsername}, {SeedDefaults.AdminPasswordHash}, N'+923001234567',
                         N'info@infoakhsoft.com', {systemAdminRoleId}, {DefaultBusinessId}, {DefaultBranchId},
@@ -370,7 +370,7 @@ public static class TenantSeedDatabaseInitializer
                 await context.Database.ExecuteSqlInterpolatedAsync($"""
                     INSERT INTO [Users] (
                         [FullName], [Username], [PasswordHash], [Phone], [Email], [RoleId], [BusinessId], [BranchId],
-                        [IsActive], [Salary], [ShiftType], [Status], [CreatedDate], [CreatedById], [IsDeleted])
+                        [IsActive], [Salary], [ShiftType], [Status], [CreatedAt], [CreatedBy], [IsDeleted])
                     VALUES (
                         N'System Administrator', {AdminUsername}, {SeedDefaults.AdminPasswordHash}, N'+923001234567',
                         N'info@infoakhsoft.com', {systemAdminRoleId}, {DefaultBusinessId}, {DefaultBranchId},
@@ -495,20 +495,20 @@ public static class TenantSeedDatabaseInitializer
         DECLARE @SeedUserId INT = {DefaultAdminUserId};
         IF EXISTS (SELECT 1 FROM [Users] WHERE [Id] = @SeedUserId AND [IsDeleted] = 0)
         BEGIN
-            IF COL_LENGTH(N'dbo.Businesses', N'CreatedById') IS NOT NULL
+            IF COL_LENGTH(N'dbo.Businesses', N'CreatedBy') IS NOT NULL
                 UPDATE [Businesses]
-                SET [CreatedById] = @SeedUserId
-                WHERE [Id] = {DefaultBusinessId} AND ([CreatedById] IS NULL OR [CreatedById] <= 0);
+                SET [CreatedBy] = @SeedUserId
+                WHERE [Id] = {DefaultBusinessId} AND ([CreatedBy] IS NULL OR [CreatedBy] <= 0);
 
-            IF COL_LENGTH(N'dbo.Branches', N'CreatedById') IS NOT NULL
+            IF COL_LENGTH(N'dbo.Branches', N'CreatedBy') IS NOT NULL
                 UPDATE [Branches]
-                SET [CreatedById] = @SeedUserId
-                WHERE [Id] = {DefaultBranchId} AND ([CreatedById] IS NULL OR [CreatedById] <= 0);
+                SET [CreatedBy] = @SeedUserId
+                WHERE [Id] = {DefaultBranchId} AND ([CreatedBy] IS NULL OR [CreatedBy] <= 0);
 
-            IF COL_LENGTH(N'dbo.Users', N'CreatedById') IS NOT NULL
+            IF COL_LENGTH(N'dbo.Users', N'CreatedBy') IS NOT NULL
                 UPDATE [Users]
-                SET [CreatedById] = @SeedUserId
-                WHERE [Id] = @SeedUserId AND ([CreatedById] IS NULL OR [CreatedById] <= 0);
+                SET [CreatedBy] = @SeedUserId
+                WHERE [Id] = @SeedUserId AND ([CreatedBy] IS NULL OR [CreatedBy] <= 0);
         END
         """;
 }

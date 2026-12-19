@@ -587,7 +587,7 @@ public class MastersController : ControllerBase
         entity.Name = name;
         entity.SortOrder = dto.SortOrder;
         entity.IsActive = dto.IsActive;
-        entity.ModifiedAt = DateTime.UtcNow;
+        entity.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
         return new MasterManageItemResponse(entity.Id, entity.Name, null, null, entity.SortOrder, entity.IsActive, null);
     }
@@ -606,7 +606,7 @@ public class MastersController : ControllerBase
         entity.Name = name;
         entity.HexCode = string.IsNullOrWhiteSpace(dto.HexCode) ? null : dto.HexCode.Trim();
         entity.IsActive = dto.IsActive;
-        entity.ModifiedAt = DateTime.UtcNow;
+        entity.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
         return new MasterManageItemResponse(entity.Id, entity.Name, entity.HexCode, null, 0, entity.IsActive, null);
     }
@@ -625,7 +625,7 @@ public class MastersController : ControllerBase
         entity.Name = name;
         entity.Description = dto.Description?.Trim();
         entity.Status = dto.IsActive;
-        entity.ModifiedAt = DateTime.UtcNow;
+        entity.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
 
         if (entity.GlAccountId is > 0)
@@ -644,7 +644,7 @@ public class MastersController : ControllerBase
             return false;
 
         entity.IsDeleted = true;
-        entity.ModifiedAt = DateTime.UtcNow;
+        entity.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
         return true;
     }
@@ -657,7 +657,7 @@ public class MastersController : ControllerBase
             return false;
 
         entity.IsDeleted = true;
-        entity.ModifiedAt = DateTime.UtcNow;
+        entity.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
         return true;
     }
@@ -675,7 +675,7 @@ public class MastersController : ControllerBase
             throw new InvalidOperationException("Cannot delete category because it is referenced by expenses.");
 
         entity.IsDeleted = true;
-        entity.ModifiedAt = DateTime.UtcNow;
+        entity.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
         return true;
     }

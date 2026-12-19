@@ -34,11 +34,11 @@ public static class SaleInvoiceInitializer
                     [CashierName]    NVARCHAR(200)  NULL,
                     [BusinessId]     INT NOT NULL CONSTRAINT [DF_SaleInvoices_BusinessId]     DEFAULT 1,
                     [BranchId]       INT NOT NULL,
-                    [CreatedDate]    DATETIME2 NOT NULL CONSTRAINT [DF_SaleInvoices_CreatedDate]    DEFAULT GETUTCDATE(),
-                    [CreatedById]    INT NULL,
+                    [CreatedAt]    DATETIME2 NOT NULL CONSTRAINT [DF_SaleInvoices_CreatedDate]    DEFAULT GETUTCDATE(),
+                    [CreatedBy]    INT NULL,
                     [CreatedByName]  NVARCHAR(MAX) NULL,
-                    [UpdatedDate]    DATETIME2 NULL,
-                    [ModifiedById]   INT NULL,
+                    [UpdatedAt]    DATETIME2 NULL,
+                    [UpdatedBy]   INT NULL,
                     [ModifiedByName] NVARCHAR(MAX) NULL,
                     [IsDeleted]      BIT NOT NULL CONSTRAINT [DF_SaleInvoices_IsDeleted] DEFAULT 0,
                     CONSTRAINT [FK_SaleInvoices_Customers_CustomerId]   FOREIGN KEY ([CustomerId])   REFERENCES [dbo].[Customers]([Id]),
@@ -78,11 +78,11 @@ public static class SaleInvoiceInitializer
                     [ItemNote]        NVARCHAR(500) NULL,
                     [BusinessId]      INT NOT NULL CONSTRAINT [DF_SaleInvoiceItems_BusinessId] DEFAULT 1,
                     [BranchId]        INT NOT NULL,
-                    [CreatedDate]     DATETIME2 NOT NULL CONSTRAINT [DF_SaleInvoiceItems_CreatedDate]    DEFAULT GETUTCDATE(),
-                    [CreatedById]     INT NULL,
+                    [CreatedAt]     DATETIME2 NOT NULL CONSTRAINT [DF_SaleInvoiceItems_CreatedDate]    DEFAULT GETUTCDATE(),
+                    [CreatedBy]     INT NULL,
                     [CreatedByName]   NVARCHAR(MAX) NULL,
-                    [UpdatedDate]     DATETIME2 NULL,
-                    [ModifiedById]    INT NULL,
+                    [UpdatedAt]     DATETIME2 NULL,
+                    [UpdatedBy]    INT NULL,
                     [ModifiedByName]  NVARCHAR(MAX) NULL,
                     [IsDeleted]       BIT NOT NULL CONSTRAINT [DF_SaleInvoiceItems_IsDeleted] DEFAULT 0,
                     CONSTRAINT [FK_SaleInvoiceItems_SaleInvoices_SaleInvoiceId] FOREIGN KEY ([SaleInvoiceId]) REFERENCES [dbo].[SaleInvoices]([Id]) ON DELETE CASCADE,
@@ -107,6 +107,16 @@ public static class SaleInvoiceInitializer
                 ALTER TABLE [dbo].[SaleInvoices] ADD [VoidedAt] DATETIME2 NULL;
             IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[SaleInvoices]') AND name = N'VoidedByName')
                 ALTER TABLE [dbo].[SaleInvoices] ADD [VoidedByName] NVARCHAR(200) NULL;
+            """,
+            """
+            IF COL_LENGTH(N'[dbo].[SaleInvoices]', N'TableOrderId') IS NULL
+                ALTER TABLE [dbo].[SaleInvoices] ADD [TableOrderId] INT NULL;
+            IF COL_LENGTH(N'[dbo].[SaleInvoices]', N'TableOrderId') IS NOT NULL
+               AND NOT EXISTS (
+                    SELECT 1 FROM sys.indexes
+                    WHERE name = N'IX_SaleInvoices_TableOrderId'
+                      AND object_id = OBJECT_ID(N'[dbo].[SaleInvoices]'))
+                CREATE INDEX [IX_SaleInvoices_TableOrderId] ON [dbo].[SaleInvoices]([TableOrderId]);
             """
         };
 
@@ -163,6 +173,12 @@ public static class SaleInvoiceInitializer
 
             IF COL_LENGTH(N'dbo.SaleInvoices', N'CashierName') IS NULL
                 ALTER TABLE [dbo].[SaleInvoices] ADD [CashierName] NVARCHAR(200) NULL;
+
+            IF COL_LENGTH(N'dbo.SaleInvoices', N'WaiterId') IS NULL
+                ALTER TABLE [dbo].[SaleInvoices] ADD [WaiterId] INT NULL;
+
+            IF COL_LENGTH(N'dbo.SaleInvoices', N'WaiterName') IS NULL
+                ALTER TABLE [dbo].[SaleInvoices] ADD [WaiterName] NVARCHAR(200) NULL;
 
             IF COL_LENGTH(N'dbo.SaleInvoices', N'SaleDate') IS NULL
                 ALTER TABLE [dbo].[SaleInvoices] ADD [SaleDate] DATETIME2 NOT NULL

@@ -23,6 +23,9 @@ import {
   groupRowToLookup,
   applyUnitToCartItem,
   resolveSaleUnitPrice,
+  applyBatchSaleRateToCartItem,
+  usesBatchSaleRatePricing,
+  resolveBatchUnitPrice,
   checkStockForCartLine,
   validateCartStock,
 } from './posService';
@@ -30,9 +33,12 @@ import { UnitSelector, lastUnitStorageKey } from './UnitSelector';
 import { ReceiptPrintModal } from '../../components/receipt';
 import { getApiErrorMessage } from '../../services/api';
 import { useBusinessCurrency } from '../../hooks/useBusinessCurrency';
-import { useHasFeature } from '../../hooks/useFeature';
-import { FEATURE_KEYS } from '../../types/featurePermissions';
-import FeatureWrapper from '../../components/FeatureWrapper';
+import { useProductFeatureSettings } from '../../hooks/useUnitVariantSettings';
+import { usePosModuleMode } from '../../hooks/usePosModuleMode';
+import { fireKitchenFromCart, maybePrintKot, maybePrintKotForSale } from '../kitchen/maybePrintKot';
+import { applySelectedBatch, attachFifoBatch } from '../product/productBatchService';
+import { tableService, type FloorTable } from '../tables/tableService';
+import WaiterSelect from './WaiterSelect';
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
 
@@ -266,13 +272,37 @@ const POSBillingPage: React.FC = () => {
   const { user, selectedBranchId } = useAuth();
   const branchId: number = selectedBranchId ?? (user as { branchId?: number })?.branchId ?? 1;
   const businessId: number = (user as { businessId?: number })?.businessId ?? 1;
-  const variantFeatureEnabled = useHasFeature(FEATURE_KEYS.VARIANT);
-  const stockFeatureEnabled = useHasFeature(FEATURE_KEYS.STOCK);
+  const { unitFeatureEnabled, variantFeatureEnabled, stockFeatureEnabled } =
+    useProductFeatureSettings(
+      selectedBranchId && selectedBranchId > 0 ? selectedBranchId : branchId
+    );
+  const posMode = usePosModuleMode(
+    selectedBranchId && selectedBranchId > 0 ? selectedBranchId : branchId
+  );
+  const {
+    isRestaurantMode,
+    enableTableManagement,
+    enableKitchenOrder,
+    enableKotPrint: kotPrintEnabled,
+    enableWaiter,
+    enableBatchTracking: batchTrackingSetting,
+    enableExpiryTracking,
+    enableMrp,
+  } = posMode;
+  const batchTrackingEnabled = stockFeatureEnabled && batchTrackingSetting;
 
   // ── State ──
   const [warehouses, setWarehouses] = useState<WarehouseItem[]>([]);
   const [warehouseId, setWarehouseId] = useState<number>(0);
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [orderType, setOrderType] = useState<'Dine-in' | 'Takeaway' | 'Delivery'>('Takeaway');
+  const [floorTables, setFloorTables] = useState<FloorTable[]>([]);
+  const [selectedTableId, setSelectedTableId] = useState<number>(0);
+  const [activeTableOrderId, setActiveTableOrderId] = useState<number>(0);
+  const [lastKitchenOrderId, setLastKitchenOrderId] = useState<number>(0);
+  const [kitchenBusy, setKitchenBusy] = useState(false);
+  const [waiterId, setWaiterId] = useState(0);
+  const [waiterName, setWaiterName] = useState('');
   const [discountMode, setDiscountMode] = useState<'percent' | 'amount'>('percent');
   const [discountInput, setDiscountInput] = useState('0');
   const [pricingType, setPricingType] = useState<'Retail' | 'Wholesale'>('Retail');
@@ -295,6 +325,7 @@ const POSBillingPage: React.FC = () => {
   const [heldBills, setHeldBills] = useState<SaleInvoiceDto[]>([]);
   const [completedInvoice, setCompletedInvoice] = useState<SaleInvoiceDto | null>(null);
   const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
 
   const barcodeRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -336,6 +367,33 @@ const POSBillingPage: React.FC = () => {
 
   // ── Auto-focus barcode ──
   useEffect(() => { setTimeout(() => barcodeRef.current?.focus(), 200); }, []);
+
+  // ── Restaurant tables (flag-gated) ──
+  useEffect(() => {
+    if (!enableTableManagement || effectiveBranchId <= 0) {
+      setFloorTables([]);
+      setSelectedTableId(0);
+      return;
+    }
+    let cancelled = false;
+    void tableService
+      .getFloor(effectiveBranchId)
+      .then((rows) => {
+        if (!cancelled) setFloorTables(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setFloorTables([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [enableTableManagement, effectiveBranchId]);
+
+  useEffect(() => {
+    if (!enableTableManagement && orderType === 'Dine-in') {
+      setOrderType('Takeaway');
+    }
+  }, [enableTableManagement, orderType]);
 
   // ── Product search (grouped with variants) ──
   useEffect(() => {
@@ -386,11 +444,20 @@ const POSBillingPage: React.FC = () => {
   }, [debouncedCustomer, branchId, effectiveBranchId]);
 
   // ── Cart helpers ──
-  const addToCart = useCallback((lookup: PosProductLookup): { success: boolean; error?: string } => {
+  const addToCart = useCallback(async (lookup: PosProductLookup): Promise<{ success: boolean; error?: string }> => {
     const storageKey = lastUnitStorageKey(lookup.productId, lookup.matchedVariantId ?? null);
     const preferredUnitId = lastUnitByProductRef.current.get(storageKey);
-    const item = lookupToCartItem(lookup, pricingType, preferredUnitId);
+    let item = lookupToCartItem(lookup, pricingType, preferredUnitId);
     lastUnitByProductRef.current.set(storageKey, item.unitId);
+
+    if (batchTrackingEnabled) {
+      item = await attachFifoBatch(item, {
+        enabled: true,
+        warehouseId,
+        branchId: effectiveBranchId > 0 ? effectiveBranchId : branchId,
+      });
+    }
+
     const idx = cart.findIndex((c) => c.cartKey === item.cartKey);
 
     if (idx >= 0) {
@@ -403,6 +470,7 @@ const POSBillingPage: React.FC = () => {
         return updated;
       });
       setBarcodeError('');
+      setSearchError('');
       setError('');
       return { success: true };
     }
@@ -425,24 +493,41 @@ const POSBillingPage: React.FC = () => {
       return { success: false, error: stockErr };
     }
 
+    // Near-expiry is line-level only — do not sticky it on the global red banner.
     setCart((prev) => [...prev, item]);
     setBarcodeError('');
+    setSearchError('');
     setError('');
     return { success: true };
-  }, [pricingType, cart, stockFeatureEnabled]);
+  }, [pricingType, cart, stockFeatureEnabled, batchTrackingEnabled, warehouseId, effectiveBranchId, branchId]);
 
   const tryAddFromSearch = useCallback((lookup: PosProductLookup, closeSearch: () => void) => {
-    const result = addToCart(lookup);
-    if (!result.success) {
-      setSearchError(result.error ?? 'Cannot add this product.');
-      searchRef.current?.focus();
-      return;
-    }
-    setSearchError('');
-    closeSearch();
+    void (async () => {
+      const result = await addToCart(lookup);
+      if (!result.success) {
+        setSearchError(result.error ?? 'Cannot add this product.');
+        setError(''); // keep stock messages in searchError / amber cart banner only
+        searchRef.current?.focus();
+        return;
+      }
+      setSearchError('');
+      setError('');
+      closeSearch();
+    })();
   }, [addToCart]);
 
+  const updateItemBatch = useCallback((key: string, batchId: number) => {
+    setError('');
+    setSearchError('');
+    setCart((prev) =>
+      prev.map((c) => (c.cartKey === key ? applySelectedBatch(c, batchId) : c))
+    );
+  }, []);
+
   const updateItemUnit = useCallback((key: string, unitId: number) => {
+    setError('');
+    setSearchError('');
+    setBarcodeError('');
     setCart((prev) =>
       prev.map((c) => {
         if (c.cartKey !== key) return c;
@@ -457,6 +542,15 @@ const POSBillingPage: React.FC = () => {
     setCart((prev) => {
       if (prev.length === 0) return prev;
       return prev.map((c) => {
+        if (c.isManualPriceOverride) {
+          return { ...c, lineTotal: computeLineTotal(c) };
+        }
+
+        if (usesBatchSaleRatePricing(c) && c.productBatchId) {
+          const batch = (c.availableBatches ?? []).find((b) => b.id === c.productBatchId);
+          return applyBatchSaleRateToCartItem(c, batch?.saleRate ?? batch?.mrp ?? null);
+        }
+
         const unit = c.availableUnits.find((u) => u.unitId === c.unitId);
         const variant =
           c.variantId != null
@@ -469,7 +563,6 @@ const POSBillingPage: React.FC = () => {
           variant,
           baseUnit?.sellingPrice ?? c.unitPrice,
           baseUnit?.wholesalePrice ?? c.unitPrice,
-          c.isManualPriceOverride ? c.unitPrice : undefined,
         );
         const updated = { ...c, unitPrice, lineTotal: computeLineTotal({ ...c, unitPrice }) };
         return updated;
@@ -478,6 +571,8 @@ const POSBillingPage: React.FC = () => {
   }, [pricingType]);
 
   const updateQuantity = (key: string, qty: number) => {
+    setError('');
+    setSearchError('');
     if (qty <= 0) { removeFromCart(key); return; }
     setCart((prev) =>
       prev.map((c) => c.cartKey === key ? { ...c, quantity: qty, lineTotal: computeLineTotal({ ...c, quantity: qty }) } : c)
@@ -500,11 +595,24 @@ const POSBillingPage: React.FC = () => {
     );
   };
 
-  const removeFromCart = (key: string) => setCart((prev) => prev.filter((c) => c.cartKey !== key));
+  const removeFromCart = (key: string) => {
+    setError('');
+    setSearchError('');
+    setCart((prev) => prev.filter((c) => c.cartKey !== key));
+  };
 
   const clearCart = () => {
-    setCart([]); setDiscountInput('0'); setDiscountMode('percent');
-    setCustomer(walkInCustomer); setCustomerQuery('');
+    setCart([]);
+    setDiscountInput('0');
+    setDiscountMode('percent');
+    setCustomer(walkInCustomer);
+    setCustomerQuery('');
+    setActiveTableOrderId(0);
+    setLastKitchenOrderId(0);
+    setError('');
+    setSearchError('');
+    setBarcodeError('');
+    setInfo('');
     setTimeout(() => barcodeRef.current?.focus(), 50);
   };
 
@@ -534,12 +642,16 @@ const POSBillingPage: React.FC = () => {
   const openPayment = useCallback(() => {
     if (cart.length === 0 || !warehouseId) return;
     if (cartStockError) {
-      setError(cartStockError);
+      // Live amber cartStockError banner already shows this — avoid sticky red duplicate.
+      return;
+    }
+    if (enableWaiter && !waiterId) {
+      setError('Select a waiter before checkout.');
       return;
     }
     setError('');
     setShowPayment(true);
-  }, [cart.length, warehouseId, cartStockError]);
+  }, [cart.length, warehouseId, cartStockError, enableWaiter, waiterId]);
 
   // ── Keyboard shortcuts ──
   useEffect(() => {
@@ -565,7 +677,7 @@ const POSBillingPage: React.FC = () => {
         effectiveBranchId > 0 ? effectiveBranchId : branchId,
         warehouseId ?? undefined,
       );
-      const result = addToCart(res.data);
+      const result = await addToCart(res.data);
       if (!result.success) {
         setBarcodeError(result.error ?? 'Cannot add this product.');
         return;
@@ -586,7 +698,7 @@ const POSBillingPage: React.FC = () => {
 
     const stockErr = stockFeatureEnabled ? validateCartStock(cart) : null;
     if (stockErr) {
-      setError(stockErr);
+      // Amber cartStockError banner is the source of truth; don't sticky into red error.
       setShowPayment(false);
       return;
     }
@@ -603,19 +715,57 @@ const POSBillingPage: React.FC = () => {
     setPaymentLoading(true);
     try {
       const isCreditSale = method === 'Credit';
+      let tableOrderId: number | null = activeTableOrderId > 0 ? activeTableOrderId : null;
+      if (
+        isRestaurantMode &&
+        enableTableManagement &&
+        orderType === 'Dine-in' &&
+        selectedTableId > 0 &&
+        !tableOrderId
+      ) {
+        try {
+          const order = await tableService.getOrder(selectedTableId, effectiveBranchId);
+          tableOrderId = order.id;
+        } catch {
+          const order = await tableService.open(selectedTableId, undefined, effectiveBranchId);
+          tableOrderId = order.id;
+          await tableService.addItems(
+            order.id,
+            cart.map((c) => ({
+              productId: c.productId,
+              variantId: c.variantId,
+              unitId: c.unitId,
+              qty: c.quantity,
+              unitPrice: c.unitPrice,
+              discountAmount: c.discountAmount,
+              taxPercent: c.taxPercent,
+              itemNote: c.itemNote,
+            })),
+            effectiveBranchId
+          );
+        }
+      }
+
       const res = await posService.createInvoice({
         customerId: customer?.id ?? null, warehouseId, pricingType,
         paymentMethod: isCreditSale ? 'Cash' : method,
         paidAmount: paid, cashAmount: cash, cardAmount: card,
         isCreditSale,
         discountAmount: billDiscount,
+        notes: isRestaurantMode ? `Order Type: ${orderType}` : undefined,
         cashierName: user?.fullName ?? user?.username ?? undefined,
+        waiterId: enableWaiter && waiterId > 0 ? waiterId : null,
+        waiterName: enableWaiter && waiterName ? waiterName : null,
         businessId, branchId: effectiveBranchId,
-        items: cart.map((c) => ({ productId: c.productId, variantId: c.variantId, unitId: c.unitId, quantity: c.quantity, conversionFactor: c.conversionFactor, unitPrice: c.unitPrice, discountPercent: c.discountPercent, discountAmount: c.discountAmount, taxPercent: c.taxPercent, itemNote: c.itemNote ?? undefined }))
+        tableOrderId,
+        kitchenOrderId: lastKitchenOrderId > 0 ? lastKitchenOrderId : null,
+        items: cart.map((c) => ({ productId: c.productId, variantId: c.variantId, unitId: c.unitId, quantity: c.quantity, conversionFactor: c.conversionFactor, unitPrice: c.unitPrice, discountPercent: c.discountPercent, discountAmount: c.discountAmount, taxPercent: c.taxPercent, itemNote: c.itemNote ?? undefined, productBatchId: c.productBatchId ?? undefined }))
       });
       setCompletedInvoice(res.data);
       setShowPayment(false);
       clearCart();
+      setSelectedTableId(0);
+      void maybePrintKotForSale(res.data.id, effectiveBranchId, kotPrintEnabled);
     } catch (err) {
       setError(getApiErrorMessage(err, 'Failed to save invoice. Please try again.'));
       setShowPayment(false);
@@ -624,17 +774,86 @@ const POSBillingPage: React.FC = () => {
     }
   };
 
+  const handleSendToKitchen = async () => {
+    if (!enableKitchenOrder || cart.length === 0 || effectiveBranchId <= 0) return;
+    if (enableTableManagement && orderType === 'Dine-in' && !selectedTableId) {
+      setError('Select a table for dine-in before sending to kitchen.');
+      return;
+    }
+    setKitchenBusy(true);
+    setError('');
+    setInfo('');
+    try {
+      // Dine-in: addItems fires kitchen once — avoid duplicate KOT.
+      if (enableTableManagement && orderType === 'Dine-in' && selectedTableId > 0) {
+        let order;
+        try {
+          order = await tableService.getOrder(selectedTableId, effectiveBranchId);
+        } catch {
+          order = await tableService.open(selectedTableId, undefined, effectiveBranchId);
+        }
+        const updated = await tableService.addItems(
+          order.id,
+          cart.map((c) => ({
+            productId: c.productId,
+            variantId: c.variantId,
+            unitId: c.unitId,
+            qty: c.quantity,
+            unitPrice: c.unitPrice,
+            discountAmount: c.discountAmount,
+            taxPercent: c.taxPercent,
+            itemNote: c.itemNote,
+          })),
+          effectiveBranchId
+        );
+        setActiveTableOrderId(updated.id);
+        if (updated.firedKitchenOrderId) {
+          setLastKitchenOrderId(updated.firedKitchenOrderId);
+          if (kotPrintEnabled) {
+            await maybePrintKot(updated.firedKitchenOrderId, effectiveBranchId, true);
+          }
+          setInfo(`Sent to kitchen (#${updated.firedKitchenOrderId}).`);
+        } else {
+          setInfo('Items added to table. No kitchen items to fire.');
+        }
+        return;
+      }
+
+      const result = await fireKitchenFromCart({
+        businessId,
+        branchId: effectiveBranchId,
+        tableOrderId: null,
+        kotPrintEnabled,
+        items: cart.map((c) => ({
+          productId: c.productId,
+          qty: c.quantity,
+          notes: c.itemNote,
+        })),
+      });
+      if (result.ok) {
+        if (result.kitchenOrderId) setLastKitchenOrderId(result.kitchenOrderId);
+        setInfo(result.message);
+      } else setError(result.message);
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Failed to send to kitchen.'));
+    } finally {
+      setKitchenBusy(false);
+    }
+  };
+
   // ── Hold Bill ──
   const handleHoldBill = async () => {
     if (cart.length === 0 || !warehouseId || effectiveBranchId <= 0) return;
-    const stockErr = validateCartStock(cart);
-    if (stockErr) {
-      setError(stockErr);
-      return;
+    if (stockFeatureEnabled) {
+      const stockErr = validateCartStock(cart);
+      if (stockErr) {
+        // Amber cartStockError banner already visible — don't sticky red error.
+        return;
+      }
     }
     const note = window.prompt('Hold note (optional):') ?? undefined;
     try {
-      await posService.holdBill({ heldNote: note, customerId: customer?.id ?? null, warehouseId, pricingType, discountAmount: billDiscount, businessId, branchId: effectiveBranchId, items: cart.map((c) => ({ productId: c.productId, variantId: c.variantId, unitId: c.unitId, quantity: c.quantity, conversionFactor: c.conversionFactor, unitPrice: c.unitPrice, discountPercent: c.discountPercent, discountAmount: c.discountAmount, taxPercent: c.taxPercent, itemNote: c.itemNote ?? undefined })) });
+      await posService.holdBill({ heldNote: note, customerId: customer?.id ?? null, warehouseId, pricingType, discountAmount: billDiscount, businessId, branchId: effectiveBranchId, items: cart.map((c) => ({ productId: c.productId, variantId: c.variantId, unitId: c.unitId, quantity: c.quantity, conversionFactor: c.conversionFactor, unitPrice: c.unitPrice, discountPercent: c.discountPercent, discountAmount: c.discountAmount, taxPercent: c.taxPercent, itemNote: c.itemNote ?? undefined, productBatchId: c.productBatchId ?? undefined })) });
       clearCart();
     } catch { setError('Failed to hold bill.'); }
   };
@@ -689,6 +908,12 @@ const POSBillingPage: React.FC = () => {
             <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${pricingType === 'Retail' ? 'bg-green-100 text-green-700' : 'bg-purple-100 text-purple-700'}`}>
               {pricingType}
             </span>
+            {isRestaurantMode && (
+              <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-orange-100 text-orange-800">Restaurant</span>
+            )}
+            {posMode.isMedicalMode && (
+              <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-teal-100 text-teal-800">Medical</span>
+            )}
           </div>
           <div className="flex items-center gap-2">
             <span className="hidden md:flex items-center gap-1 text-xs text-gray-400 bg-gray-100 px-2 py-1 rounded">
@@ -713,11 +938,17 @@ const POSBillingPage: React.FC = () => {
         {/* ══ LEFT: Cart (70%) ══ */}
         <div className="flex flex-col bg-white border-r border-gray-200" style={{ flex: '0 0 70%', minWidth: 0 }}>
 
-          {/* Error banner */}
+          {/* Error / info banners */}
           {error && (
             <div className="mx-4 mt-3 px-4 py-2.5 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm flex items-start justify-between">
               <span className="whitespace-pre-line">{error}</span>
               <button onClick={() => setError('')} className="text-red-400 hover:text-red-600 ml-3 text-lg leading-none shrink-0">×</button>
+            </div>
+          )}
+          {info && (
+            <div className="mx-4 mt-3 px-4 py-2.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-sm flex items-start justify-between">
+              <span className="whitespace-pre-line">{info}</span>
+              <button onClick={() => setInfo('')} className="text-emerald-500 hover:text-emerald-700 ml-3 text-lg leading-none shrink-0">×</button>
             </div>
           )}
 
@@ -755,10 +986,14 @@ const POSBillingPage: React.FC = () => {
                       key={item.cartKey}
                       item={item}
                       idx={idx}
+                      batchTracking={batchTrackingEnabled}
+                      showExpiry={enableExpiryTracking}
+                      showMrp={enableMrp}
                       onUpdateQty={updateQuantity}
                       onUpdateUnit={updateItemUnit}
                       onUpdateDiscount={updateItemDiscount}
                       onUpdatePrice={updateItemPrice}
+                      onUpdateBatch={updateItemBatch}
                       onRemove={removeFromCart}
                     />
                   ))}
@@ -964,19 +1199,21 @@ const POSBillingPage: React.FC = () => {
 
           {/* ── Warehouse + Pricing (single row each) ── */}
           <div className="px-4 py-2 border-b border-gray-100 space-y-2">
-            <div className="flex items-center gap-2">
-              <label className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide w-20 flex-shrink-0">
-                Warehouse<span className="text-red-400">*</span>
-              </label>
-              <select
-                value={warehouseId}
-                onChange={(e) => setWarehouseId(Number(e.target.value))}
-                className="flex-1 px-2 py-1.5 border border-gray-300 rounded-lg text-sm text-gray-800 focus:outline-none focus:border-blue-500 transition bg-white"
-              >
-                <option value={0}>Select…</option>
-                {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-              </select>
-            </div>
+            {stockFeatureEnabled && (
+              <div className="flex items-center gap-2">
+                <label className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide w-20 flex-shrink-0">
+                  Warehouse<span className="text-red-400">*</span>
+                </label>
+                <select
+                  value={warehouseId}
+                  onChange={(e) => setWarehouseId(Number(e.target.value))}
+                  className="flex-1 px-2 py-1.5 border border-gray-300 rounded-lg text-sm text-gray-800 focus:outline-none focus:border-blue-500 transition bg-white"
+                >
+                  <option value={0}>Select…</option>
+                  {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                </select>
+              </div>
+            )}
             <div className="flex items-center gap-2">
               <label className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide w-20 flex-shrink-0">Pricing</label>
               <div className="flex flex-1 gap-1">
@@ -1143,6 +1380,66 @@ const POSBillingPage: React.FC = () => {
             </div>
           </div>
 
+          {/* ── Restaurant controls (flag-gated) ── */}
+          {isRestaurantMode && (
+            <div className="px-4 py-2 border-t border-gray-100 space-y-2">
+              <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide">Order type</p>
+              <div className="flex flex-wrap gap-1">
+                {(enableTableManagement
+                  ? (['Dine-in', 'Takeaway', 'Delivery'] as const)
+                  : (['Takeaway', 'Delivery'] as const)
+                ).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setOrderType(t)}
+                    className={`rounded-md px-2.5 py-1 text-xs font-semibold border transition ${
+                      orderType === t
+                        ? 'bg-orange-600 border-orange-600 text-white'
+                        : 'bg-white border-gray-200 text-gray-600 hover:border-orange-300'
+                    }`}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+              {enableTableManagement && (
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide">Table</p>
+                    <Link to="/tables" className="text-[11px] text-blue-600 hover:underline">Floor</Link>
+                  </div>
+                  <select
+                    value={selectedTableId || ''}
+                    onChange={(e) => setSelectedTableId(Number(e.target.value) || 0)}
+                    disabled={orderType !== 'Dine-in'}
+                    className="w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm disabled:bg-gray-50 disabled:text-gray-400"
+                  >
+                    <option value="">Select table…</option>
+                    {floorTables.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name || `T-${t.tableNumber}`} · {t.status}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              {enableWaiter && (
+                <div className="space-y-1">
+                  <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide">Waiter</p>
+                  <WaiterSelect
+                    branchId={effectiveBranchId}
+                    value={waiterId}
+                    onChange={(id, name) => {
+                      setWaiterId(id)
+                      setWaiterName(name)
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
           {/* ── Action buttons — pushed to the bottom ── */}
           <div className="mt-auto px-4 py-3 space-y-2 border-t border-gray-100">
             <button
@@ -1154,11 +1451,21 @@ const POSBillingPage: React.FC = () => {
               💳 Checkout
               <kbd className="text-xs font-normal bg-blue-500 px-1.5 py-0.5 rounded opacity-80">[F4]</kbd>
             </button>
+            {enableKitchenOrder && (
+              <button
+                type="button"
+                onClick={() => void handleSendToKitchen()}
+                disabled={cart.length === 0 || kitchenBusy || (orderType === 'Dine-in' && enableTableManagement && !selectedTableId)}
+                className="w-full py-2.5 rounded-xl border border-orange-300 bg-orange-50 hover:bg-orange-100 disabled:opacity-40 text-orange-800 font-bold text-sm transition"
+              >
+                {kitchenBusy ? 'Sending…' : 'Send to Kitchen'}
+              </button>
+            )}
             <div className="flex gap-2">
               <button onClick={handleHoldBill} disabled={cart.length === 0 || !warehouseId || !!cartStockError}
                 title={cartStockError ?? undefined}
                 className="flex-1 py-2 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 disabled:opacity-40 text-amber-700 font-semibold text-sm transition">
-                ⏸ Hold
+                ⏸ Hold Order
               </button>
               <button onClick={clearCart} disabled={cart.length === 0}
                 className="flex-1 py-2 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 disabled:opacity-40 text-red-600 font-semibold text-sm transition">
@@ -1214,15 +1521,19 @@ const StockBadge: React.FC<{ qty: number }> = ({ qty }) => {
 interface CartRowProps {
   item: CartItem;
   idx: number;
+  batchTracking?: boolean;
+  showExpiry?: boolean;
+  showMrp?: boolean;
   onUpdateQty: (key: string, qty: number) => void;
   onUpdateUnit: (key: string, unitId: number) => void;
   onUpdateDiscount: (key: string, percent: number) => void;
   onUpdatePrice: (key: string, price: number) => void;
+  onUpdateBatch?: (key: string, batchId: number) => void;
   onRemove: (key: string) => void;
 }
 
-const CartRow: React.FC<CartRowProps> = React.memo(({ item, idx, onUpdateQty, onUpdateUnit, onUpdateDiscount, onUpdatePrice, onRemove }) => {
-  const variantFeatureEnabled = useHasFeature(FEATURE_KEYS.VARIANT);
+const CartRow: React.FC<CartRowProps> = React.memo(({ item, idx, batchTracking, showExpiry, showMrp, onUpdateQty, onUpdateUnit, onUpdateDiscount, onUpdatePrice, onUpdateBatch, onRemove }) => {
+  const { unitFeatureEnabled, variantFeatureEnabled } = useProductFeatureSettings();
   const { fmt } = useBusinessCurrency();
   const [editingQty, setEditingQty] = useState(false);
   const [editingDisc, setEditingDisc] = useState(false);
@@ -1264,13 +1575,50 @@ const CartRow: React.FC<CartRowProps> = React.memo(({ item, idx, onUpdateQty, on
         {showSingleUnit && item.unitName && (
           <p className="text-xs text-gray-500 mt-0.5">{item.unitName}</p>
         )}
-        <FeatureWrapper feature={FEATURE_KEYS.UNIT}>
+        {unitFeatureEnabled && (
           <UnitSelector
             units={item.availableUnits}
             selectedUnitId={item.unitId}
             onSelect={(unitId) => onUpdateUnit(item.cartKey, unitId)}
           />
-        </FeatureWrapper>
+        )}
+        {batchTracking && item.hasBatch && (item.availableBatches?.length ?? 0) > 0 && (
+          <div className="mt-1.5 space-y-1">
+            <select
+              value={item.productBatchId ?? ''}
+              onChange={(e) => onUpdateBatch?.(item.cartKey, Number(e.target.value))}
+              className="w-full max-w-[220px] rounded border border-slate-300 bg-white px-1.5 py-1 text-xs text-slate-700"
+              title="Select batch (FIFO default)"
+            >
+              {(item.availableBatches ?? []).map((b) => {
+                const showRate = usesBatchSaleRatePricing(item) && (b.saleRate ?? 0) > 0;
+                const rateLabel = showRate
+                  ? resolveBatchUnitPrice(b.saleRate, item.conversionFactor)
+                  : null;
+                return (
+                  <option key={b.id} value={b.id}>
+                    {b.batchNo}
+                    {showExpiry && b.expiryDate ? ` · exp ${String(b.expiryDate).slice(0, 10)}` : ''}
+                    {` · qty ${b.qty}`}
+                    {rateLabel != null ? ` · rate ${rateLabel.toFixed(2)}` : ''}
+                    {b.isNearExpiry ? ' · near expiry' : ''}
+                  </option>
+                );
+              })}
+            </select>
+            <div className="flex flex-wrap gap-2 text-[10px] text-slate-500">
+              {showExpiry && item.expiryDate && (
+                <span>Exp {String(item.expiryDate).slice(0, 10)}</span>
+              )}
+              {showMrp && item.mrp != null && item.mrp > 0 && (
+                <span>MRP {item.mrp.toFixed(2)}</span>
+              )}
+            </div>
+            {item.batchWarning && (
+              <p className="text-[10px] font-medium text-amber-700">{item.batchWarning}</p>
+            )}
+          </div>
+        )}
       </td>
 
       <td className="px-4 py-3">

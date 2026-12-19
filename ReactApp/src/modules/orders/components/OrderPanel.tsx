@@ -17,9 +17,17 @@ export interface OrderPanelProps {
   heldCount: number;
   warehouseId: number;
   cartStockError: string | null;
+  showKitchen?: boolean;
+  kitchenBusy?: boolean;
+  kitchenRequiresTable?: boolean;
+  batchTracking?: boolean;
+  showExpiry?: boolean;
+  showMrp?: boolean;
   onIncreaseQty: (key: string) => void;
   onDecreaseQty: (key: string) => void;
   onRemove: (key: string) => void;
+  onUpdateBatch?: (key: string, batchId: number) => void;
+  onSendToKitchen?: () => void;
   onHold: () => void;
   onOpenHeld: () => void;
   onPay: () => void;
@@ -37,9 +45,17 @@ const OrderPanel: React.FC<OrderPanelProps> = React.memo(
     heldCount,
     warehouseId,
     cartStockError,
+    showKitchen,
+    kitchenBusy,
+    kitchenRequiresTable,
+    batchTracking,
+    showExpiry,
+    showMrp,
     onIncreaseQty,
     onDecreaseQty,
     onRemove,
+    onUpdateBatch,
+    onSendToKitchen,
     onHold,
     onOpenHeld,
     onPay,
@@ -72,10 +88,16 @@ const OrderPanel: React.FC<OrderPanelProps> = React.memo(
                 priceLabel={`${fmt(item.unitPrice)} × ${item.quantity}`}
                 lineTotalLabel={fmt(item.lineTotal)}
                 selected={selectedKey === item.cartKey}
+                batchTracking={batchTracking}
+                showExpiry={showExpiry}
+                showMrp={showMrp}
                 onSelect={() => handleSelect(item.cartKey)}
                 onIncrease={() => onIncreaseQty(item.cartKey)}
                 onDecrease={() => onDecreaseQty(item.cartKey)}
                 onRemove={() => onRemove(item.cartKey)}
+                onUpdateBatch={
+                  onUpdateBatch ? (batchId) => onUpdateBatch(item.cartKey, batchId) : undefined
+                }
               />
             ))
           )}
@@ -97,7 +119,7 @@ const OrderPanel: React.FC<OrderPanelProps> = React.memo(
               disabled={cart.length === 0 || !warehouseId}
               className={`min-h-[48px] rounded-lg border border-gray-200 bg-white text-gray-700 text-sm font-medium disabled:opacity-40 ${POS_INTERACTION.button}`}
             >
-              Hold
+              Hold Order
             </button>
             <button
               type="button"
@@ -107,6 +129,17 @@ const OrderPanel: React.FC<OrderPanelProps> = React.memo(
               Held ({heldCount})
             </button>
           </div>
+
+          {showKitchen && (
+            <button
+              type="button"
+              onClick={onSendToKitchen}
+              disabled={cart.length === 0 || kitchenBusy || !warehouseId || kitchenRequiresTable}
+              className={`w-full min-h-[44px] rounded-lg border border-orange-300 bg-orange-50 text-orange-800 text-sm font-semibold disabled:opacity-40 ${POS_INTERACTION.button}`}
+            >
+              {kitchenBusy ? 'Sending…' : 'Send to Kitchen'}
+            </button>
+          )}
 
           <button
             type="button"

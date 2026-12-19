@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using POSSystem.API.Authorization;
 using POSSystem.API.Extensions;
+using POSSystem.Application.Common.Constants;
 using POSSystem.Application.Purchase.DTOs;
 using POSSystem.Application.Purchase.Interfaces;
 using POSSystem.Application.Sales.DTOs;
@@ -21,6 +23,7 @@ public class PurchaseController : ControllerBase
     }
 
     [HttpGet]
+    [RequirePermission(PermissionModules.Purchase, PermissionActions.View)]
     public async Task<IActionResult> GetPurchases(
         [FromQuery] int? branchId,
         [FromQuery] int? businessId,
@@ -60,6 +63,7 @@ public class PurchaseController : ControllerBase
     }
 
     [HttpGet("{id:int}")]
+    [RequirePermission(PermissionModules.Purchase, PermissionActions.View)]
     public async Task<IActionResult> GetPurchaseById(int id, [FromQuery] int? branchId, [FromQuery] int? businessId)
     {
         var resolvedBusinessId = this.ResolveBusinessId(businessId);
@@ -70,7 +74,22 @@ public class PurchaseController : ControllerBase
         return Ok(purchase);
     }
 
+    [HttpGet("{id:int}/ledger")]
+    [RequirePermission(PermissionModules.Purchase, PermissionActions.View)]
+    public async Task<IActionResult> GetPurchaseLedgerHistory(
+        int id, [FromQuery] int? branchId, [FromQuery] int? businessId)
+    {
+        var resolvedBusinessId = this.ResolveBusinessId(businessId);
+        var resolvedBranchId = this.ResolveBranchId(branchId);
+
+        var entries = await _purchaseService.GetPurchaseLedgerHistoryAsync(
+            id, resolvedBusinessId, resolvedBranchId);
+
+        return Ok(entries);
+    }
+
     [HttpPost]
+    [RequirePermission(PermissionModules.Purchase, PermissionActions.Create)]
     public async Task<IActionResult> CreatePurchase([FromBody] CreatePurchaseDto dto)
     {
         dto.BusinessId = this.ResolveBusinessId(dto.BusinessId > 0 ? dto.BusinessId : null);
@@ -93,6 +112,7 @@ public class PurchaseController : ControllerBase
     }
 
     [HttpPut("{id:int}")]
+    [RequirePermission(PermissionModules.Purchase, PermissionActions.Edit)]
     public async Task<IActionResult> UpdatePurchase(int id, [FromBody] UpdatePurchaseDto dto)
     {
         dto.BusinessId = this.ResolveBusinessId(dto.BusinessId > 0 ? dto.BusinessId : null);
@@ -115,6 +135,7 @@ public class PurchaseController : ControllerBase
     }
 
     [HttpPost("{id:int}/post")]
+    [RequirePermission(PermissionModules.Purchase, PermissionActions.Edit)]
     public async Task<IActionResult> PostPurchase(int id, [FromQuery] int? branchId, [FromQuery] int? businessId)
     {
         var dto = new PostPurchaseDto
@@ -139,6 +160,7 @@ public class PurchaseController : ControllerBase
     }
 
     [HttpDelete("{id:int}")]
+    [RequirePermission(PermissionModules.Purchase, PermissionActions.Delete)]
     public async Task<IActionResult> DeletePurchase(int id, [FromQuery] int? branchId, [FromQuery] int? businessId)
     {
         var resolvedBusinessId = this.ResolveBusinessId(businessId);
@@ -159,17 +181,15 @@ public class PurchaseController : ControllerBase
         }
     }
 
-    // ─── Transaction Correction ────────────────────────────────────────────────
-
     /// <summary>
-    /// Void a posted purchase.
-    /// Creates PurchaseReversal ledger entries to remove stock and marks purchase as Cancelled.
+    /// Void a posted purchase — reverses stock ledger and ProductBatches, marks Cancelled.
     /// </summary>
     [HttpPost("{id:int}/void")]
+    [RequirePermission(PermissionModules.Purchase, PermissionActions.Delete)]
     public async Task<IActionResult> VoidPurchase(int id, [FromBody] VoidPurchaseDto dto)
     {
         dto.BusinessId = this.ResolveBusinessId(dto.BusinessId > 0 ? dto.BusinessId : null);
-        dto.BranchId   = this.ResolveBranchId(dto.BranchId > 0 ? dto.BranchId : null);
+        dto.BranchId = this.ResolveBranchId(dto.BranchId > 0 ? dto.BranchId : null);
 
         if (dto.BranchId <= 0)
             return BadRequest(new { message = "branchId is required." });
@@ -184,22 +204,5 @@ public class PurchaseController : ControllerBase
             await HttpContextExceptionLogging.LogAsync(HttpContext, ex);
             return BadRequest(new { message = ex.Message });
         }
-    }
-
-    /// <summary>
-    /// Get stock ledger history for a specific purchase.
-    /// Shows all PurchaseEntry and PurchaseReversal entries linked to this purchase.
-    /// </summary>
-    [HttpGet("{id:int}/ledger")]
-    public async Task<IActionResult> GetPurchaseLedgerHistory(
-        int id, [FromQuery] int? branchId, [FromQuery] int? businessId)
-    {
-        var resolvedBusinessId = this.ResolveBusinessId(businessId);
-        var resolvedBranchId   = this.ResolveBranchId(branchId);
-
-        var entries = await _purchaseService.GetPurchaseLedgerHistoryAsync(
-            id, resolvedBusinessId, resolvedBranchId);
-
-        return Ok(entries);
     }
 }

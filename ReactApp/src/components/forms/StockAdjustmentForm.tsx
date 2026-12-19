@@ -4,8 +4,7 @@ import CodeFieldWithGenerate from './CodeFieldWithGenerate';
 import { CODE_MODULES } from '../../services/codeGeneratorService';
 import { useFormBranchId } from '../../hooks/useFormBranchId';
 import { useBusinessCurrency } from '../../hooks/useBusinessCurrency';
-import { useHasFeature } from '../../hooks/useFeature';
-import { FEATURE_KEYS } from '../../types/featurePermissions';
+import { useUnitVariantSettings } from '../../hooks/useUnitVariantSettings';
 import apiClient from '../../services/api';
 import { safeString } from '../../utils/safeValues';
 import { stockService } from '../../modules/stock/stockService';
@@ -273,8 +272,9 @@ const StockAdjustmentForm: React.FC<StockAdjustmentFormProps> = ({
   const isEditMode = Boolean(initialData?.id) && !isViewMode;
   const { branchId: resolvedBranchId, branchError } = useFormBranchId(initialData?.branchId);
   const { symbol } = useBusinessCurrency();
-  const variantFeatureEnabled = useHasFeature(FEATURE_KEYS.VARIANT);
-  const unitFeatureEnabled = useHasFeature(FEATURE_KEYS.UNIT);
+  const { unitFeatureEnabled, variantFeatureEnabled } = useUnitVariantSettings(
+    resolvedBranchId > 0 ? resolvedBranchId : undefined
+  );
 
   const lineGridColumns = useMemo(() => {
     const parts = ['minmax(180px,2fr)'];

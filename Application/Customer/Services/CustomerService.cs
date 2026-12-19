@@ -265,6 +265,6 @@ public class CustomerService : ICustomerService
         LoyaltyPoints  = c.LoyaltyPoints,
         IsWalkIn       = c.IsWalkIn,
         CreatedAt    = c.CreatedAt,
-        ModifiedAt   = c.ModifiedAt
+        UpdatedAt   = c.UpdatedAt
     };
 }

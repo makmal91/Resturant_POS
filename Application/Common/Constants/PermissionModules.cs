@@ -5,6 +5,8 @@ public static class PermissionModules
     public const string Categories = "Categories";
     public const string SubCategories = "SubCategories";
     public const string Brands = "Brands";
+    public const string MedicineCompanies = "Medicine Companies";
+    public const string MedicineGenerics = "Medicine Generics";
     public const string Products = "Products";
     public const string Units = "Units";
     public const string Menu = "Menu";
@@ -48,6 +50,12 @@ public static class PermissionModules
     public const string RegisterHistoryReport = "Register History Report";
     public const string CustomerReceivableAgingReport = "Customer Receivable Aging";
     public const string SupplierPayableAgingReport = "Supplier Payable Aging";
+    public const string TableWiseSalesReport = "Table Wise Sales Report";
+    public const string KitchenItemSalesReport = "Kitchen Item Sales Report";
+    public const string WaiterWiseSalesReport = "Waiter Wise Sales Report";
+    public const string ExpiryReport = "Expiry Report";
+    public const string BatchStockReport = "Batch Stock Report";
+    public const string FastMovingMedicinesReport = "Fast Moving Medicines Report";
     public const string SystemSettings = "System Settings";
     public const string CodeSequences = "Code Sequences";
 
@@ -56,6 +64,8 @@ public static class PermissionModules
         Categories,
         SubCategories,
         Brands,
+        MedicineCompanies,
+        MedicineGenerics,
         Products,
         Units,
         Sizes,
@@ -99,6 +109,12 @@ public static class PermissionModules
         RegisterHistoryReport,
         CustomerReceivableAgingReport,
         SupplierPayableAgingReport,
+        TableWiseSalesReport,
+        KitchenItemSalesReport,
+        WaiterWiseSalesReport,
+        ExpiryReport,
+        BatchStockReport,
+        FastMovingMedicinesReport,
         SystemSettings,
         CodeSequences,
     ];

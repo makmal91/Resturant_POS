@@ -4,8 +4,8 @@ import CodeFieldWithGenerate from './CodeFieldWithGenerate';
 import { CODE_MODULES } from '../../services/codeGeneratorService';
 import { useFormBranchId } from '../../hooks/useFormBranchId';
 import { useBusinessCurrency } from '../../hooks/useBusinessCurrency';
-import { useHasFeature } from '../../hooks/useFeature';
-import { FEATURE_KEYS } from '../../types/featurePermissions';
+import { useUnitVariantSettings } from '../../hooks/useUnitVariantSettings';
+import { useModuleSettings } from '../../hooks/useModuleSettings';
 import apiClient from '../../services/api';
 import { safeString } from '../../utils/safeValues';
 import { toBaseQuantity } from '../../modules/product/unitPricing';
@@ -23,6 +23,9 @@ export interface OpeningStockLineFormData {
   conversionFactor?: number;
   convertedQuantity?: number;
   costPrice: number;
+  batchNo?: string;
+  expiryDate?: string | null;
+  mrp?: number | null;
 }
 
 export interface OpeningStockFormData {
@@ -45,6 +48,9 @@ interface ProductOption {
   productName: string;
   productCode: string;
   isVariantEnabled: boolean;
+  hasBatch?: boolean;
+  hasExpiry?: boolean;
+  mrp?: number | null;
 }
 
 interface UnitOption {
@@ -53,12 +59,14 @@ interface UnitOption {
   conversionFactor: number;
   isBaseUnit: boolean;
   costPrice?: number | null;
+  sellingPrice?: number | null;
 }
 
 interface VariantOption {
   id: number;
   variantName: string;
   costPriceOverride?: number | null;
+  sellingPriceOverride?: number | null;
 }
 
 interface ItemRow {
@@ -74,11 +82,17 @@ interface ItemRow {
   conversionFactor: number;
   costPrice: number;
   totalAmount: number;
+  batchNo: string;
+  expiryDate: string;
+  mrp: number | null;
   units: UnitOption[];
   variants: VariantOption[];
   isVariantEnabled: boolean;
   productCostPrice: number;
+  productSellingPrice: number;
   metaLoading: boolean;
+  hasBatch: boolean;
+  hasExpiry: boolean;
 }
 
 interface OpeningStockFormProps {
@@ -103,6 +117,10 @@ const mapProductUnits = (d: Record<string, unknown>): UnitOption[] =>
       u.costPrice != null || u.CostPrice != null
         ? Number(u.costPrice ?? u.CostPrice ?? 0)
         : null,
+    sellingPrice:
+      u.sellingPrice != null || u.SellingPrice != null
+        ? Number(u.sellingPrice ?? u.SellingPrice ?? 0)
+        : null,
   }));
 
 const mapProductVariants = (d: Record<string, unknown>): VariantOption[] =>
@@ -112,6 +130,10 @@ const mapProductVariants = (d: Record<string, unknown>): VariantOption[] =>
     costPriceOverride:
       v.costPriceOverride != null || v.CostPriceOverride != null
         ? Number(v.costPriceOverride ?? v.CostPriceOverride ?? 0)
+        : null,
+    sellingPriceOverride:
+      v.sellingPriceOverride != null || v.SellingPriceOverride != null
+        ? Number(v.sellingPriceOverride ?? v.SellingPriceOverride ?? 0)
         : null,
   }));
 
@@ -130,6 +152,32 @@ const resolveUnitCostPrice = (
   const baseCost = variant?.costPriceOverride ?? productCostPrice;
   const factor = unit?.isBaseUnit ? 1 : unit?.conversionFactor ?? 1;
   return baseCost * factor;
+};
+
+/** Default MRP from selling price (same pattern as cost). User can edit after. */
+const resolveDefaultMrp = (
+  productSellingPrice: number,
+  units: UnitOption[],
+  unitId: number,
+  variantId: number | null,
+  variants: VariantOption[],
+): number | null => {
+  const unit = units.find((u) => u.id === unitId);
+  const variant = variantId != null ? variants.find((v) => v.id === variantId) : undefined;
+
+  if (unit?.sellingPrice != null && unit.sellingPrice > 0) {
+    return Math.round(unit.sellingPrice * 100) / 100;
+  }
+
+  const baseSell =
+    variant?.sellingPriceOverride != null && variant.sellingPriceOverride > 0
+      ? variant.sellingPriceOverride
+      : productSellingPrice;
+
+  if (!(baseSell > 0)) return null;
+
+  const factor = unit?.isBaseUnit ? 1 : unit?.conversionFactor && unit.conversionFactor > 0 ? unit.conversionFactor : 1;
+  return Math.round(baseSell * factor * 100) / 100;
 };
 
 const formatQty = (value: number) => (value % 1 === 0 ? value.toFixed(0) : value.toFixed(3));
@@ -153,11 +201,17 @@ const emptyRow = (): ItemRow => ({
   conversionFactor: 1,
   costPrice: 0,
   totalAmount: 0,
+  batchNo: '',
+  expiryDate: '',
+  mrp: null,
   units: [],
   variants: [],
   isVariantEnabled: false,
   productCostPrice: 0,
+  productSellingPrice: 0,
   metaLoading: false,
+  hasBatch: false,
+  hasExpiry: false,
 });
 
 const buildRowsFromInitial = (lines?: OpeningStockLineFormData[]): ItemRow[] => {
@@ -179,11 +233,18 @@ const buildRowsFromInitial = (lines?: OpeningStockLineFormData[]): ItemRow[] => 
       conversionFactor,
       costPrice,
       totalAmount: unitQty * costPrice,
+      batchNo: safeString(line.batchNo),
+      expiryDate: line.expiryDate ? String(line.expiryDate).slice(0, 10) : '',
+      mrp: line.mrp != null ? Number(line.mrp) : null,
       units: [],
       variants: [],
       isVariantEnabled: Boolean(line.variantId),
       productCostPrice: costPrice,
+      productSellingPrice: 0,
       metaLoading: false,
+      // Flags are hydrated from product detail after mount; keep true if values already present.
+      hasBatch: Boolean(line.batchNo) || Boolean((line as { hasBatch?: boolean }).hasBatch),
+      hasExpiry: Boolean(line.expiryDate) || Boolean((line as { hasExpiry?: boolean }).hasExpiry),
     };
   });
 };
@@ -204,9 +265,37 @@ const rowsToFormLines = (rows: ItemRow[]): OpeningStockLineFormData[] =>
       conversionFactor: row.conversionFactor,
       convertedQuantity: toBaseQuantity(row.quantity, row.conversionFactor),
       costPrice: row.costPrice,
+      batchNo: row.batchNo || undefined,
+      expiryDate: row.expiryDate || null,
+      mrp: row.mrp,
     }));
 
 const lineKey = (productId: number, variantId: number | null) => `${productId}:${variantId ?? 0}`;
+
+const parseProductTrackingFlags = (
+  source: Record<string, unknown> | ProductOption | null | undefined,
+  fallback?: { hasBatch?: boolean; hasExpiry?: boolean }
+) => {
+  const row = (source ?? {}) as Record<string, unknown>;
+  return {
+    hasBatch: Boolean(
+      row.hasBatch ??
+        row.HasBatch ??
+        row.hasBatchTracking ??
+        row.HasBatchTracking ??
+        row.isBatchRequired ??
+        row.IsBatchRequired ??
+        fallback?.hasBatch
+    ),
+    hasExpiry: Boolean(
+      row.hasExpiry ??
+        row.HasExpiry ??
+        row.hasExpiryTracking ??
+        row.HasExpiryTracking ??
+        fallback?.hasExpiry
+    ),
+  };
+};
 
 const toDateInputValue = (value: unknown) => {
   const raw = safeString(value);
@@ -225,11 +314,22 @@ const OpeningStockForm: React.FC<OpeningStockFormProps> = ({
   const isEditMode = Boolean(initialData?.id) && !isViewMode;
   const { branchId: resolvedBranchId, branchError } = useFormBranchId(initialData?.branchId);
   const { symbol } = useBusinessCurrency();
-  const variantFeatureEnabled = useHasFeature(FEATURE_KEYS.VARIANT);
-  const unitFeatureEnabled = useHasFeature(FEATURE_KEYS.UNIT);
+  const { unitFeatureEnabled, variantFeatureEnabled } = useUnitVariantSettings(
+    resolvedBranchId > 0 ? resolvedBranchId : undefined
+  );
+  const { getBool: getMedicalSetting } = useModuleSettings(
+    'medical',
+    resolvedBranchId > 0 ? resolvedBranchId : undefined
+  );
+  const medicalEnabled = getMedicalSetting('IsMedicalEnabled');
+  const batchTracking = medicalEnabled && getMedicalSetting('EnableBatchTracking');
+  const expiryTracking = medicalEnabled && getMedicalSetting('EnableExpiryTracking');
+  const mrpEnabled = medicalEnabled && getMedicalSetting('EnableMRP');
+
+  const medicalFieldsEnabled = batchTracking || expiryTracking || mrpEnabled;
 
   const lineGridColumns = useMemo(() => {
-    const parts = ['minmax(180px,2fr)'];
+    const parts = ['minmax(180px,2.2fr)'];
     if (variantFeatureEnabled) parts.push('minmax(100px,1.1fr)');
     if (unitFeatureEnabled) parts.push('minmax(110px,1.2fr)');
     parts.push('88px', '72px', '88px', '80px', '88px');
@@ -296,6 +396,9 @@ const OpeningStockForm: React.FC<OpeningStockFormProps> = ({
               productName: String(p.productName ?? p.ProductName ?? ''),
               productCode: String(p.productCode ?? p.ProductCode ?? ''),
               isVariantEnabled: Boolean(p.isVariantEnabled ?? p.IsVariantEnabled ?? false),
+              hasBatch: Boolean(p.hasBatch ?? p.HasBatch ?? p.hasBatchTracking ?? p.HasBatchTracking ?? false),
+              hasExpiry: Boolean(p.hasExpiry ?? p.HasExpiry ?? p.hasExpiryTracking ?? p.HasExpiryTracking ?? false),
+              mrp: p.mrp != null || p.MRP != null ? Number(p.mrp ?? p.MRP) : null,
             })),
           );
         } catch {
@@ -329,7 +432,15 @@ const OpeningStockForm: React.FC<OpeningStockFormProps> = ({
     void (async () => {
       const productMap = new Map<
         number,
-        { units: UnitOption[]; variants: VariantOption[]; productCostPrice: number; isVariantEnabled: boolean; baseUnitName: string }
+        {
+          units: UnitOption[];
+          variants: VariantOption[];
+          productCostPrice: number;
+          isVariantEnabled: boolean;
+          baseUnitName: string;
+          hasBatch: boolean;
+          hasExpiry: boolean;
+        }
       >();
 
       await Promise.all(
@@ -343,6 +454,7 @@ const OpeningStockForm: React.FC<OpeningStockFormProps> = ({
             const units = mapProductUnits(d);
             const variants = mapProductVariants(d);
             const baseUnit = units.find((u) => u.isBaseUnit) ?? units[0];
+            const flags = parseProductTrackingFlags(d);
             productMap.set(productId, {
               units,
               variants,
@@ -350,6 +462,8 @@ const OpeningStockForm: React.FC<OpeningStockFormProps> = ({
               isVariantEnabled:
                 Boolean(d.isVariantEnabled ?? d.IsVariantEnabled ?? false) || variants.length > 0,
               baseUnitName: baseUnit?.unitName ?? '',
+              hasBatch: flags.hasBatch,
+              hasExpiry: flags.hasExpiry,
             });
           } catch {
             /* keep row as-is */
@@ -381,6 +495,8 @@ const OpeningStockForm: React.FC<OpeningStockFormProps> = ({
             costPrice,
             totalAmount: row.quantity * costPrice,
             unitName: meta.units.find((u) => u.id === row.unitId)?.unitName ?? row.unitName,
+            hasBatch: meta.hasBatch,
+            hasExpiry: meta.hasExpiry,
           };
         }),
       );
@@ -428,6 +544,7 @@ const OpeningStockForm: React.FC<OpeningStockFormProps> = ({
     let units: UnitOption[] = [];
     let variants: VariantOption[] = [];
     let productCostPrice = 0;
+    let productSellingPrice = 0;
     let isVariantEnabled = false;
     let baseUnitName = '';
 
@@ -440,11 +557,71 @@ const OpeningStockForm: React.FC<OpeningStockFormProps> = ({
       units = mapProductUnits(d);
       variants = mapProductVariants(d);
       productCostPrice = Number(d.costPrice ?? d.CostPrice ?? 0);
+      productSellingPrice = Number(d.sellingPrice ?? d.SellingPrice ?? 0);
+      const flags = parseProductTrackingFlags(d);
+      const hasBatch = flags.hasBatch;
+      const hasExpiry = flags.hasExpiry;
       isVariantEnabled =
         variantFeatureEnabled &&
         (Boolean(d.isVariantEnabled ?? d.IsVariantEnabled ?? false) || variants.length > 0);
       const baseUnit = units.find((u) => u.isBaseUnit) ?? units[0];
       baseUnitName = baseUnit?.unitName ?? '';
+
+      const selectedVariantId = isVariantEnabled && variants.length > 0 ? variants[0].id : null;
+      const selectedUnit = units.find((u) => u.isBaseUnit) ?? units[0];
+      const selectedUnitId = selectedUnit?.id ?? 0;
+      const conversionFactor = unitFeatureEnabled ? selectedUnit?.conversionFactor ?? 1 : 1;
+      const costPrice = resolveUnitCostPrice(
+        productCostPrice,
+        units,
+        selectedUnitId,
+        selectedVariantId,
+        variants,
+      );
+      const mrp = mrpEnabled
+        ? resolveDefaultMrp(
+            productSellingPrice,
+            units,
+            selectedUnitId,
+            selectedVariantId,
+            variants,
+          )
+        : null;
+
+      const nextRow: ItemRow = {
+        key: targetKey,
+        productId: product.id,
+        productName: product.productName,
+        productCode: product.productCode,
+        baseUnitName,
+        variantId: selectedVariantId,
+        unitId: selectedUnitId,
+        unitName: selectedUnit?.unitName ?? '',
+        quantity: 0,
+        conversionFactor,
+        costPrice,
+        totalAmount: 0,
+        batchNo: '',
+        expiryDate: '',
+        mrp,
+        units,
+        variants,
+        isVariantEnabled,
+        productCostPrice,
+        productSellingPrice,
+        metaLoading: false,
+        hasBatch,
+        hasExpiry,
+      };
+
+      setRows((prev) => prev.map((row) => (row.key === targetKey ? nextRow : row)));
+      setRowErrors((prev) => {
+        const next = { ...prev };
+        delete next[targetKey];
+        return next;
+      });
+      focusNextField(targetKey, nextRow);
+      return;
     } catch {
       /* partial row */
     }
@@ -460,6 +637,15 @@ const OpeningStockForm: React.FC<OpeningStockFormProps> = ({
       selectedVariantId,
       variants,
     );
+    const mrp = mrpEnabled
+      ? resolveDefaultMrp(
+          productSellingPrice,
+          units,
+          selectedUnitId,
+          selectedVariantId,
+          variants,
+        )
+      : null;
 
     const nextRow: ItemRow = {
       key: targetKey,
@@ -474,11 +660,17 @@ const OpeningStockForm: React.FC<OpeningStockFormProps> = ({
       conversionFactor,
       costPrice,
       totalAmount: 0,
+      batchNo: '',
+      expiryDate: '',
+      mrp,
       units,
       variants,
       isVariantEnabled,
       productCostPrice,
+      productSellingPrice,
       metaLoading: false,
+      hasBatch: Boolean(product.hasBatch),
+      hasExpiry: Boolean(product.hasExpiry),
     };
 
     setRows((prev) => prev.map((row) => (row.key === targetKey ? nextRow : row)));
@@ -504,14 +696,25 @@ const OpeningStockForm: React.FC<OpeningStockFormProps> = ({
           }
         }
 
-        if (('unitId' in field || 'variantId' in field) && !('costPrice' in field)) {
-          updated.costPrice = resolveUnitCostPrice(
-            updated.productCostPrice,
-            updated.units,
-            updated.unitId,
-            updated.variantId,
-            updated.variants,
-          );
+        if ('unitId' in field || 'variantId' in field) {
+          if (!('costPrice' in field)) {
+            updated.costPrice = resolveUnitCostPrice(
+              updated.productCostPrice,
+              updated.units,
+              updated.unitId,
+              updated.variantId,
+              updated.variants,
+            );
+          }
+          if (mrpEnabled && !('mrp' in field)) {
+            updated.mrp = resolveDefaultMrp(
+              updated.productSellingPrice,
+              updated.units,
+              updated.unitId,
+              updated.variantId,
+              updated.variants,
+            );
+          }
         }
 
         updated.totalAmount = updated.quantity * updated.costPrice;
@@ -582,6 +785,12 @@ const OpeningStockForm: React.FC<OpeningStockFormProps> = ({
       if (Number(row.costPrice) < 0) {
         nextRowErrors[row.key] = 'Cost price cannot be negative';
       }
+      if (batchTracking && row.hasBatch && !String(row.batchNo ?? '').trim()) {
+        nextRowErrors[row.key] = 'Batch number is required';
+      }
+      if (expiryTracking && row.hasExpiry && !row.expiryDate) {
+        nextRowErrors[row.key] = 'Expiry date is required';
+      }
     });
 
     setErrors(nextErrors);
@@ -604,7 +813,6 @@ const OpeningStockForm: React.FC<OpeningStockFormProps> = ({
     });
   };
 
-  const minGridWidth = '920px';
   const hasZeroCostWarning = !isViewMode && rows.some(
     (row) => row.productId > 0 && Number(row.quantity) > 0 && Number(row.costPrice) === 0,
   );
@@ -732,8 +940,8 @@ const OpeningStockForm: React.FC<OpeningStockFormProps> = ({
 
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
           <div
-            className="shrink-0 grid gap-0 overflow-x-auto border-b border-gray-200 bg-gray-50 px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-gray-500"
-            style={{ gridTemplateColumns: lineGridColumns, minWidth: minGridWidth }}
+            className="shrink-0 grid gap-2 border-b border-gray-200 bg-gray-50 px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-gray-500"
+            style={{ gridTemplateColumns: lineGridColumns }}
           >
             <div>Product</div>
             {variantFeatureEnabled && <div>Variant</div>}
@@ -746,21 +954,30 @@ const OpeningStockForm: React.FC<OpeningStockFormProps> = ({
             {!isViewMode && <div className="text-center">Act</div>}
           </div>
 
-          <div className="min-h-0 flex-1 divide-y divide-gray-100 overflow-y-auto overflow-x-auto">
+          <div className="min-h-0 flex-1 divide-y divide-gray-100 overflow-y-auto">
             {rows.map((row, idx) => {
               const baseQty =
                 row.conversionFactor > 0
                   ? toBaseQuantity(row.quantity, row.conversionFactor)
                   : row.quantity;
               const rowError = rowErrors[row.key];
+              const showMedicalRow =
+                medicalFieldsEnabled &&
+                row.productId > 0 &&
+                ((batchTracking && row.hasBatch) ||
+                  (expiryTracking && row.hasExpiry) ||
+                  mrpEnabled);
 
               return (
                 <div
                   key={row.key}
-                  className={`grid items-center gap-0 px-3 py-2 transition-colors ${
-                    row.productId > 0 ? 'bg-white' : 'bg-gray-50/60'
-                  } ${rowError ? 'ring-1 ring-inset ring-red-200' : ''}`}
-                  style={{ gridTemplateColumns: lineGridColumns, minWidth: minGridWidth }}
+                  className={`${row.productId > 0 ? 'bg-white' : 'bg-gray-50/60'} ${
+                    rowError ? 'ring-1 ring-inset ring-red-200' : ''
+                  }`}
+                >
+                <div
+                  className="grid items-center gap-2 px-3 py-2.5 transition-colors"
+                  style={{ gridTemplateColumns: lineGridColumns }}
                 >
                   {/* Product */}
                   <div className="pr-2">
@@ -1005,6 +1222,72 @@ const OpeningStockForm: React.FC<OpeningStockFormProps> = ({
                       )}
                     </div>
                   )}
+                </div>
+
+                {showMedicalRow ? (
+                  <div className="flex flex-wrap items-end gap-3 border-t border-sky-100 bg-sky-50/70 px-3 py-2.5">
+                    <span className="mr-1 self-center text-[11px] font-semibold uppercase tracking-wide text-sky-700/80">
+                      Medical
+                    </span>
+                    {batchTracking && row.hasBatch ? (
+                      <div className="min-w-[140px] flex-1 basis-[140px]">
+                        <label className="mb-1 block text-[11px] font-medium text-gray-600">Batch No</label>
+                        {isViewMode ? (
+                          <span className="text-sm text-gray-700">{row.batchNo || '—'}</span>
+                        ) : (
+                          <input
+                            type="text"
+                            value={row.batchNo}
+                            placeholder="Enter batch"
+                            onChange={(e) => updateRow(row.key, { batchNo: e.target.value })}
+                            className="w-full rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm focus:border-blue-500 focus:outline-none"
+                          />
+                        )}
+                      </div>
+                    ) : null}
+                    {expiryTracking && row.hasExpiry ? (
+                      <div className="min-w-[150px] flex-1 basis-[150px]">
+                        <label className="mb-1 block text-[11px] font-medium text-gray-600">Expiry</label>
+                        {isViewMode ? (
+                          <span className="text-sm text-gray-700">{row.expiryDate || '—'}</span>
+                        ) : (
+                          <input
+                            type="date"
+                            value={row.expiryDate}
+                            onChange={(e) => updateRow(row.key, { expiryDate: e.target.value })}
+                            className="w-full rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm focus:border-blue-500 focus:outline-none"
+                          />
+                        )}
+                      </div>
+                    ) : null}
+                    {mrpEnabled ? (
+                      <div className="min-w-[110px] max-w-[160px] flex-1 basis-[110px]">
+                        <label className="mb-1 block text-[11px] font-medium text-gray-600">
+                          MRP{row.unitName ? ` (Per ${row.unitName})` : ''}
+                        </label>
+                        {isViewMode ? (
+                          <span className="text-sm text-gray-700">
+                            {row.mrp != null ? row.mrp.toFixed(2) : '—'}
+                          </span>
+                        ) : (
+                          <input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={row.mrp ?? ''}
+                            placeholder="0.00"
+                            onChange={(e) =>
+                              updateRow(row.key, {
+                                mrp: e.target.value === '' ? null : parseFloat(e.target.value),
+                              })
+                            }
+                            className="w-full rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-right text-sm focus:border-blue-500 focus:outline-none"
+                          />
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
                 </div>
               );
             })}

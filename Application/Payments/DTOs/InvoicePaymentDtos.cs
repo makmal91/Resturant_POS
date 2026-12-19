@@ -16,7 +16,6 @@ public class RecordCustomerPaymentDto
     public List<PaymentAllocationItemDto>? Allocations { get; set; }
     public int BusinessId { get; set; }
     public int BranchId { get; set; }
-    public int? CreatedBy { get; set; }
 }
 
 public class RecordSupplierPaymentDto
@@ -33,7 +32,6 @@ public class RecordSupplierPaymentDto
     public List<PaymentAllocationItemDto>? Allocations { get; set; }
     public int BusinessId { get; set; }
     public int BranchId { get; set; }
-    public int? CreatedBy { get; set; }
 }
 
 public class PaymentAllocationItemDto
@@ -148,5 +146,4 @@ public class UpdatePaymentDto
     public List<PaymentAllocationItemDto>? Allocations { get; set; }
     public int BusinessId { get; set; }
     public int BranchId { get; set; }
-    public int? ModifiedBy { get; set; }
 }

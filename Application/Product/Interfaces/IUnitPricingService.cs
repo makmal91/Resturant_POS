@@ -14,4 +14,9 @@ public interface IUnitPricingService
     decimal GetEffectiveSellingPrice(ProductEntity product, ProductUnit unit, ProductVariant? variant, PricingType pricingType);
     decimal GetEffectiveWholesalePrice(ProductEntity product, ProductUnit unit);
     decimal GetEffectiveCostPrice(ProductEntity product, ProductUnit unit);
+
+    /// <summary>
+    /// Batch sale rate is stored per base unit; scale by the selling unit conversion factor.
+    /// </summary>
+    decimal GetEffectiveBatchSellingPrice(decimal batchSaleRatePerBase, ProductUnit unit);
 }

@@ -32,6 +32,10 @@ public class PosProductLookupDto
     public string BaseUnitName { get; set; } = string.Empty;
     public List<PosProductUnitDto> AvailableUnits { get; set; } = new();
     public List<PosProductVariantDto> AvailableVariants { get; set; } = new();
+    public bool HasBatch { get; set; }
+    public bool HasExpiry { get; set; }
+    public bool HasRecipe { get; set; }
+    public bool? IsKitchenItem { get; set; }
 }
 
 public class PosProductUnitDto
@@ -86,6 +90,10 @@ public class PosSearchGroupDto
     public bool UseAutoUnitPricing { get; set; } = true;
     public List<PosProductUnitDto> Units { get; set; } = new();
     public List<PosSearchVariantRowDto> Variants { get; set; } = new();
+    public bool HasBatch { get; set; }
+    public bool HasExpiry { get; set; }
+    public bool HasRecipe { get; set; }
+    public bool? IsKitchenItem { get; set; }
 }
 
 public class PosSearchVariantRowDto
@@ -115,9 +123,15 @@ public class CreateSaleInvoiceDto
     public decimal DiscountAmount { get; set; }
     public string? Notes { get; set; }
     public string? CashierName { get; set; }
+    public int? WaiterId { get; set; }
+    public string? WaiterName { get; set; }
     public bool IsCreditSale { get; set; }
     public int BusinessId { get; set; }
     public int BranchId { get; set; }
+    /// <summary>Restaurant dine-in — settles table order on payment when set.</summary>
+    public int? TableOrderId { get; set; }
+    /// <summary>Links a pre-payment kitchen ticket (Send to Kitchen) so it is marked Ready without duplicating.</summary>
+    public int? KitchenOrderId { get; set; }
     public List<CreateSaleInvoiceItemDto> Items { get; set; } = new();
 }
 
@@ -133,6 +147,8 @@ public class CreateSaleInvoiceItemDto
     public decimal DiscountAmount { get; set; }
     public decimal TaxPercent { get; set; }
     public string? ItemNote { get; set; }
+    /// <summary>Manual batch selection. Null = auto FIFO when batch tracking is on.</summary>
+    public int? ProductBatchId { get; set; }
 }
 
 // ─── Hold Bill ────────────────────────────────────────────────────────────────
@@ -177,9 +193,12 @@ public class SaleInvoiceDto
     public string? Notes { get; set; }
     public string? HeldNote { get; set; }
     public string? CashierName { get; set; }
+    public int? WaiterId { get; set; }
+    public string? WaiterName { get; set; }
     public DateTime? VoidedAt    { get; set; }
     public string?  VoidedByName { get; set; }
     public bool IsCreditSale { get; set; }
+    public int? TableOrderId { get; set; }
     public int BranchId { get; set; }
     public string BranchName { get; set; } = string.Empty;
     public string BranchAddress { get; set; } = string.Empty;
@@ -211,6 +230,9 @@ public class SaleInvoiceItemDto
     public decimal TaxAmount { get; set; }
     public decimal LineTotal { get; set; }
     public string? ItemNote { get; set; }
+    public int? ProductBatchId { get; set; }
+    public string? BatchNo { get; set; }
+    public DateTime? ExpiryDate { get; set; }
 }
 
 // ─── Invoice History / Paged Query ───────────────────────────────────────────
@@ -263,6 +285,8 @@ public class UpdateSaleInvoiceDto
     public decimal DiscountAmount { get; set; }
     public string? Notes { get; set; }
     public string? CashierName { get; set; }
+    public int? WaiterId { get; set; }
+    public string? WaiterName { get; set; }
     public bool IsCreditSale { get; set; }
     public int BusinessId { get; set; }
     public int BranchId { get; set; }

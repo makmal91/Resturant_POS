@@ -9,6 +9,9 @@ export interface PurchaseItemPayload {
   quantity: number;
   conversionFactor: number;
   costPrice: number;
+  batchNo?: string | null;
+  expiryDate?: string | null;
+  mrp?: number | null;
 }
 
 export interface PurchasePayload {
@@ -35,6 +38,9 @@ export interface PurchaseItemDto {
   baseQuantity: number;
   costPrice: number;
   totalCost: number;
+  batchNo?: string | null;
+  expiryDate?: string | null;
+  mrp?: number | null;
 }
 
 export interface PurchaseDto {

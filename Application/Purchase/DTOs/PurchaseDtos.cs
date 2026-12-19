@@ -22,7 +22,7 @@ public class PurchaseDto
     public string Notes { get; set; } = string.Empty;
     public int ItemCount { get; set; }
     public DateTime CreatedAt { get; set; }
-    public DateTime? ModifiedAt { get; set; }
+    public DateTime? UpdatedAt { get; set; }
     public DateTime? VoidedAt    { get; set; }
     public string?  VoidedByName { get; set; }
 }
@@ -47,6 +47,9 @@ public class PurchaseItemDto
     public decimal BaseQuantity { get; set; }
     public decimal CostPrice { get; set; }
     public decimal TotalCost { get; set; }
+    public string? BatchNo { get; set; }
+    public DateTime? ExpiryDate { get; set; }
+    public decimal? MRP { get; set; }
 }
 
 public class CreatePurchaseDto
@@ -70,6 +73,9 @@ public class CreatePurchaseItemDto
     public decimal Quantity { get; set; }
     public decimal ConversionFactor { get; set; } = 1;
     public decimal CostPrice { get; set; }
+    public string? BatchNo { get; set; }
+    public DateTime? ExpiryDate { get; set; }
+    public decimal? MRP { get; set; }
 }
 
 public class UpdatePurchaseDto

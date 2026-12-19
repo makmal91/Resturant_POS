@@ -165,7 +165,7 @@ public class BranchRepository : IBranchRepository
                 CityName = city.Name,
                 IsActive = branch.IsActive,
                 CreatedAt = branch.CreatedAt,
-                ModifiedAt = branch.ModifiedAt
+                UpdatedAt = branch.UpdatedAt
             };
 
         return await query.FirstOrDefaultAsync();

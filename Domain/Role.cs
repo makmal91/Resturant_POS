@@ -10,8 +10,10 @@ public class Role
     public string Permissions { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
     public bool IsDeleted { get; set; }
-    public DateTime CreatedDate { get; set; } = DateTime.UtcNow;
-    public DateTime? UpdatedDate { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public int CreatedBy { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+    public int? UpdatedBy { get; set; }
 
     public virtual ICollection<User> Users { get; set; } = new List<User>();
     public virtual ICollection<RolePermission> RolePermissions { get; set; } = new List<RolePermission>();

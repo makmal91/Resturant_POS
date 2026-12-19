@@ -8,6 +8,9 @@ public class OpeningStockLineWriteDto
     /// <summary>Quantity in the selected unit (not base unit).</summary>
     public decimal Quantity { get; set; }
     public decimal CostPrice { get; set; }
+    public string? BatchNo { get; set; }
+    public DateTime? ExpiryDate { get; set; }
+    public decimal? MRP { get; set; }
 }
 
 public class CreateOpeningStockVoucherDto
@@ -18,7 +21,6 @@ public class CreateOpeningStockVoucherDto
     public DateTime VoucherDate { get; set; } = DateTime.UtcNow;
     public string? Description { get; set; }
     public int WarehouseId { get; set; }
-    public int? CreatedBy { get; set; }
     public List<OpeningStockLineWriteDto> Lines { get; set; } = new();
 }
 
@@ -29,7 +31,6 @@ public class UpdateOpeningStockVoucherDto
     public DateTime VoucherDate { get; set; } = DateTime.UtcNow;
     public string? Description { get; set; }
     public int WarehouseId { get; set; }
-    public int? ModifiedBy { get; set; }
     public List<OpeningStockLineWriteDto> Lines { get; set; } = new();
 }
 
@@ -57,6 +58,9 @@ public class OpeningStockLineDto
     public decimal CostPrice { get; set; }
     public decimal TotalAmount { get; set; }
     public string BaseUnitName { get; set; } = string.Empty;
+    public string? BatchNo { get; set; }
+    public DateTime? ExpiryDate { get; set; }
+    public decimal? MRP { get; set; }
 }
 
 public class OpeningStockVoucherDto

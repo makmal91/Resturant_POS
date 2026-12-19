@@ -24,8 +24,11 @@ public class RoleConfiguration : IEntityTypeConfiguration<Role>
         builder.Property(r => r.IsActive)
             .HasDefaultValue(true);
 
-        builder.Property(r => r.CreatedDate)
+        builder.Property(r => r.CreatedAt)
             .HasDefaultValueSql("GETUTCDATE()");
+
+        builder.Property(r => r.CreatedBy)
+            .IsRequired();
 
         builder.HasIndex(r => r.Name)
             .IsUnique()

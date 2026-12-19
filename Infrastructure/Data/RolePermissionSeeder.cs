@@ -152,14 +152,14 @@ public static class RolePermissionSeeder
                     CanExport = false,
                     CanUpload = false,
                     IsDeleted = false,
-                    CreatedDate = DateTime.UtcNow
+                    CreatedAt = DateTime.UtcNow
                 });
             }
             else if (!dashboardPerm.CanView || dashboardPerm.IsDeleted)
             {
                 dashboardPerm.CanView = true;
                 dashboardPerm.IsDeleted = false;
-                dashboardPerm.UpdatedDate = DateTime.UtcNow;
+                dashboardPerm.UpdatedAt = DateTime.UtcNow;
             }
 
             await context.SaveChangesAsync();
@@ -212,7 +212,10 @@ public static class RolePermissionSeeder
                     PermissionModules.StockReports or PermissionModules.CustomerOutstandingReport or
                     PermissionModules.SupplierPayableReport or PermissionModules.ProfitLossReport or
                     PermissionModules.CustomerReceivableAgingReport or PermissionModules.SupplierPayableAgingReport or
-                    PermissionModules.TrialBalanceReport =>
+                    PermissionModules.TrialBalanceReport or
+                    PermissionModules.TableWiseSalesReport or PermissionModules.KitchenItemSalesReport or
+                    PermissionModules.WaiterWiseSalesReport or PermissionModules.ExpiryReport or
+                    PermissionModules.BatchStockReport or PermissionModules.FastMovingMedicinesReport =>
                         (module, true, false, false, false, true, false),
                     PermissionModules.PosBilling =>
                         (module, true, false, false, false, false, false),

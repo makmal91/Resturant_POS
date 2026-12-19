@@ -29,7 +29,7 @@ public class BusinessDetailDto
     public string? LogoFileName { get; set; }
     public string? LogoContentType { get; set; }
     public DateTime CreatedAt { get; set; }
-    public DateTime? ModifiedAt { get; set; }
+    public DateTime? UpdatedAt { get; set; }
 }
 
 public class CreateBusinessDto

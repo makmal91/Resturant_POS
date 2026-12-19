@@ -1,24 +1,23 @@
-﻿using System.ComponentModel.DataAnnotations.Schema;
+﻿namespace POSSystem.Domain;
 
-namespace POSSystem.Domain;
-
+/// <summary>
+/// Standard audit + tenant base for transactional and master entities.
+/// SQL columns: CreatedAt, CreatedBy, UpdatedAt, UpdatedBy (plus Id, BusinessId, BranchId, IsDeleted).
+/// </summary>
 public abstract class BaseEntity
 {
     public int Id { get; set; }
     public int BusinessId { get; set; }
     public int BranchId { get; set; }
 
-    [Column("CreatedDate")]
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
-    [Column("CreatedById")]
-    public int? CreatedBy { get; set; }
+    /// <summary>Required. Set by DbContext audit on insert; never overwritten on update.</summary>
+    public int CreatedBy { get; set; }
 
-    [Column("UpdatedDate")]
-    public DateTime? ModifiedAt { get; set; }
+    public DateTime? UpdatedAt { get; set; }
 
-    [Column("ModifiedById")]
-    public int? ModifiedBy { get; set; }
+    public int? UpdatedBy { get; set; }
 
     public bool IsDeleted { get; set; }
 }

@@ -109,6 +109,6 @@ public class WarehouseService : IWarehouseService
         BranchId = w.BranchId,
         BranchName = w.Branch?.Name ?? string.Empty,
         CreatedAt = w.CreatedAt,
-        ModifiedAt = w.ModifiedAt
+        UpdatedAt = w.UpdatedAt
     };
 }

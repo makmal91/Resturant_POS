@@ -10,6 +10,12 @@ const settingsLinks = [
     masterOnly: true,
   },
   {
+    title: 'Module Settings',
+    description: 'Enable or disable restaurant and medical module features per branch.',
+    path: '/settings/module-settings',
+    module: 'System Settings',
+  },
+  {
     title: 'Code Sequences',
     description: 'View and manage auto-numbering sequences for products, customers, invoices, and more.',
     path: '/settings/code-sequences',
@@ -19,11 +25,13 @@ const settingsLinks = [
 
 const SettingsPage: React.FC = () => {
   const codeSeqPerm = usePermission('Code Sequences');
+  const systemSettingsPerm = usePermission('System Settings');
   const isMasterUser = useIsMasterUser();
 
   const visibleLinks = settingsLinks.filter((link) => {
     if (link.masterOnly) return isMasterUser;
     if (link.module === 'Code Sequences') return codeSeqPerm.canView;
+    if (link.module === 'System Settings') return systemSettingsPerm.canView || isMasterUser;
     return true;
   });
 

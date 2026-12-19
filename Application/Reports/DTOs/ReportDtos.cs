@@ -260,3 +260,89 @@ public class ProductWiseSalesReportPagedResultDto : ReportPagedResultDto<Product
 {
     public ProductWiseSalesReportSummaryDto Summary { get; set; } = new();
 }
+
+// ─── Restaurant / Medical module reports ─────────────────────────────────────
+
+public class TableWiseSalesReportRowDto
+{
+    public int TableId { get; set; }
+    public string TableName { get; set; } = string.Empty;
+    public int TableNumber { get; set; }
+    public string Floor { get; set; } = string.Empty;
+    public int OrderCount { get; set; }
+    public int InvoiceCount { get; set; }
+    public decimal SubTotal { get; set; }
+    public decimal DiscountAmount { get; set; }
+    public decimal TaxAmount { get; set; }
+    public decimal GrandTotal { get; set; }
+    public decimal PaidAmount { get; set; }
+}
+
+public class KitchenItemSalesReportRowDto
+{
+    public int ProductId { get; set; }
+    public string ProductName { get; set; } = string.Empty;
+    public string ProductCode { get; set; } = string.Empty;
+    public string? KitchenSection { get; set; }
+    public decimal TotalQuantity { get; set; }
+    public decimal TotalAmount { get; set; }
+    public int InvoiceCount { get; set; }
+}
+
+public class WaiterWiseSalesReportRowDto
+{
+    public string WaiterName { get; set; } = string.Empty;
+    public int InvoiceCount { get; set; }
+    public decimal SubTotal { get; set; }
+    public decimal DiscountAmount { get; set; }
+    public decimal TaxAmount { get; set; }
+    public decimal GrandTotal { get; set; }
+    public decimal PaidAmount { get; set; }
+    public decimal CashAmount { get; set; }
+    public decimal CardAmount { get; set; }
+}
+
+public class ExpiryReportRowDto
+{
+    public int ProductBatchId { get; set; }
+    public int ProductId { get; set; }
+    public string ProductName { get; set; } = string.Empty;
+    public string ProductCode { get; set; } = string.Empty;
+    public string BatchNo { get; set; } = string.Empty;
+    public DateTime? ExpiryDate { get; set; }
+    public int DaysToExpiry { get; set; }
+    public string Status { get; set; } = string.Empty;
+    public decimal Qty { get; set; }
+    public int WarehouseId { get; set; }
+    public string WarehouseName { get; set; } = string.Empty;
+    public decimal SaleRate { get; set; }
+}
+
+public class BatchStockReportRowDto
+{
+    public int ProductBatchId { get; set; }
+    public int ProductId { get; set; }
+    public string ProductName { get; set; } = string.Empty;
+    public string ProductCode { get; set; } = string.Empty;
+    public string BatchNo { get; set; } = string.Empty;
+    public DateTime? ExpiryDate { get; set; }
+    public decimal Qty { get; set; }
+    public decimal PurchaseRate { get; set; }
+    public decimal SaleRate { get; set; }
+    public decimal StockValue { get; set; }
+    public int WarehouseId { get; set; }
+    public string WarehouseName { get; set; } = string.Empty;
+}
+
+public class FastMovingMedicineReportRowDto
+{
+    public int ProductId { get; set; }
+    public string ProductName { get; set; } = string.Empty;
+    public string ProductCode { get; set; } = string.Empty;
+    public string? CategoryName { get; set; }
+    public decimal TotalQuantity { get; set; }
+    public decimal TotalBaseQuantity { get; set; }
+    public decimal TotalAmount { get; set; }
+    public int InvoiceCount { get; set; }
+    public int Rank { get; set; }
+}

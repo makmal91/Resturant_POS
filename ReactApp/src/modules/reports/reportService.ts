@@ -86,6 +86,84 @@ export interface SupplierPayableRow {
   lastPurchaseDate?: string | null;
 }
 
+export interface TableWiseSalesReportRow {
+  tableId: number;
+  tableName: string;
+  tableNumber: number;
+  floor: string;
+  orderCount: number;
+  invoiceCount: number;
+  subTotal: number;
+  discountAmount: number;
+  taxAmount: number;
+  grandTotal: number;
+  paidAmount: number;
+}
+
+export interface KitchenItemSalesReportRow {
+  productId: number;
+  productName: string;
+  productCode: string;
+  kitchenSection?: string | null;
+  totalQuantity: number;
+  totalAmount: number;
+  invoiceCount: number;
+}
+
+export interface WaiterWiseSalesReportRow {
+  waiterName: string;
+  invoiceCount: number;
+  subTotal: number;
+  discountAmount: number;
+  taxAmount: number;
+  grandTotal: number;
+  paidAmount: number;
+  cashAmount: number;
+  cardAmount: number;
+}
+
+export interface ExpiryReportRow {
+  productBatchId: number;
+  productId: number;
+  productName: string;
+  productCode: string;
+  batchNo: string;
+  expiryDate?: string | null;
+  daysToExpiry: number;
+  status: string;
+  qty: number;
+  warehouseId: number;
+  warehouseName: string;
+  saleRate: number;
+}
+
+export interface BatchStockReportRow {
+  productBatchId: number;
+  productId: number;
+  productName: string;
+  productCode: string;
+  batchNo: string;
+  expiryDate?: string | null;
+  qty: number;
+  purchaseRate: number;
+  saleRate: number;
+  stockValue: number;
+  warehouseId: number;
+  warehouseName: string;
+}
+
+export interface FastMovingMedicineReportRow {
+  productId: number;
+  productName: string;
+  productCode: string;
+  categoryName?: string | null;
+  totalQuantity: number;
+  totalBaseQuantity: number;
+  totalAmount: number;
+  invoiceCount: number;
+  rank: number;
+}
+
 export interface ProfitLossRow {
   date: string;
   revenue: number;
@@ -323,6 +401,42 @@ export const reportService = {
 
   getProductWiseSalesReport: (branchId: number, params: ReportQueryParams = {}) =>
     apiClient.get<ProductWiseSalesReportPagedResponse>('/reports/product-wise-sales', {
+      params: reportParams(branchId, params),
+      ...bh(branchId),
+    }),
+
+  getTableWiseSalesReport: (branchId: number, params: ReportQueryParams = {}) =>
+    apiClient.get<ReportPagedResponse<TableWiseSalesReportRow>>('/reports/table-wise-sales', {
+      params: reportParams(branchId, params),
+      ...bh(branchId),
+    }),
+
+  getKitchenItemSalesReport: (branchId: number, params: ReportQueryParams = {}) =>
+    apiClient.get<ReportPagedResponse<KitchenItemSalesReportRow>>('/reports/kitchen-item-sales', {
+      params: reportParams(branchId, params),
+      ...bh(branchId),
+    }),
+
+  getWaiterWiseSalesReport: (branchId: number, params: ReportQueryParams = {}) =>
+    apiClient.get<ReportPagedResponse<WaiterWiseSalesReportRow>>('/reports/waiter-wise-sales', {
+      params: reportParams(branchId, params),
+      ...bh(branchId),
+    }),
+
+  getExpiryReport: (branchId: number, params: ReportQueryParams = {}) =>
+    apiClient.get<ReportPagedResponse<ExpiryReportRow>>('/reports/expiry', {
+      params: reportParams(branchId, params),
+      ...bh(branchId),
+    }),
+
+  getBatchStockReport: (branchId: number, params: ReportQueryParams = {}) =>
+    apiClient.get<ReportPagedResponse<BatchStockReportRow>>('/reports/batch-stock', {
+      params: reportParams(branchId, params),
+      ...bh(branchId),
+    }),
+
+  getFastMovingMedicinesReport: (branchId: number, params: ReportQueryParams = {}) =>
+    apiClient.get<ReportPagedResponse<FastMovingMedicineReportRow>>('/reports/fast-moving-medicines', {
       params: reportParams(branchId, params),
       ...bh(branchId),
     }),

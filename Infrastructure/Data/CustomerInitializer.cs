@@ -87,7 +87,7 @@ public static class CustomerInitializer
             INSERT INTO [dbo].[Customers]
                 ([CustomerCode], [Name], [Phone], [Email], [Address], [CustomerType], [Status], [IsWalkIn],
                  [OpeningBalance], [CreditLimit], [LoyaltyPoints],
-                 [BusinessId], [BranchId], [CreatedDate], [IsDeleted])
+                 [BusinessId], [BranchId], [CreatedAt], [IsDeleted])
             SELECT
                 N'CUS-00000', N'Walk-In Customer', NULL, N'', N'', 1, 1, 1,
                 0, 0, 0,

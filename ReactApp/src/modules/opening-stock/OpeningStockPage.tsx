@@ -78,6 +78,11 @@ const mapDetailToFormData = (data: Record<string, unknown>) => {
       conversionFactor: Number(line.conversionFactor ?? line.ConversionFactor ?? 1),
       convertedQuantity: Number(line.quantity ?? line.Quantity ?? 0),
       costPrice: Number(line.costPrice ?? line.CostPrice ?? 0),
+      batchNo: safeString(line.batchNo ?? line.BatchNo),
+      expiryDate: line.expiryDate || line.ExpiryDate
+        ? String(line.expiryDate ?? line.ExpiryDate).slice(0, 10)
+        : null,
+      mrp: line.mrp != null || line.MRP != null ? Number(line.mrp ?? line.MRP) : null,
     })),
   };
 };

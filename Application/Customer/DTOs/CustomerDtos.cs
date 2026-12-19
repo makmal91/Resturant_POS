@@ -30,7 +30,7 @@ public class CustomerDetailDto : CustomerListDto
     public string? CNIC          { get; set; }
     public decimal OpeningBalance { get; set; }
     public int    LoyaltyPoints  { get; set; }
-    public DateTime? ModifiedAt { get; set; }
+    public DateTime? UpdatedAt { get; set; }
 }
 
 // ─── Create ───────────────────────────────────────────────────────────────────

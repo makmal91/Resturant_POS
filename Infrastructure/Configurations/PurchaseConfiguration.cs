@@ -53,6 +53,8 @@ public class PurchaseItemConfiguration : IEntityTypeConfiguration<PurchaseItem>
         builder.Property(i => i.BaseQuantity).HasPrecision(18, 4);
         builder.Property(i => i.CostPrice).HasPrecision(18, 2);
         builder.Property(i => i.TotalCost).HasPrecision(18, 2);
+        builder.Property(i => i.BatchNo).HasMaxLength(100);
+        builder.Property(i => i.MRP).HasPrecision(18, 2);
 
         builder.HasOne(i => i.Purchase)
             .WithMany(p => p.Items)

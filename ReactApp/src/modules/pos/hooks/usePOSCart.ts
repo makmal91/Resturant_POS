@@ -7,26 +7,46 @@ import {
   lookupToCartItem,
   applyUnitToCartItem,
   resolveSaleUnitPrice,
+  applyBatchSaleRateToCartItem,
+  usesBatchSaleRatePricing,
   checkStockForCartLine,
   validateCartStock,
 } from '../posService';
 import { lastUnitStorageKey } from '../UnitSelector';
+import { applySelectedBatch, attachFifoBatch } from '../../product/productBatchService';
 
 export interface UsePOSCartOptions {
   pricingType: 'Retail' | 'Wholesale';
   stockFeatureEnabled: boolean;
+  batchTrackingEnabled?: boolean;
+  warehouseId?: number;
+  branchId?: number;
 }
 
-export function usePOSCart({ pricingType, stockFeatureEnabled }: UsePOSCartOptions) {
+export function usePOSCart({
+  pricingType,
+  stockFeatureEnabled,
+  batchTrackingEnabled = false,
+  warehouseId,
+  branchId,
+}: UsePOSCartOptions) {
   const [cart, setCart] = useState<CartItem[]>([]);
   const lastUnitByProductRef = useRef<Map<string, number>>(new Map());
 
   const addToCart = useCallback(
-    (lookup: PosProductLookup): { success: boolean; error?: string } => {
+    async (lookup: PosProductLookup): Promise<{ success: boolean; error?: string }> => {
       const storageKey = lastUnitStorageKey(lookup.productId, lookup.matchedVariantId ?? null);
       const preferredUnitId = lastUnitByProductRef.current.get(storageKey);
-      const item = lookupToCartItem(lookup, pricingType, preferredUnitId);
+      let item = lookupToCartItem(lookup, pricingType, preferredUnitId);
       lastUnitByProductRef.current.set(storageKey, item.unitId);
+
+      if (batchTrackingEnabled) {
+        item = await attachFifoBatch(item, {
+          enabled: true,
+          warehouseId,
+          branchId,
+        });
+      }
 
       let stockErr: string | null = null;
       let merged = false;
@@ -68,7 +88,7 @@ export function usePOSCart({ pricingType, stockFeatureEnabled }: UsePOSCartOptio
       if (stockErr) return { success: false, error: stockErr };
       return { success: true };
     },
-    [pricingType, stockFeatureEnabled],
+    [pricingType, stockFeatureEnabled, batchTrackingEnabled, warehouseId, branchId],
   );
 
   const updateQuantity = useCallback((key: string, qty: number) => {
@@ -98,6 +118,10 @@ export function usePOSCart({ pricingType, stockFeatureEnabled }: UsePOSCartOptio
     [pricingType],
   );
 
+  const updateItemBatch = useCallback((key: string, batchId: number) => {
+    setCart((prev) => prev.map((c) => (c.cartKey === key ? applySelectedBatch(c, batchId) : c)));
+  }, []);
+
   const removeFromCart = useCallback((key: string) => {
     setCart((prev) => prev.filter((c) => c.cartKey !== key));
   }, []);
@@ -110,6 +134,15 @@ export function usePOSCart({ pricingType, stockFeatureEnabled }: UsePOSCartOptio
     setCart((prev) => {
       if (prev.length === 0) return prev;
       return prev.map((c) => {
+        if (c.isManualPriceOverride) {
+          return { ...c, lineTotal: computeLineTotal(c) };
+        }
+
+        if (usesBatchSaleRatePricing(c) && c.productBatchId) {
+          const batch = (c.availableBatches ?? []).find((b) => b.id === c.productBatchId);
+          return applyBatchSaleRateToCartItem(c, batch?.saleRate ?? batch?.mrp ?? null);
+        }
+
         const unit = c.availableUnits.find((u) => u.unitId === c.unitId);
         const variant =
           c.variantId != null
@@ -122,7 +155,6 @@ export function usePOSCart({ pricingType, stockFeatureEnabled }: UsePOSCartOptio
           variant,
           baseUnit?.sellingPrice ?? c.unitPrice,
           baseUnit?.wholesalePrice ?? c.unitPrice,
-          c.isManualPriceOverride ? c.unitPrice : undefined,
         );
         return { ...c, unitPrice, lineTotal: computeLineTotal({ ...c, unitPrice }) };
       });
@@ -137,6 +169,7 @@ export function usePOSCart({ pricingType, stockFeatureEnabled }: UsePOSCartOptio
     addToCart,
     updateQuantity,
     updateItemUnit,
+    updateItemBatch,
     removeFromCart,
     clearCart,
     cartStockError,

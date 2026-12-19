@@ -4,11 +4,16 @@ using POSSystem.Application.Common.Constants;
 using POSSystem.Application.Common.DTOs;
 using POSSystem.Application.Common.Helpers;
 using POSSystem.Application.Common.Interfaces;
+using POSSystem.Application.Kitchen.Interfaces;
+using POSSystem.Application.Medical.DTOs;
+using POSSystem.Application.Medical.Interfaces;
 using POSSystem.Application.Payments.Interfaces;
 using POSSystem.Application.Product.Interfaces;
+using POSSystem.Application.ProductRecipes.Interfaces;
 using POSSystem.Application.Sales.DTOs;
 using POSSystem.Application.Sales.Interfaces;
 using POSSystem.Application.Stock.Interfaces;
+using POSSystem.Application.Tables.Interfaces;
 using POSSystem.Domain;
 using ProductEntity = POSSystem.Domain.Product;
 
@@ -27,6 +32,10 @@ public class SalesService : ISalesService
     private readonly IFeaturePermissionService _featurePermission;
     private readonly IAccountingIntegrationService _accountingIntegration;
     private readonly IAccountingRepository _accountingRepository;
+    private readonly IMedicalBatchService _medicalBatchService;
+    private readonly IKitchenOrderService _kitchenOrderService;
+    private readonly ITableManagementService _tableManagementService;
+    private readonly IProductRecipeRuntimeService _recipeRuntime;
 
     public SalesService(
         ISalesRepository salesRepository,
@@ -39,7 +48,11 @@ public class SalesService : ISalesService
         IUnitPricingService unitPricingService,
         IFeaturePermissionService featurePermission,
         IAccountingIntegrationService accountingIntegration,
-        IAccountingRepository accountingRepository)
+        IAccountingRepository accountingRepository,
+        IMedicalBatchService medicalBatchService,
+        IKitchenOrderService kitchenOrderService,
+        ITableManagementService tableManagementService,
+        IProductRecipeRuntimeService recipeRuntime)
     {
         _salesRepository = salesRepository;
         _stockLedgerRepository = stockLedgerRepository;
@@ -52,6 +65,10 @@ public class SalesService : ISalesService
         _featurePermission = featurePermission;
         _accountingIntegration = accountingIntegration;
         _accountingRepository = accountingRepository;
+        _medicalBatchService = medicalBatchService;
+        _kitchenOrderService = kitchenOrderService;
+        _tableManagementService = tableManagementService;
+        _recipeRuntime = recipeRuntime;
     }
 
     public async Task<PosProductLookupDto?> GetProductByBarcodeAsync(
@@ -114,6 +131,10 @@ public class SalesService : ISalesService
                 DiscountType   = p.DiscountType,
                 DiscountValue  = p.DiscountValue,
                 UseAutoUnitPricing = p.UseAutoUnitPricing,
+                HasBatch = p.HasBatch,
+                HasExpiry = p.HasExpiry,
+                HasRecipe = p.HasRecipe,
+                IsKitchenItem = p.IsKitchenItem,
                 Units = p.Units
                     .Where(u => !u.IsDeleted)
                     .Select(u => MapPosProductUnitDto(p, u))
@@ -217,22 +238,61 @@ public class SalesService : ISalesService
         ValidateCreditSale(dto.IsCreditSale, dto.CustomerId);
 
         var resolvedItems = await ResolveSaleItemsAsync(dto.Items, dto.PricingType, dto.BusinessId, dto.BranchId);
+
+        var batchAllocation = await _medicalBatchService.AllocateForSaleAsync(
+            dto.BusinessId,
+            dto.BranchId,
+            dto.WarehouseId,
+            resolvedItems.Select(i => new SaleBatchRequestLine
+            {
+                ProductId = i.ProductId,
+                VariantId = i.VariantId,
+                ProductName = i.ProductName,
+                UnitId = i.UnitId,
+                Quantity = i.Quantity,
+                ConversionFactor = i.ConversionFactor,
+                BaseQuantity = i.BaseQuantity,
+                UnitPrice = i.UnitPrice,
+                DiscountPercent = i.DiscountPercent,
+                DiscountAmount = i.DiscountAmount,
+                TaxPercent = i.TaxPercent,
+                ItemNote = i.ItemNote,
+                ProductBatchId = i.ProductBatchId
+            }).ToList());
+
+        var batchedItems = batchAllocation.Lines.Select(a => new ResolvedSaleLineItem(
+            a.ProductId,
+            a.ProductName,
+            a.VariantId,
+            a.UnitId,
+            a.Quantity,
+            a.ConversionFactor,
+            a.BaseQuantity,
+            a.UnitPrice,
+            a.DiscountPercent,
+            a.DiscountAmount,
+            a.TaxPercent,
+            a.ItemNote,
+            a.ProductBatchId,
+            a.BatchNo,
+            a.ExpiryDate)).ToList();
+
         var stockEnabled = await _featurePermission.IsStockEnabledAsync();
 
         if (stockEnabled)
         {
-            var stockRequirements = await BuildStockRequirementsAsync(dto.BusinessId, dto.BranchId, resolvedItems);
+            var stockRequirements = await BuildStockRequirementsAsync(dto.BusinessId, dto.BranchId, batchedItems);
             await _stockValidationService.ValidateAvailabilityAsync(
                 dto.BusinessId, dto.BranchId, dto.WarehouseId, stockRequirements);
         }
 
         var invoiceNo = await GenerateInvoiceNoAsync(dto.BranchId);
-        var invoice = BuildInvoice(invoiceNo, dto, resolvedItems);
+        var invoice = BuildInvoice(invoiceNo, dto, batchedItems);
         invoice.Status = SaleInvoiceStatus.Completed;
 
         if (stockEnabled)
         {
-            var stockRequirements = await BuildStockRequirementsAsync(dto.BusinessId, dto.BranchId, resolvedItems);
+            var stockRequirements = await BuildStockRequirementsAsync(dto.BusinessId, dto.BranchId, batchedItems);
             await _stockValidationService.ExecuteWithStockLockAsync(async () =>
             {
                 await _stockValidationService.ValidateAvailabilityAsync(
@@ -241,8 +301,27 @@ public class SalesService : ISalesService
                 await _salesRepository.AddAsync(invoice);
                 await _salesRepository.SaveChangesAsync();
 
+                await _medicalBatchService.ConsumeAllocatedAsync(batchAllocation.Lines);
+
                 foreach (var item in invoice.Items.Where(i => !i.IsDeleted))
                 {
+                    var resolution = await _recipeRuntime.ResolveForSaleAsync(
+                        item.ProductId, item.BaseQuantity, dto.BusinessId, dto.BranchId);
+
+                    if (resolution.UseRecipeDeduction)
+                    {
+                        await _recipeRuntime.DeductIngredientStockAsync(
+                            dto.BusinessId, dto.BranchId, invoice.WarehouseId,
+                            invoice.Id, invoice.InvoiceNo, invoice.SaleDate,
+                            resolution.IngredientLines);
+                        continue;
+                    }
+
+                    // Service / non-stock: skip finished-good ledger (legacy path unchanged when not recipe).
+                    var product = await _productRepository.GetByIdAsync(item.ProductId, dto.BusinessId, dto.BranchId);
+                    if (product?.ProductTypeDefinition?.IsService == true || product?.ProductTypeDefinition?.IsStockItem == false)
+                        continue;
+
                     await _stockLedgerRepository.AddAsync(CreateSaleStockLedgerEntry(
                         item, invoice.WarehouseId, invoice.Id, invoice.InvoiceNo, invoice.SaleDate,
                         dto.BusinessId, dto.BranchId));
@@ -259,6 +338,7 @@ public class SalesService : ISalesService
             {
                 await _salesRepository.AddAsync(invoice);
                 await _salesRepository.SaveChangesAsync();
+                await _medicalBatchService.ConsumeAllocatedAsync(batchAllocation.Lines);
                 await _accountingIntegration.PostSaleAsync(invoice, stockModuleEnabled: false);
             });
         }
@@ -284,6 +364,28 @@ public class SalesService : ISalesService
             {
                 invoice.PaidAmount = cash + card > 0 ? cash + card : invoice.GrandTotal;
                 await _salesRepository.UpdatePaidAmountAsync(invoice.Id, dto.BusinessId, dto.BranchId, invoice.PaidAmount);
+            }
+        }
+
+        try
+        {
+            await _kitchenOrderService.CompleteForSaleAsync(invoice, dto.KitchenOrderId);
+        }
+        catch
+        {
+            // Kitchen settlement is optional — never fail the completed sale.
+        }
+
+        if (dto.TableOrderId is > 0)
+        {
+            try
+            {
+                await _tableManagementService.SettleOrderForSaleAsync(
+                    dto.TableOrderId.Value, invoice.Id, dto.BusinessId, dto.BranchId);
+            }
+            catch
+            {
+                // Table settle is optional — never fail the completed sale.
             }
         }
 
@@ -374,7 +476,10 @@ public class SalesService : ISalesService
             CardAmount = dto.CardAmount,
             Notes = dto.Notes,
             CashierName = dto.CashierName,
+            WaiterId = dto.WaiterId is > 0 ? dto.WaiterId : null,
+            WaiterName = string.IsNullOrWhiteSpace(dto.WaiterName) ? null : dto.WaiterName.Trim(),
             IsCreditSale = dto.IsCreditSale,
+            TableOrderId = dto.TableOrderId is > 0 ? dto.TableOrderId : null,
             BusinessId = dto.BusinessId,
             BranchId = dto.BranchId
         };
@@ -421,6 +526,9 @@ public class SalesService : ISalesService
                 TaxAmount        = lineTax,
                 LineTotal        = lineTotal,
                 ItemNote         = i.ItemNote,
+                ProductBatchId   = i.ProductBatchId,
+                BatchNo          = i.BatchNo,
+                ExpiryDate       = i.ExpiryDate,
                 BusinessId       = dto.BusinessId,
                 BranchId         = dto.BranchId
             });
@@ -463,6 +571,7 @@ public class SalesService : ISalesService
     {
         var productCache = new Dictionary<int, ProductEntity>();
         var requirements = new List<StockRequirement>();
+        var recipeEnabled = await _recipeRuntime.IsRecipeManagementEnabledAsync(branchId > 0 ? branchId : null);
 
         foreach (var item in items)
         {
@@ -471,6 +580,31 @@ public class SalesService : ISalesService
                 product = await _productRepository.GetByIdAsync(item.ProductId, businessId, branchId)
                     ?? throw new InvalidOperationException($"Product {item.ProductId} not found.");
                 productCache[item.ProductId] = product;
+            }
+
+            // Service / non-stock items never require stock.
+            if (product.ProductTypeDefinition?.IsService == true || product.ProductTypeDefinition?.IsStockItem == false)
+                continue;
+
+            if (recipeEnabled)
+            {
+                var resolution = await _recipeRuntime.ResolveForSaleAsync(
+                    item.ProductId, item.BaseQuantity, businessId, branchId);
+                if (resolution.UseRecipeDeduction)
+                {
+                    foreach (var line in resolution.IngredientLines)
+                    {
+                        requirements.Add(new StockRequirement
+                        {
+                            ProductId = line.ProductId,
+                            VariantId = line.VariantId,
+                            BaseQuantity = line.BaseQuantity,
+                            ProductName = line.ProductName,
+                            BaseUnitName = line.BaseUnitName
+                        });
+                    }
+                    continue;
+                }
             }
 
             var variantName = item.VariantId.HasValue
@@ -501,6 +635,7 @@ public class SalesService : ISalesService
 
     private sealed record ResolvedSaleLineItem(
         int ProductId,
+        string ProductName,
         int? VariantId,
         int UnitId,
         decimal Quantity,
@@ -510,7 +645,10 @@ public class SalesService : ISalesService
         decimal DiscountPercent,
         decimal DiscountAmount,
         decimal TaxPercent,
-        string? ItemNote);
+        string? ItemNote,
+        int? ProductBatchId = null,
+        string? BatchNo = null,
+        DateTime? ExpiryDate = null);
 
     private async Task<List<ResolvedSaleLineItem>> ResolveSaleItemsAsync(
         List<CreateSaleInvoiceItemDto> items,
@@ -520,7 +658,9 @@ public class SalesService : ISalesService
     {
         var unitEnabled = await _featurePermission.IsUnitEnabledAsync();
         var variantEnabled = await _featurePermission.IsVariantEnabledAsync();
+        var batchTrackingEnabled = await _medicalBatchService.IsBatchTrackingEnabledAsync(branchId);
         var productCache = new Dictionary<int, ProductEntity>();
+        var batchSaleRateCache = new Dictionary<int, decimal>();
         var resolved = new List<ResolvedSaleLineItem>();
 
         foreach (var i in items)
@@ -552,8 +692,29 @@ public class SalesService : ISalesService
             var conversionFactor = unitEnabled ? unit.ConversionFactor : 1m;
             var unitPrice = _unitPricingService.GetEffectiveSellingPrice(product, unit, variant, pricingType);
 
+            // Medical: prefer batch SaleRate (per base × unit factor) when batch+expiry product flags apply.
+            if (batchTrackingEnabled
+                && product.HasBatch
+                && product.HasExpiry
+                && i.ProductBatchId is int batchId
+                && batchId > 0)
+            {
+                if (!batchSaleRateCache.TryGetValue(batchId, out var saleRate))
+                {
+                    var batches = await _medicalBatchService.ListAvailableAsync(
+                        businessId, branchId, product.Id, variantId, includeExpired: true);
+                    foreach (var b in batches)
+                        batchSaleRateCache[b.Id] = b.SaleRate;
+                    saleRate = batchSaleRateCache.GetValueOrDefault(batchId);
+                }
+
+                if (saleRate > 0)
+                    unitPrice = _unitPricingService.GetEffectiveBatchSellingPrice(saleRate, unit);
+            }
+
             resolved.Add(new ResolvedSaleLineItem(
                 i.ProductId,
+                product.ProductName,
                 variantId,
                 unit.Id,
                 i.Quantity,
@@ -565,7 +726,8 @@ public class SalesService : ISalesService
                 i.DiscountPercent,
                 i.DiscountAmount,
                 i.TaxPercent,
-                i.ItemNote));
+                i.ItemNote,
+                i.ProductBatchId));
         }
 
         return resolved;
@@ -660,6 +822,10 @@ public class SalesService : ISalesService
             Stock = stock,
             AllowNegativeStock = product.AllowNegativeStock,
             BaseUnitName = baseUnit?.UnitName ?? string.Empty,
+            HasBatch = product.HasBatch,
+            HasExpiry = product.HasExpiry,
+            HasRecipe = product.HasRecipe,
+            IsKitchenItem = product.IsKitchenItem,
             AvailableUnits = product.Units
                 .Where(u => !u.IsDeleted)
                 .Select(u => MapPosProductUnitDto(product, u))
@@ -801,9 +967,12 @@ public class SalesService : ISalesService
         Notes = inv.Notes,
         HeldNote = inv.HeldNote,
         CashierName  = inv.CashierName,
+        WaiterId     = inv.WaiterId,
+        WaiterName   = inv.WaiterName,
         VoidedAt     = inv.VoidedAt,
         VoidedByName = inv.VoidedByName,
         IsCreditSale = inv.IsCreditSale,
+        TableOrderId = inv.TableOrderId,
         BranchId      = inv.BranchId,
         BranchName    = inv.Branch?.Name ?? string.Empty,
         BranchAddress = inv.Branch?.Address ?? string.Empty,
@@ -833,7 +1002,10 @@ public class SalesService : ISalesService
                 TaxPercent       = i.TaxPercent,
                 TaxAmount        = i.TaxAmount,
                 LineTotal        = i.LineTotal,
-                ItemNote         = i.ItemNote
+                ItemNote         = i.ItemNote,
+                ProductBatchId   = i.ProductBatchId,
+                BatchNo          = i.BatchNo,
+                ExpiryDate       = i.ExpiryDate
             }).ToList()
     };
 
@@ -880,6 +1052,15 @@ public class SalesService : ISalesService
 
             await _stockLedgerRepository.AddRangeAsync(reversals);
             await _stockLedgerRepository.SaveChangesAsync();
+
+            try
+            {
+                await _medicalBatchService.RestoreSaleBatchesAsync(invoice.Items);
+            }
+            catch
+            {
+                // Batch restore is best-effort alongside ledger reversal.
+            }
 
             await _lowStockAlertService.EvaluateAfterStockChangeAsync(
                 dto.BusinessId,
@@ -941,14 +1122,60 @@ public class SalesService : ISalesService
             await _stockLedgerRepository.AddRangeAsync(reversals);
         }
 
+        try
+        {
+            await _medicalBatchService.RestoreSaleBatchesAsync(invoice.Items.Where(i => !i.IsDeleted));
+        }
+        catch
+        {
+            // Best-effort batch restore before replacing lines.
+        }
+
         foreach (var item in invoice.Items)
             item.IsDeleted = true;
 
         var resolvedItems = await ResolveSaleItemsAsync(dto.Items, dto.PricingType, dto.BusinessId, dto.BranchId);
+        var batchAllocation = await _medicalBatchService.AllocateForSaleAsync(
+            dto.BusinessId,
+            dto.BranchId,
+            dto.WarehouseId,
+            resolvedItems.Select(i => new SaleBatchRequestLine
+            {
+                ProductId = i.ProductId,
+                VariantId = i.VariantId,
+                ProductName = i.ProductName,
+                UnitId = i.UnitId,
+                Quantity = i.Quantity,
+                ConversionFactor = i.ConversionFactor,
+                BaseQuantity = i.BaseQuantity,
+                UnitPrice = i.UnitPrice,
+                DiscountPercent = i.DiscountPercent,
+                DiscountAmount = i.DiscountAmount,
+                TaxPercent = i.TaxPercent,
+                ItemNote = i.ItemNote,
+                ProductBatchId = i.ProductBatchId
+            }).ToList());
+
+        var batchedItems = batchAllocation.Lines.Select(a => new ResolvedSaleLineItem(
+            a.ProductId,
+            a.ProductName,
+            a.VariantId,
+            a.UnitId,
+            a.Quantity,
+            a.ConversionFactor,
+            a.BaseQuantity,
+            a.UnitPrice,
+            a.DiscountPercent,
+            a.DiscountAmount,
+            a.TaxPercent,
+            a.ItemNote,
+            a.ProductBatchId,
+            a.BatchNo,
+            a.ExpiryDate)).ToList();
 
         decimal subTotal = 0, totalDiscount = 0, totalTax = 0;
 
-        foreach (var i in resolvedItems)
+        foreach (var i in batchedItems)
         {
             var lineDiscount = i.DiscountAmount > 0
                 ? i.DiscountAmount
@@ -978,6 +1205,9 @@ public class SalesService : ISalesService
                 TaxAmount        = lineTax,
                 LineTotal        = lineTotal,
                 ItemNote         = i.ItemNote,
+                ProductBatchId   = i.ProductBatchId,
+                BatchNo          = i.BatchNo,
+                ExpiryDate       = i.ExpiryDate,
                 BusinessId       = dto.BusinessId,
                 BranchId         = dto.BranchId
             });
@@ -994,6 +1224,8 @@ public class SalesService : ISalesService
         invoice.CardAmount    = dto.CardAmount;
         invoice.Notes         = dto.Notes;
         invoice.CashierName   = dto.CashierName;
+        invoice.WaiterId      = dto.WaiterId is > 0 ? dto.WaiterId : null;
+        invoice.WaiterName    = string.IsNullOrWhiteSpace(dto.WaiterName) ? null : dto.WaiterName.Trim();
         invoice.IsCreditSale  = dto.IsCreditSale;
         invoice.SubTotal      = subTotal;
         invoice.DiscountAmount = totalDiscount;
@@ -1014,6 +1246,7 @@ public class SalesService : ISalesService
         }
 
         await _salesRepository.SaveChangesAsync();
+        await _medicalBatchService.ConsumeAllocatedAsync(batchAllocation.Lines);
 
         if (stockEnabled)
         {

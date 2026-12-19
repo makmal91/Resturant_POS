@@ -221,7 +221,7 @@ public class GlAccountRepository : IGlAccountRepository
         {
             duplicate.IsDeleted = true;
             duplicate.IsActive = false;
-            duplicate.ModifiedAt = DateTime.UtcNow;
+            duplicate.UpdatedAt = DateTime.UtcNow;
         }
     }
 
@@ -259,7 +259,7 @@ public class GlAccountRepository : IGlAccountRepository
             }
 
             if (changed)
-                account.ModifiedAt = DateTime.UtcNow;
+                account.UpdatedAt = DateTime.UtcNow;
         }
 
         if (node.Children is { Length: > 0 })
@@ -368,7 +368,7 @@ public class GlAccountRepository : IGlAccountRepository
         {
             account.IsDeleted = true;
             account.IsActive = false;
-            account.ModifiedAt = DateTime.UtcNow;
+            account.UpdatedAt = DateTime.UtcNow;
         }
     }
 
@@ -398,7 +398,7 @@ public class GlAccountRepository : IGlAccountRepository
             return;
 
         category.GlAccountId = accountId;
-        category.ModifiedAt = DateTime.UtcNow;
+        category.UpdatedAt = DateTime.UtcNow;
     }
 
     public async Task UpdateGlAccountNameAsync(int accountId, string name)
@@ -410,6 +410,6 @@ public class GlAccountRepository : IGlAccountRepository
             return;
 
         account.Name = name.Length <= 200 ? name : name[..200];
-        account.ModifiedAt = DateTime.UtcNow;
+        account.UpdatedAt = DateTime.UtcNow;
     }
 }

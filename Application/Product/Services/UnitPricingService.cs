@@ -66,6 +66,15 @@ public class UnitPricingService : IUnitPricingService
         return product.CostPrice * ResolveFactor(unit);
     }
 
+    /// <inheritdoc />
+    public decimal GetEffectiveBatchSellingPrice(decimal batchSaleRatePerBase, ProductUnit unit)
+    {
+        if (batchSaleRatePerBase <= 0)
+            return 0;
+
+        return batchSaleRatePerBase * ResolveFactor(unit);
+    }
+
     private static decimal ResolveFactor(ProductUnit unit)
         => unit.IsBaseUnit ? 1m : (unit.ConversionFactor > 0 ? unit.ConversionFactor : 1m);
 }

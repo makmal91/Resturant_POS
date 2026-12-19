@@ -119,7 +119,7 @@ public class ExpenseCategoriesController : ControllerBase
             return BadRequest(new { message = "Cannot delete category because it is referenced by expenses." });
 
         category.IsDeleted  = true;
-        category.ModifiedAt = DateTime.UtcNow;
+        category.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
 
         return NoContent();

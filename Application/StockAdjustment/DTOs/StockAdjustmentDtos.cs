@@ -18,7 +18,6 @@ public class CreateStockAdjustmentDto
     public int WarehouseId { get; set; }
     public int AdjustmentTypeId { get; set; }
     public string? Remarks { get; set; }
-    public int? CreatedBy { get; set; }
     public List<StockAdjustmentLineWriteDto> Lines { get; set; } = new();
 }
 
@@ -30,7 +29,6 @@ public class UpdateStockAdjustmentDto
     public int WarehouseId { get; set; }
     public int AdjustmentTypeId { get; set; }
     public string? Remarks { get; set; }
-    public int? ModifiedBy { get; set; }
     public List<StockAdjustmentLineWriteDto> Lines { get; set; } = new();
 }
 

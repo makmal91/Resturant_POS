@@ -10,9 +10,9 @@ public class BrandDto
     public int BranchId { get; set; }
     public string BranchName { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }
-    public DateTime? ModifiedAt { get; set; }
+    public DateTime? UpdatedAt { get; set; }
     public int? CreatedBy { get; set; }
-    public int? ModifiedBy { get; set; }
+    public int? UpdatedBy { get; set; }
 }
 
 public class BrandDetailDto : BrandDto

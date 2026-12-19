@@ -58,6 +58,9 @@ public class StockTransferService : IStockTransferService
 
     public async Task<StockTransferVoucherDetailDto> CreateAsync(CreateStockTransferVoucherDto dto)
     {
+        if (!await _featurePermission.IsStockEnabledAsync())
+            throw new InvalidOperationException("Stock tracking is disabled. Stock Transfer is not available.");
+
         ValidateWriteDto(dto);
 
         StockTransferVoucherEntity? created = null;
@@ -78,7 +81,6 @@ public class StockTransferService : IStockTransferService
                 ToWarehouseId = dto.ToWarehouseId,
                 BusinessId = dto.BusinessId,
                 BranchId = dto.BranchId,
-                CreatedBy = dto.CreatedBy,
                 Lines = lines
             };
 
@@ -115,8 +117,6 @@ public class StockTransferService : IStockTransferService
             foreach (var line in activeLines)
             {
                 line.IsDeleted = true;
-                line.ModifiedAt = DateTime.UtcNow;
-                line.ModifiedBy = dto.ModifiedBy;
             }
 
             var writeDto = new CreateStockTransferVoucherDto
@@ -127,7 +127,6 @@ public class StockTransferService : IStockTransferService
                 Description = dto.Description,
                 FromWarehouseId = dto.FromWarehouseId,
                 ToWarehouseId = dto.ToWarehouseId,
-                CreatedBy = dto.ModifiedBy,
                 Lines = dto.Lines
             };
 
@@ -136,8 +135,6 @@ public class StockTransferService : IStockTransferService
             entity.Description = dto.Description?.Trim();
             entity.FromWarehouseId = dto.FromWarehouseId;
             entity.ToWarehouseId = dto.ToWarehouseId;
-            entity.ModifiedAt = DateTime.UtcNow;
-            entity.ModifiedBy = dto.ModifiedBy;
 
             foreach (var line in newLines)
             {
@@ -182,7 +179,7 @@ public class StockTransferService : IStockTransferService
             entity.IsReversed = true;
             entity.ReversedAt = DateTime.UtcNow;
             entity.ReversedBy = dto.ReversedBy;
-            entity.ModifiedAt = DateTime.UtcNow;
+            entity.UpdatedAt = DateTime.UtcNow;
 
             await _repository.SaveChangesAsync();
 
@@ -302,7 +299,6 @@ public class StockTransferService : IStockTransferService
                 Quantity = baseQty,
                 BusinessId = dto.BusinessId,
                 BranchId = dto.BranchId,
-                CreatedBy = dto.CreatedBy
             });
         }
 

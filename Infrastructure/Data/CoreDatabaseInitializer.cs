@@ -55,10 +55,10 @@ public static class CoreDatabaseInitializer
                     [TimeZone]        NVARCHAR(100) NOT NULL CONSTRAINT [DF_Businesses_TimeZone] DEFAULT N'UTC',
                     [IsActive]        BIT NOT NULL CONSTRAINT [DF_Businesses_IsActive] DEFAULT 1,
                     [IsDeleted]       BIT NOT NULL CONSTRAINT [DF_Businesses_IsDeleted] DEFAULT 0,
-                    [CreatedDate]     DATETIME2 NOT NULL CONSTRAINT [DF_Businesses_CreatedDate] DEFAULT GETUTCDATE(),
-                    [CreatedById]     INT NULL,
-                    [UpdatedDate]     DATETIME2 NULL,
-                    [ModifiedById]    INT NULL
+                    [CreatedAt]     DATETIME2 NOT NULL CONSTRAINT [DF_Businesses_CreatedDate] DEFAULT GETUTCDATE(),
+                    [CreatedBy]     INT NULL,
+                    [UpdatedAt]     DATETIME2 NULL,
+                    [UpdatedBy]    INT NULL
                 );
                 CREATE INDEX [idx_business_name] ON [dbo].[Businesses]([Name]);
                 CREATE INDEX [idx_business_email] ON [dbo].[Businesses]([Email]);
@@ -81,10 +81,10 @@ public static class CoreDatabaseInitializer
                     [IsActive]     BIT NOT NULL CONSTRAINT [DF_Branches_IsActive] DEFAULT 1,
                     [BusinessId]   INT NOT NULL CONSTRAINT [DF_Branches_BusinessId] DEFAULT 1,
                     [IsDeleted]    BIT NOT NULL CONSTRAINT [DF_Branches_IsDeleted] DEFAULT 0,
-                    [CreatedDate]  DATETIME2 NOT NULL CONSTRAINT [DF_Branches_CreatedDate] DEFAULT GETUTCDATE(),
-                    [CreatedById]  INT NULL,
-                    [UpdatedDate]  DATETIME2 NULL,
-                    [ModifiedById] INT NULL
+                    [CreatedAt]  DATETIME2 NOT NULL CONSTRAINT [DF_Branches_CreatedDate] DEFAULT GETUTCDATE(),
+                    [CreatedBy]  INT NULL,
+                    [UpdatedAt]  DATETIME2 NULL,
+                    [UpdatedBy] INT NULL
                 );
                 CREATE UNIQUE INDEX [idx_branch_code] ON [dbo].[Branches]([Code]);
                 CREATE INDEX [idx_branch_businessid] ON [dbo].[Branches]([BusinessId]);
@@ -102,8 +102,10 @@ public static class CoreDatabaseInitializer
                     [Permissions] NVARCHAR(MAX) NOT NULL CONSTRAINT [DF_Roles_Permissions] DEFAULT N'',
                     [IsActive]    BIT NOT NULL CONSTRAINT [DF_Roles_IsActive] DEFAULT 1,
                     [IsDeleted]   BIT NOT NULL CONSTRAINT [DF_Roles_IsDeleted] DEFAULT 0,
-                    [CreatedDate] DATETIME2 NOT NULL CONSTRAINT [DF_Roles_CreatedDate] DEFAULT GETUTCDATE(),
-                    [UpdatedDate] DATETIME2 NULL
+                    [CreatedAt] DATETIME2 NOT NULL CONSTRAINT [DF_Roles_CreatedDate] DEFAULT GETUTCDATE(),
+                    [CreatedBy] INT NOT NULL CONSTRAINT [DF_Roles_CreatedBy] DEFAULT 1,
+                    [UpdatedAt] DATETIME2 NULL,
+                    [UpdatedBy] INT NULL
                 );
                 CREATE UNIQUE INDEX [idx_role_name] ON [dbo].[Roles]([Name]);
             END
@@ -127,10 +129,10 @@ public static class CoreDatabaseInitializer
                     [ShiftType]    INT NOT NULL CONSTRAINT [DF_Users_ShiftType] DEFAULT 4,
                     [Status]       INT NOT NULL CONSTRAINT [DF_Users_Status] DEFAULT 0,
                     [IsDeleted]    BIT NOT NULL CONSTRAINT [DF_Users_IsDeleted] DEFAULT 0,
-                    [CreatedDate]  DATETIME2 NOT NULL CONSTRAINT [DF_Users_CreatedDate] DEFAULT GETUTCDATE(),
-                    [CreatedById]  INT NULL,
-                    [UpdatedDate]  DATETIME2 NULL,
-                    [ModifiedById] INT NULL
+                    [CreatedAt]  DATETIME2 NOT NULL CONSTRAINT [DF_Users_CreatedDate] DEFAULT GETUTCDATE(),
+                    [CreatedBy]  INT NULL,
+                    [UpdatedAt]  DATETIME2 NULL,
+                    [UpdatedBy] INT NULL
                 );
                 CREATE UNIQUE INDEX [idx_user_username] ON [dbo].[Users]([Username]);
                 CREATE UNIQUE INDEX [idx_user_email] ON [dbo].[Users]([Email]);

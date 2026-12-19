@@ -1,4 +1,4 @@
-import { type CartItem, type PosSearchGroup } from '../../pos/posService';
+import { type CartItem, type PosSearchGroup } from '../pos/posService';
 
 export type OrderType = 'Dine-in' | 'Takeaway' | 'Delivery';
 

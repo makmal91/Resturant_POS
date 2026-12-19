@@ -11,8 +11,10 @@ public class PermissionModule
     public int DisplayOrder { get; set; }
     public bool IsActive { get; set; } = true;
     public bool IsDeleted { get; set; }
-    public DateTime CreatedDate { get; set; } = DateTime.UtcNow;
-    public DateTime? UpdatedDate { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public int CreatedBy { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+    public int? UpdatedBy { get; set; }
 
     public virtual PermissionModule? ParentModule { get; set; }
     public virtual ICollection<PermissionModule> ChildModules { get; set; } = new List<PermissionModule>();

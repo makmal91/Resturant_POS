@@ -19,3 +19,34 @@ export const fromBaseQuantity = (baseQuantity: number, conversionFactor: number)
   const factor = conversionFactor > 0 ? conversionFactor : 1;
   return baseQuantity / factor;
 };
+
+/**
+ * MRP entered in a product unit → per-base MRP (MRPBase).
+ * MRPBase = enteredMrp ÷ conversionFactor.
+ */
+export const toBaseMrp = (enteredMrp: number, conversionFactor: number): number => {
+  if (enteredMrp <= 0) return 0;
+  const factor = conversionFactor > 0 ? conversionFactor : 1;
+  return enteredMrp / factor;
+};
+
+/**
+ * Per-base MRP → MRP for a purchase/sale unit.
+ * unitMrp = mrpBase × conversionFactor.
+ */
+export const fromBaseMrp = (mrpBase: number, conversionFactor: number): number => {
+  const factor = conversionFactor > 0 ? conversionFactor : 1;
+  return mrpBase * factor;
+};
+
+/** Re-express MRP when the purchase unit changes (via base). */
+export const convertMrpBetweenUnits = (
+  mrpInOldUnit: number | null | undefined,
+  oldFactor: number,
+  newFactor: number,
+): number | null => {
+  if (mrpInOldUnit == null || mrpInOldUnit <= 0) return null;
+  const base = toBaseMrp(mrpInOldUnit, oldFactor);
+  if (base <= 0) return null;
+  return Math.round(fromBaseMrp(base, newFactor) * 100) / 100;
+};

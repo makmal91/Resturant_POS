@@ -154,7 +154,6 @@ public class StockAdjustmentController : ControllerBase
     {
         dto.BusinessId = this.ResolveBusinessId(dto.BusinessId > 0 ? dto.BusinessId : null);
         dto.BranchId = this.ResolveBranchId(dto.BranchId > 0 ? dto.BranchId : null);
-        dto.CreatedBy = ResolveUserId();
 
         if (dto.BranchId <= 0)
             return BadRequest(new { message = "BranchId is required." });
@@ -177,7 +176,6 @@ public class StockAdjustmentController : ControllerBase
     {
         dto.BusinessId = this.ResolveBusinessId(dto.BusinessId > 0 ? dto.BusinessId : null);
         dto.BranchId = this.ResolveBranchId(dto.BranchId > 0 ? dto.BranchId : null);
-        dto.ModifiedBy = ResolveUserId();
 
         if (dto.BranchId <= 0)
             return BadRequest(new { message = "BranchId is required." });

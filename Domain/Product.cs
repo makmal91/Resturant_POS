@@ -35,10 +35,40 @@ public class Product : BaseEntity
     /// <summary>FK to the product's base <see cref="ProductUnit"/> row. Stock is always stored in this unit.</summary>
     public int? BaseUnitId { get; set; }
 
+    /// <summary>Restaurant: when true and kitchen flow is on, sale creates a kitchen order for this product.</summary>
+    public bool? IsKitchenItem { get; set; }
+    public int? KitchenSectionId { get; set; }
+    public int? PreparationTime { get; set; }
+
+    /// <summary>
+    /// Medical: when true and EnableBatchTracking is on, purchase/sale require batch.
+    /// Spec alias: HasBatchTracking.
+    /// </summary>
+    public bool HasBatch { get; set; }
+    /// <summary>
+    /// Medical: when true and EnableExpiryTracking is on, purchase/sale require expiry.
+    /// Spec alias: HasExpiryTracking.
+    /// </summary>
+    public bool HasExpiry { get; set; }
+    /// <summary>Restaurant/recipe: when true and EnableRecipe is on, sale deducts raw materials.</summary>
+    public bool HasRecipe { get; set; }
+
+    /// <summary>Medical: default MRP when EnableMRP is on (nullable — line MRP may override).</summary>
+    public decimal? MRP { get; set; }
+    public int? CompanyId { get; set; }
+    public int? GenericId { get; set; }
+
+    /// <summary>FK to <see cref="ProductTypeDefinition"/> — drives sale/purchase/stock/recipe/batch behaviour. Null = Finished (legacy).</summary>
+    public int? ProductTypeId { get; set; }
+
     public virtual MenuCategory Category { get; set; } = null!;
     public virtual ProductUnit? BaseUnit { get; set; }
     public virtual SubCategory? SubCategory { get; set; }
     public virtual Brand? Brand { get; set; }
+    public virtual MedicineCompany? Company { get; set; }
+    public virtual MedicineGeneric? Generic { get; set; }
+    public virtual KitchenSection? KitchenSection { get; set; }
+    public virtual ProductTypeDefinition? ProductTypeDefinition { get; set; }
     public virtual Branch Branch { get; set; } = null!;
     public virtual ICollection<ProductUnit> Units { get; set; } = new List<ProductUnit>();
     public virtual ICollection<ProductVariant> Variants { get; set; } = new List<ProductVariant>();

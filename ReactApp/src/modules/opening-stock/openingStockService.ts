@@ -6,6 +6,9 @@ export interface OpeningStockLinePayload {
   unitId: number;
   quantity: number;
   costPrice: number;
+  batchNo?: string | null;
+  expiryDate?: string | null;
+  mrp?: number | null;
 }
 
 export interface OpeningStockVoucherPayload {
@@ -35,6 +38,9 @@ export interface OpeningStockLineDto {
   costPrice: number;
   totalAmount: number;
   baseUnitName?: string;
+  batchNo?: string | null;
+  expiryDate?: string | null;
+  mrp?: number | null;
 }
 
 export interface OpeningStockVoucherDto {

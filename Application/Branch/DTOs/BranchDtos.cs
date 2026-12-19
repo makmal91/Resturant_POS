@@ -39,7 +39,7 @@ public class BranchDetailDto
     public string CityName { get; set; } = string.Empty;
     public bool IsActive { get; set; }
     public DateTime CreatedAt { get; set; }
-    public DateTime? ModifiedAt { get; set; }
+    public DateTime? UpdatedAt { get; set; }
 }
 
 public class CreateBranchDto

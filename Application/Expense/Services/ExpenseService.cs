@@ -89,7 +89,7 @@ public class ExpenseService : IExpenseService
             expense.PaymentMethod = dto.PaymentMethod;
             expense.ExpenseDate = (dto.ExpenseDate ?? DateTime.UtcNow).Date;
             expense.Notes = dto.Notes?.Trim();
-            expense.ModifiedAt = DateTime.UtcNow;
+            expense.UpdatedAt = DateTime.UtcNow;
 
             await _repository.SaveChangesAsync();
             await _accountingIntegration.PostExpenseAsync(expense);
@@ -109,7 +109,7 @@ public class ExpenseService : IExpenseService
                 id, GlTransactionType.Expense, $"Delete — {expense.Description}");
 
             expense.IsDeleted = true;
-            expense.ModifiedAt = DateTime.UtcNow;
+            expense.UpdatedAt = DateTime.UtcNow;
             await _repository.SaveChangesAsync();
         });
     }

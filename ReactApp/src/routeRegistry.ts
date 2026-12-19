@@ -17,7 +17,10 @@ import InventoryList from './components/InventoryList';
 import CategoryPage from './modules/category/CategoryPage';
 import SubCategoryPage from './modules/subcategory/SubCategoryPage';
 import BrandPage from './modules/brand/BrandPage';
+import MedicineCompaniesPage from './modules/medicine/MedicineCompaniesPage';
+import MedicineGenericsPage from './modules/medicine/MedicineGenericsPage';
 import ProductPage from './modules/product/ProductPage';
+import RecipeManagementPage from './modules/product/RecipeManagementPage';
 import CustomerPage from './modules/customer/CustomerPage';
 import SupplierPage from './modules/supplier/SupplierPage';
 import UnitPage from './modules/unit/UnitPage';
@@ -56,12 +59,21 @@ import TrialBalanceReportPage from './modules/reports/TrialBalanceReportPage';
 import PurchaseReportPage from './modules/reports/PurchaseReportPage';
 import SalesReportPage from './modules/reports/SalesReportPage';
 import ProductWiseSalesReportPage from './modules/reports/ProductWiseSalesReportPage';
+import TableWiseSalesReportPage from './modules/reports/TableWiseSalesReportPage';
+import KitchenItemSalesReportPage from './modules/reports/KitchenItemSalesReportPage';
+import WaiterWiseSalesReportPage from './modules/reports/WaiterWiseSalesReportPage';
+import ExpiryReportPage from './modules/reports/ExpiryReportPage';
+import BatchStockReportPage from './modules/reports/BatchStockReportPage';
+import FastMovingMedicinesReportPage from './modules/reports/FastMovingMedicinesReportPage';
 import StockReportPage from './modules/reports/StockReportPage';
 import StockByUnitPivotReportPage from './modules/reports/StockByUnitPivotReportPage';
 import SupplierPayableReportPage from './modules/reports/SupplierPayableReportPage';
 import SettingsPage from './modules/settings/SettingsPage';
 import CodeSequencePage from './modules/settings/CodeSequencePage';
+import ModuleSettingsPage from './modules/settings/ModuleSettingsPage';
 import LicensePage from './modules/settings/LicensePage';
+import TableManagementPage from './modules/tables/TableManagementPage';
+import KitchenScreenPage from './modules/kitchen/KitchenScreenPage';
 import BarcodePrintPage from './modules/barcode/BarcodePrintPage';
 // POSBillingPage is registered directly in App.tsx as a fullscreen route (outside Layout)
 
@@ -75,7 +87,10 @@ export const routeRegistry: RouteDefinition[] = [
   { path: '/categories', label: 'Categories', component: CategoryPage, module: 'Categories' },
   { path: '/subcategories', label: 'SubCategories', component: SubCategoryPage, module: 'SubCategories' },
   { path: '/brands', label: 'Brands', component: BrandPage, module: 'Brands' },
+  { path: '/medicine-companies', label: 'Medicine Companies', component: MedicineCompaniesPage, module: 'Medicine Companies' },
+  { path: '/medicine-generics', label: 'Medicine Generics', component: MedicineGenericsPage, module: 'Medicine Generics' },
   { path: '/products', label: 'Products', component: ProductPage, module: 'Products' },
+  { path: '/recipes', label: 'Recipes', component: RecipeManagementPage, module: 'Products.Recipes' },
   { path: '/barcodes', label: 'Barcodes', component: BarcodePrintPage, module: 'Barcodes', feature: 'product.barcode.enable' },
   { path: '/customers', label: 'Customers', component: CustomerPage, module: 'Customers' },
   { path: '/suppliers', label: 'Suppliers', component: SupplierPage, module: 'Suppliers' },
@@ -87,7 +102,7 @@ export const routeRegistry: RouteDefinition[] = [
   { path: '/taxes', label: 'Taxes', component: TaxPage, module: 'Taxes' },
   { path: '/discounts', label: 'Discounts', component: DiscountPage, module: 'Discounts' },
   { path: '/inventory', label: 'Inventory', component: InventoryList, module: 'Inventory' },
-  { path: '/warehouses', label: 'Warehouses', component: WarehousePage, module: 'Warehouses' },
+  { path: '/warehouses', label: 'Warehouses', component: WarehousePage, module: 'Warehouses', feature: 'product.stock.enable' },
   { path: '/purchase', label: 'Purchase', component: PurchasePage, module: 'Purchase' },
   { path: '/opening-stock', label: 'Opening Stock', component: OpeningStockPage, module: 'Opening Stock', feature: 'product.stock.enable' },
   { path: '/stock-transfer', label: 'Stock Transfer', component: StockTransferPage, module: 'Stock Transfer', feature: 'product.stock.enable' },
@@ -96,6 +111,12 @@ export const routeRegistry: RouteDefinition[] = [
   { path: '/reports/stock-adjustment', label: 'Stock Adjustment Report', component: StockAdjustmentReportPage, module: 'Stock Adjustment', feature: 'product.stock.enable' },
   { path: '/reports/sales', label: 'Sales Report', component: SalesReportPage, module: 'Sales Reports' },
   { path: '/reports/product-wise-sales', label: 'Product Wise Sales', component: ProductWiseSalesReportPage, module: 'Product Wise Sales Report' },
+  { path: '/reports/table-wise-sales', label: 'Table Wise Sales', component: TableWiseSalesReportPage, module: 'Table Wise Sales Report' },
+  { path: '/reports/kitchen-item-sales', label: 'Kitchen Item Sales', component: KitchenItemSalesReportPage, module: 'Kitchen Item Sales Report' },
+  { path: '/reports/waiter-wise-sales', label: 'Waiter Wise Sales', component: WaiterWiseSalesReportPage, module: 'Waiter Wise Sales Report' },
+  { path: '/reports/expiry', label: 'Expiry Report', component: ExpiryReportPage, module: 'Expiry Report' },
+  { path: '/reports/batch-stock', label: 'Batch Stock Report', component: BatchStockReportPage, module: 'Batch Stock Report', feature: 'product.stock.enable' },
+  { path: '/reports/fast-moving-medicines', label: 'Fast Moving Medicines', component: FastMovingMedicinesReportPage, module: 'Fast Moving Medicines Report' },
   { path: '/reports/purchases', label: 'Purchase Report', component: PurchaseReportPage, module: 'Purchase Reports' },
   { path: '/reports/customer-outstanding', label: 'Customer Outstanding', component: CustomerOutstandingReportPage, module: 'Customer Outstanding Report' },
   { path: '/reports/supplier-payable', label: 'Supplier Payable', component: SupplierPayableReportPage, module: 'Supplier Payable Report' },
@@ -119,7 +140,10 @@ export const routeRegistry: RouteDefinition[] = [
   { path: '/ledger/customers', label: 'Customer Ledger', component: CustomerLedgerPage, module: 'Party Ledger' },
   { path: '/ledger/suppliers', label: 'Supplier Ledger', component: SupplierLedgerPage, module: 'Party Ledger' },
   { path: '/accounting/ledger', label: 'Account Ledger', component: AccountLedgerPage, module: 'Account Ledger' },
+  { path: '/tables', label: 'Table Management', component: TableManagementPage, module: 'POS Billing.Tables' },
+  { path: '/kitchen', label: 'Kitchen Screen', component: KitchenScreenPage, module: 'POS Billing.Kitchen' },
   { path: '/settings', label: 'System Settings', component: SettingsPage, module: 'System Settings' },
+  { path: '/settings/module-settings', label: 'Module Settings', component: ModuleSettingsPage, module: 'System Settings.Modules' },
   { path: '/settings/code-sequences', label: 'Code Sequences', component: CodeSequencePage, module: 'Code Sequences' },
   { path: '/settings/licenses', label: 'System License', component: LicensePage },
 ];
@@ -131,6 +155,10 @@ export const getRouteDefinition = (path: string): RouteDefinition | undefined =>
 const extraRouteContext: Record<string, { module: string; form: string }> = {
   '/pos': { module: 'POS Billing', form: 'POSBilling' },
   '/orders': { module: 'POS Billing', form: 'RestaurantPOS' },
+  '/tables': { module: 'POS Billing.Tables', form: 'TableManagement' },
+  '/kitchen': { module: 'POS Billing.Kitchen', form: 'KitchenScreen' },
+  '/recipes': { module: 'Products.Recipes', form: 'Recipes' },
+  '/settings/module-settings': { module: 'System Settings.Modules', form: 'ModuleSettings' },
   '/sales-invoices/edit': { module: 'Sales', form: 'EditInvoice' },
   '/cashflow/opening': { module: 'Cash Flow', form: 'OpeningCash' },
   '/cashflow/closing': { module: 'Cash Flow', form: 'ClosingCash' },

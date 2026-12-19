@@ -6,6 +6,9 @@ using POSSystem.Application.Common.Constants;
 using POSSystem.Application.Common.DTOs;
 using POSSystem.Application.Common.Helpers;
 using POSSystem.Application.Common.Interfaces;
+using POSSystem.Application.Medical.DTOs;
+using POSSystem.Application.Medical.Interfaces;
+using POSSystem.Application.ModuleSettings.Interfaces;
 using POSSystem.Application.OpeningStock.DTOs;
 using POSSystem.Application.OpeningStock.Interfaces;
 using POSSystem.Application.Product.Interfaces;
@@ -24,6 +27,8 @@ public class OpeningStockService : IOpeningStockService
     private readonly ICodeGeneratorService _codeGenerator;
     private readonly IAccountingIntegrationService _accountingIntegration;
     private readonly IFeaturePermissionService _featurePermission;
+    private readonly IModuleSettingService _moduleSettings;
+    private readonly IMedicalBatchService _medicalBatchService;
     private readonly OpeningStockOptions _options;
 
     public OpeningStockService(
@@ -34,6 +39,8 @@ public class OpeningStockService : IOpeningStockService
         ICodeGeneratorService codeGenerator,
         IAccountingIntegrationService accountingIntegration,
         IFeaturePermissionService featurePermission,
+        IModuleSettingService moduleSettings,
+        IMedicalBatchService medicalBatchService,
         IOptions<OpeningStockOptions> options)
     {
         _repository = repository;
@@ -43,6 +50,8 @@ public class OpeningStockService : IOpeningStockService
         _codeGenerator = codeGenerator;
         _accountingIntegration = accountingIntegration;
         _featurePermission = featurePermission;
+        _moduleSettings = moduleSettings;
+        _medicalBatchService = medicalBatchService;
         _options = options.Value;
     }
 
@@ -71,6 +80,9 @@ public class OpeningStockService : IOpeningStockService
 
     public async Task<OpeningStockVoucherDetailDto> CreateAsync(CreateOpeningStockVoucherDto dto)
     {
+        if (!await _featurePermission.IsStockEnabledAsync())
+            throw new InvalidOperationException("Stock tracking is disabled. Opening Stock is not available.");
+
         ValidateDto(dto);
 
         OpeningStockVoucherEntity? created = null;
@@ -94,7 +106,6 @@ public class OpeningStockService : IOpeningStockService
                 TotalAmount = totalAmount,
                 BusinessId = dto.BusinessId,
                 BranchId = dto.BranchId,
-                CreatedBy = dto.CreatedBy,
                 Lines = lines
             };
 
@@ -144,8 +155,6 @@ public class OpeningStockService : IOpeningStockService
             foreach (var line in entity.Lines.Where(l => !l.IsDeleted))
             {
                 line.IsDeleted = true;
-                line.ModifiedAt = DateTime.UtcNow;
-                line.ModifiedBy = dto.ModifiedBy;
             }
 
             var writeDto = new CreateOpeningStockVoucherDto
@@ -155,7 +164,6 @@ public class OpeningStockService : IOpeningStockService
                 VoucherDate = dto.VoucherDate,
                 Description = dto.Description,
                 WarehouseId = dto.WarehouseId,
-                CreatedBy = dto.ModifiedBy,
                 Lines = dto.Lines
             };
 
@@ -166,8 +174,6 @@ public class OpeningStockService : IOpeningStockService
             entity.Description = dto.Description?.Trim();
             entity.WarehouseId = dto.WarehouseId;
             entity.TotalAmount = totalAmount;
-            entity.ModifiedAt = DateTime.UtcNow;
-            entity.ModifiedBy = dto.ModifiedBy;
 
             foreach (var line in newLines)
             {
@@ -220,7 +226,7 @@ public class OpeningStockService : IOpeningStockService
             entity.IsReversed = true;
             entity.ReversedAt = DateTime.UtcNow;
             entity.ReversedBy = dto.ReversedBy;
-            entity.ModifiedAt = DateTime.UtcNow;
+            entity.UpdatedAt = DateTime.UtcNow;
 
             await _repository.SaveChangesAsync();
 
@@ -362,7 +368,38 @@ public class OpeningStockService : IOpeningStockService
             stockChanges.Add(new StockChangeItem(line.ProductId, line.VariantId, warehouseId));
         }
 
+        await UpsertOpeningBatchesAsync(voucher, lines, warehouseId, businessId, branchId);
+
         return stockChanges;
+    }
+
+    private async Task UpsertOpeningBatchesAsync(
+        OpeningStockVoucherEntity voucher,
+        IReadOnlyList<OpeningStockVoucherLine> lines,
+        int warehouseId,
+        int businessId,
+        int branchId)
+    {
+        await _medicalBatchService.UpsertStockAsync(
+            businessId,
+            branchId,
+            warehouseId,
+            lines
+                .Where(l => !l.IsDeleted && !string.IsNullOrWhiteSpace(l.BatchNo))
+                .Select(l => new PurchaseBatchIntakeLine
+                {
+                    ProductId = l.ProductId,
+                    VariantId = l.VariantId,
+                    BatchNo = l.BatchNo!.Trim(),
+                    ExpiryDate = l.ExpiryDate,
+                    PurchaseRate = l.CostPrice,
+                    // Persist MRPBase: line MRP is entered in the selected unit → divide by factor.
+                    SaleRate = UnitConversionHelper.ToBaseMrp(
+                        l.MRP ?? 0,
+                        l.ConversionFactor > 0 ? l.ConversionFactor : 1m),
+                    QtyInBase = l.Quantity
+                })
+                .ToList());
     }
 
     private async Task<List<StockChangeItem>> ReverseStockForVoucherAsync(
@@ -433,6 +470,23 @@ public class OpeningStockService : IOpeningStockService
             stockChanges.Add(new StockChangeItem(group.Key.ProductId, group.Key.VariantId, group.Key.WarehouseId));
         }
 
+        try
+        {
+            var warehouseId = voucher.WarehouseId;
+            await _medicalBatchService.AdjustStockAsync(
+                businessId,
+                branchId,
+                warehouseId,
+                voucher.Lines
+                    .Where(l => !l.IsDeleted && !string.IsNullOrWhiteSpace(l.BatchNo))
+                    .Select(l => (l.BatchNo!.Trim(), l.ProductId, l.VariantId, -l.Quantity))
+                    .ToList());
+        }
+        catch
+        {
+            // Best-effort with opening reversal.
+        }
+
         return stockChanges;
     }
 
@@ -440,6 +494,19 @@ public class OpeningStockService : IOpeningStockService
     {
         var unitEnabled = await _featurePermission.IsUnitEnabledAsync();
         var variantEnabled = await _featurePermission.IsVariantEnabledAsync();
+        var medicalEnabled = await _moduleSettings.GetBool(
+            ModuleSettingKeys.Medical,
+            ModuleSettingKeys.MedicalSettings.IsMedicalEnabled,
+            dto.BranchId);
+        var expiryRequired = medicalEnabled && await _moduleSettings.GetBool(
+            ModuleSettingKeys.Medical,
+            ModuleSettingKeys.MedicalSettings.EnableExpiryTracking,
+            dto.BranchId);
+        var batchRequired = medicalEnabled && await _moduleSettings.GetBool(
+            ModuleSettingKeys.Medical,
+            ModuleSettingKeys.MedicalSettings.EnableBatchTracking,
+            dto.BranchId);
+
         var lines = new List<OpeningStockVoucherLine>();
         var productCache = new Dictionary<int, Domain.Product>();
 
@@ -450,6 +517,16 @@ public class OpeningStockService : IOpeningStockService
                 product = await _productRepository.GetByIdAsync(item.ProductId, dto.BusinessId, dto.BranchId)
                     ?? throw new InvalidOperationException($"Product id {item.ProductId} was not found.");
                 productCache[item.ProductId] = product;
+            }
+
+            if (medicalEnabled)
+            {
+                if (batchRequired && product.HasBatch && string.IsNullOrWhiteSpace(item.BatchNo))
+                    throw new InvalidOperationException(
+                        $"Batch number is required for '{product.ProductName}'.");
+                if (expiryRequired && product.HasExpiry && !item.ExpiryDate.HasValue)
+                    throw new InvalidOperationException(
+                        $"Expiry date is required for '{product.ProductName}'.");
             }
 
             if (!product.Status)
@@ -490,9 +567,11 @@ public class OpeningStockService : IOpeningStockService
                 Quantity = baseQty,
                 CostPrice = costPrice,
                 TotalAmount = totalAmount,
+                BatchNo = string.IsNullOrWhiteSpace(item.BatchNo) ? null : item.BatchNo.Trim(),
+                ExpiryDate = item.ExpiryDate,
+                MRP = item.MRP,
                 BusinessId = dto.BusinessId,
                 BranchId = dto.BranchId,
-                CreatedBy = dto.CreatedBy
             });
         }
 
@@ -585,7 +664,10 @@ public class OpeningStockService : IOpeningStockService
                     Quantity = l.Quantity,
                     BaseUnitName = l.Product?.BaseUnit?.UnitName ?? string.Empty,
                     CostPrice = l.CostPrice,
-                    TotalAmount = l.TotalAmount
+                    TotalAmount = l.TotalAmount,
+                    BatchNo = l.BatchNo,
+                    ExpiryDate = l.ExpiryDate,
+                    MRP = l.MRP
                 })
                 .ToList()
         };

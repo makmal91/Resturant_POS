@@ -1,6 +1,7 @@
 using POSSystem.Application.Accounting.DTOs;
 using POSSystem.Application.Accounting.Interfaces;
 using POSSystem.Application.Product.Interfaces;
+using POSSystem.Application.ProductRecipes.Interfaces;
 using POSSystem.Domain;
 using PurchaseEntity = POSSystem.Domain.Purchase;
 using ExpenseEntity = POSSystem.Domain.Expense;
@@ -16,19 +17,22 @@ public class AccountingIntegrationService : IAccountingIntegrationService
     private readonly IGlAccountRepository _glAccounts;
     private readonly IGlAccountService _glAccountService;
     private readonly IProductRepository _productRepository;
+    private readonly IProductRecipeRuntimeService _recipeRuntime;
 
     public AccountingIntegrationService(
         IAccountingService accounting,
         IAccountingRepository accountingRepository,
         IGlAccountRepository glAccounts,
         IGlAccountService glAccountService,
-        IProductRepository productRepository)
+        IProductRepository productRepository,
+        IProductRecipeRuntimeService recipeRuntime)
     {
         _accounting = accounting;
         _accountingRepository = accountingRepository;
         _glAccounts = glAccounts;
         _glAccountService = glAccountService;
         _productRepository = productRepository;
+        _recipeRuntime = recipeRuntime;
     }
 
     public async Task PostSaleAsync(SaleInvoice invoice, bool stockModuleEnabled)
@@ -329,10 +333,23 @@ public class AccountingIntegrationService : IAccountingIntegrationService
 
         var productIds = activeItems.Select(i => i.ProductId).Distinct().ToList();
         var costs = await _productRepository.GetCostPricesByIdsAsync(invoice.BusinessId, invoice.BranchId, productIds);
+        var recipeEnabled = await _recipeRuntime.IsRecipeManagementEnabledAsync(
+            invoice.BranchId > 0 ? invoice.BranchId : null);
 
         decimal total = 0;
         foreach (var item in activeItems)
         {
+            if (recipeEnabled)
+            {
+                var resolution = await _recipeRuntime.ResolveForSaleAsync(
+                    item.ProductId, item.BaseQuantity, invoice.BusinessId, invoice.BranchId);
+                if (resolution.UseRecipeDeduction)
+                {
+                    total += resolution.RecipeCogs;
+                    continue;
+                }
+            }
+
             if (!costs.TryGetValue(item.ProductId, out var unitCost))
                 continue;
 

@@ -24,10 +24,24 @@ public class SaleInvoiceConfiguration : IEntityTypeConfiguration<SaleInvoice>
         builder.Property(x => x.Notes).HasMaxLength(1000);
         builder.Property(x => x.HeldNote).HasMaxLength(500);
         builder.Property(x => x.CashierName).HasMaxLength(200);
+        builder.Property(x => x.WaiterName).HasMaxLength(200);
         builder.Property(x => x.Status).HasConversion<int>();
         builder.Property(x => x.PaymentMethod).HasConversion<int>();
         builder.Property(x => x.PricingType).HasConversion<int>();
         builder.Property(x => x.IsCreditSale).HasDefaultValue(false);
+        builder.Property(x => x.TableOrderId);
+
+        builder.HasOne(x => x.Waiter)
+            .WithMany()
+            .HasForeignKey(x => x.WaiterId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(x => x.TableOrder)
+            .WithMany()
+            .HasForeignKey(x => x.TableOrderId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne(x => x.Customer)
             .WithMany()
@@ -78,6 +92,7 @@ public class SaleInvoiceItemConfiguration : IEntityTypeConfiguration<SaleInvoice
         builder.Property(x => x.TaxAmount).HasColumnType("decimal(18,2)");
         builder.Property(x => x.LineTotal).HasColumnType("decimal(18,2)");
         builder.Property(x => x.ItemNote).HasMaxLength(500);
+        builder.Property(x => x.BatchNo).HasMaxLength(100);
 
         builder.HasOne(x => x.Product)
             .WithMany()
@@ -93,6 +108,12 @@ public class SaleInvoiceItemConfiguration : IEntityTypeConfiguration<SaleInvoice
         builder.HasOne(x => x.Unit)
             .WithMany()
             .HasForeignKey(x => x.UnitId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(x => x.ProductBatch)
+            .WithMany()
+            .HasForeignKey(x => x.ProductBatchId)
+            .IsRequired(false)
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne(x => x.Branch)

@@ -4,8 +4,7 @@ import Badge from '../../components/Badge';
 import MenuIcon, { type MenuIconKey } from '../../components/MenuIcon';
 import { useBranchWriteAccess } from '../../hooks/useBranchWriteAccess';
 import { usePermission } from '../../hooks/usePermission';
-import { useHasFeature } from '../../hooks/useFeature';
-import { FEATURE_KEYS } from '../../types/featurePermissions';
+import { useStockTrackingSettings } from '../../hooks/useUnitVariantSettings';
 import { getApiErrorMessage } from '../../services/api';
 import { hasBranchContext } from '../../types/permissions';
 import {
@@ -210,7 +209,7 @@ export default function AdminDashboardPage() {
   const permRoles     = usePermission('Roles');
   const permPurchase  = usePermission('Purchase');
   const permExpenses  = usePermission('Expenses');
-  const stockFeatureEnabled = useHasFeature(FEATURE_KEYS.STOCK);
+  const { stockFeatureEnabled } = useStockTrackingSettings(branchId > 0 ? branchId : undefined);
 
   const [data, setData] = useState<DashboardOverviewDto | null>(null);
   const [loading, setLoading] = useState(true);

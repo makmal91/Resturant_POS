@@ -10,8 +10,10 @@ public class ModuleForm
     public bool IsActive { get; set; } = true;
     public int SortOrder { get; set; }
     public bool IsDeleted { get; set; }
-    public DateTime CreatedDate { get; set; } = DateTime.UtcNow;
-    public DateTime? UpdatedDate { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public int CreatedBy { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+    public int? UpdatedBy { get; set; }
 
     public virtual PermissionModule Module { get; set; } = null!;
     public virtual ICollection<RoleFormPermission> RoleFormPermissions { get; set; } = new List<RoleFormPermission>();

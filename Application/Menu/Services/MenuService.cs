@@ -107,7 +107,7 @@ public class MenuService : IMenuService
             BranchId = subCategory.BranchId,
             BranchName = subCategory.Branch?.Name ?? string.Empty,
             CreatedAt = subCategory.CreatedAt,
-            ModifiedAt = subCategory.ModifiedAt
+            UpdatedAt = subCategory.UpdatedAt
         };
     }
 

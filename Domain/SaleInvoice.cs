@@ -44,11 +44,18 @@ public class SaleInvoice : BaseEntity
     public string? Notes { get; set; }
     public string? HeldNote { get; set; }
     public string? CashierName   { get; set; }
+    /// <summary>Restaurant: assigned waiter (staff) for this sale when EnableWaiter is on.</summary>
+    public int? WaiterId { get; set; }
+    public string? WaiterName { get; set; }
     public DateTime? VoidedAt    { get; set; }
     public string?  VoidedByName { get; set; }
     public bool IsCreditSale { get; set; }
+    /// <summary>Restaurant dine-in — links sale to table order for settle-on-payment.</summary>
+    public int? TableOrderId { get; set; }
 
     public virtual Customer? Customer { get; set; }
+    public virtual User? Waiter { get; set; }
+    public virtual TableOrder? TableOrder { get; set; }
     public virtual Warehouse Warehouse { get; set; } = null!;
     public virtual Branch Branch { get; set; } = null!;
     public virtual ICollection<SaleInvoiceItem> Items { get; set; } = new List<SaleInvoiceItem>();
@@ -71,10 +78,15 @@ public class SaleInvoiceItem : BaseEntity
     public decimal TaxAmount { get; set; }
     public decimal LineTotal { get; set; }
     public string? ItemNote { get; set; }
+    /// <summary>Medical batch tracking — set when EnableBatchTracking is on.</summary>
+    public int? ProductBatchId { get; set; }
+    public string? BatchNo { get; set; }
+    public DateTime? ExpiryDate { get; set; }
 
     public virtual SaleInvoice SaleInvoice { get; set; } = null!;
     public virtual Product Product { get; set; } = null!;
     public virtual ProductVariant? Variant { get; set; }
     public virtual ProductUnit Unit { get; set; } = null!;
+    public virtual ProductBatch? ProductBatch { get; set; }
     public virtual Branch Branch { get; set; } = null!;
 }

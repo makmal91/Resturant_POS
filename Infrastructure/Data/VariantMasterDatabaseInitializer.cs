@@ -20,10 +20,10 @@ public static class VariantMasterDatabaseInitializer
                     [IsActive] BIT NOT NULL CONSTRAINT [DF_Sizes_IsActive] DEFAULT 1,
                     [BusinessId] INT NOT NULL CONSTRAINT [DF_Sizes_BusinessId] DEFAULT 1,
                     [BranchId] INT NOT NULL,
-                    [CreatedDate] DATETIME2 NOT NULL CONSTRAINT [DF_Sizes_CreatedDate] DEFAULT GETUTCDATE(),
-                    [CreatedById] INT NULL,
-                    [UpdatedDate] DATETIME2 NULL,
-                    [ModifiedById] INT NULL,
+                    [CreatedAt] DATETIME2 NOT NULL CONSTRAINT [DF_Sizes_CreatedDate] DEFAULT GETUTCDATE(),
+                    [CreatedBy] INT NULL,
+                    [UpdatedAt] DATETIME2 NULL,
+                    [UpdatedBy] INT NULL,
                     [IsDeleted] BIT NOT NULL CONSTRAINT [DF_Sizes_IsDeleted] DEFAULT 0,
                     CONSTRAINT [FK_Sizes_Branches_BranchId] FOREIGN KEY ([BranchId]) REFERENCES [dbo].[Branches]([Id])
                 );
@@ -40,10 +40,10 @@ public static class VariantMasterDatabaseInitializer
                     [IsActive] BIT NOT NULL CONSTRAINT [DF_Colors_IsActive] DEFAULT 1,
                     [BusinessId] INT NOT NULL CONSTRAINT [DF_Colors_BusinessId] DEFAULT 1,
                     [BranchId] INT NOT NULL,
-                    [CreatedDate] DATETIME2 NOT NULL CONSTRAINT [DF_Colors_CreatedDate] DEFAULT GETUTCDATE(),
-                    [CreatedById] INT NULL,
-                    [UpdatedDate] DATETIME2 NULL,
-                    [ModifiedById] INT NULL,
+                    [CreatedAt] DATETIME2 NOT NULL CONSTRAINT [DF_Colors_CreatedDate] DEFAULT GETUTCDATE(),
+                    [CreatedBy] INT NULL,
+                    [UpdatedAt] DATETIME2 NULL,
+                    [UpdatedBy] INT NULL,
                     [IsDeleted] BIT NOT NULL CONSTRAINT [DF_Colors_IsDeleted] DEFAULT 0,
                     CONSTRAINT [FK_Colors_Branches_BranchId] FOREIGN KEY ([BranchId]) REFERENCES [dbo].[Branches]([Id])
                 );
@@ -120,7 +120,7 @@ public static class VariantMasterDatabaseInitializer
                                   AND [Name] = {size.Name}
                                   AND [IsDeleted] = 0)
                             BEGIN
-                                INSERT INTO [Sizes] ([Name], [SortOrder], [IsActive], [BusinessId], [BranchId], [CreatedDate], [IsDeleted])
+                                INSERT INTO [Sizes] ([Name], [SortOrder], [IsActive], [BusinessId], [BranchId], [CreatedAt], [IsDeleted])
                                 VALUES ({size.Name}, {size.SortOrder}, 1, {branch.BusinessId}, {branch.Id}, GETUTCDATE(), 0);
                             END
                             """);
@@ -143,7 +143,7 @@ public static class VariantMasterDatabaseInitializer
                                   AND [Name] = {color.Name}
                                   AND [IsDeleted] = 0)
                             BEGIN
-                                INSERT INTO [Colors] ([Name], [HexCode], [IsActive], [BusinessId], [BranchId], [CreatedDate], [IsDeleted])
+                                INSERT INTO [Colors] ([Name], [HexCode], [IsActive], [BusinessId], [BranchId], [CreatedAt], [IsDeleted])
                                 VALUES ({color.Name}, {color.HexCode}, 1, {branch.BusinessId}, {branch.Id}, GETUTCDATE(), 0);
                             END
                             """);

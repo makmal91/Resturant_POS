@@ -21,11 +21,11 @@ public static class UnitMasterDatabaseInitializer
                     [DefaultConversionFactor] DECIMAL(18,4) NOT NULL CONSTRAINT [DF_Units_DefaultConversionFactor] DEFAULT 1,
                     [Status] BIT NOT NULL CONSTRAINT [DF_Units_Status] DEFAULT 1,
                     [BusinessId] INT NOT NULL CONSTRAINT [DF_Units_BusinessId] DEFAULT 1,
-                    [CreatedDate] DATETIME2 NOT NULL CONSTRAINT [DF_Units_CreatedDate] DEFAULT GETUTCDATE(),
-                    [CreatedById] INT NULL,
+                    [CreatedAt] DATETIME2 NOT NULL CONSTRAINT [DF_Units_CreatedDate] DEFAULT GETUTCDATE(),
+                    [CreatedBy] INT NULL,
                     [CreatedByName] NVARCHAR(MAX) NULL,
-                    [UpdatedDate] DATETIME2 NULL,
-                    [ModifiedById] INT NULL,
+                    [UpdatedAt] DATETIME2 NULL,
+                    [UpdatedBy] INT NULL,
                     [ModifiedByName] NVARCHAR(MAX) NULL,
                     [IsDeleted] BIT NOT NULL CONSTRAINT [DF_Units_IsDeleted] DEFAULT 0,
                     [BranchId] INT NOT NULL,
@@ -42,11 +42,11 @@ public static class UnitMasterDatabaseInitializer
                     [DefaultConversionFactor] DECIMAL(18,4) NOT NULL CONSTRAINT [DF_Units_DefaultConversionFactor] DEFAULT 1,
                     [Status] BIT NOT NULL CONSTRAINT [DF_Units_Status] DEFAULT 1,
                     [BusinessId] INT NOT NULL CONSTRAINT [DF_Units_BusinessId] DEFAULT 1,
-                    [CreatedDate] DATETIME2 NOT NULL CONSTRAINT [DF_Units_CreatedDate] DEFAULT GETUTCDATE(),
-                    [CreatedById] INT NULL,
+                    [CreatedAt] DATETIME2 NOT NULL CONSTRAINT [DF_Units_CreatedDate] DEFAULT GETUTCDATE(),
+                    [CreatedBy] INT NULL,
                     [CreatedByName] NVARCHAR(MAX) NULL,
-                    [UpdatedDate] DATETIME2 NULL,
-                    [ModifiedById] INT NULL,
+                    [UpdatedAt] DATETIME2 NULL,
+                    [UpdatedBy] INT NULL,
                     [ModifiedByName] NVARCHAR(MAX) NULL,
                     [IsDeleted] BIT NOT NULL CONSTRAINT [DF_Units_IsDeleted] DEFAULT 0,
                     [BranchId] INT NOT NULL CONSTRAINT [DF_Units_BranchId] DEFAULT 1
@@ -75,8 +75,8 @@ public static class UnitMasterDatabaseInitializer
                     ALTER TABLE [Units] ADD [BusinessId] INT NOT NULL CONSTRAINT [DF_Units_BusinessId] DEFAULT 1;
                IF COL_LENGTH('Units', 'BranchId') IS NULL
                     ALTER TABLE [Units] ADD [BranchId] INT NOT NULL CONSTRAINT [DF_Units_BranchId] DEFAULT 1;
-               IF COL_LENGTH('Units', 'CreatedDate') IS NULL
-                    ALTER TABLE [Units] ADD [CreatedDate] DATETIME2 NOT NULL CONSTRAINT [DF_Units_CreatedDate] DEFAULT GETUTCDATE();
+               IF COL_LENGTH('Units', 'CreatedAt') IS NULL
+                    ALTER TABLE [Units] ADD [CreatedAt] DATETIME2 NOT NULL CONSTRAINT [DF_Units_CreatedDate] DEFAULT GETUTCDATE();
                IF COL_LENGTH('Units', 'IsDeleted') IS NULL
                     ALTER TABLE [Units] ADD [IsDeleted] BIT NOT NULL CONSTRAINT [DF_Units_IsDeleted] DEFAULT 0;
 
@@ -174,7 +174,7 @@ public static class UnitMasterDatabaseInitializer
                               AND [Name] = {unit.Item1}
                               AND [IsDeleted] = 0)
                         BEGIN
-                            INSERT INTO [Units] ([Name], [Code], [Description], [DefaultConversionFactor], [Status], [BusinessId], [BranchId], [CreatedDate], [IsDeleted])
+                            INSERT INTO [Units] ([Name], [Code], [Description], [DefaultConversionFactor], [Status], [BusinessId], [BranchId], [CreatedAt], [IsDeleted])
                             VALUES ({unit.Item1}, {unit.Item2}, N'', {unit.Item3}, 1, {branch.BusinessId}, {branch.Id}, GETUTCDATE(), 0);
                         END
                         """);

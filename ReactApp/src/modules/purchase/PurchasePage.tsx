@@ -131,6 +131,8 @@ const PurchasePage: React.FC = () => {
         purchaseDate: data.purchaseDate,
         notes: data.notes,
         branchId: data.branchId,
+        status: data.status,
+        isCreditPurchase: data.isCreditPurchase,
         items: data.items ?? [],
       });
     } catch (err) {

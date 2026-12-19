@@ -15,8 +15,10 @@ public class GlAccountConfiguration : IEntityTypeConfiguration<GlAccount>
         builder.Property(x => x.Type).HasConversion<int>().IsRequired();
         builder.Property(x => x.IsActive).IsRequired().HasDefaultValue(true);
         builder.Property(x => x.IsDeleted).IsRequired().HasDefaultValue(false);
-        builder.Property(x => x.CreatedAt).HasColumnName("CreatedDate").IsRequired().HasDefaultValueSql("GETUTCDATE()");
-        builder.Property(x => x.ModifiedAt).HasColumnName("UpdatedDate");
+        builder.Property(x => x.CreatedAt).IsRequired().HasDefaultValueSql("GETUTCDATE()");
+        builder.Property(x => x.UpdatedAt);
+        builder.Property(x => x.CreatedBy).IsRequired().HasDefaultValue(1);
+        builder.Property(x => x.UpdatedBy);
 
         builder.HasOne(x => x.Parent)
             .WithMany(x => x.Children)

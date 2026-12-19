@@ -9,12 +9,16 @@ public static class ApiPermissionMapper
         ["Categories"] = PermissionModules.Categories,
         ["SubCategories"] = PermissionModules.SubCategories,
         ["Brands"] = PermissionModules.Brands,
+        ["medicine-companies"] = PermissionModules.MedicineCompanies,
+        ["medicine-generics"] = PermissionModules.MedicineGenerics,
         ["Products"] = PermissionModules.Products,
         ["Barcode"] = PermissionModules.Barcodes,
         ["Units"] = PermissionModules.Units,
         ["Menu"] = PermissionModules.Menu,
         ["Orders"] = PermissionModules.Orders,
-        ["Kitchen"] = PermissionModules.Orders,
+        ["Kitchen"] = PermissionModules.PosBilling,
+        ["tables"] = PermissionModules.PosBilling,
+        ["product-batches"] = PermissionModules.PosBilling,
         ["Inventory"] = PermissionModules.Inventory,
         ["Reports"] = PermissionModules.Reports,
         ["Users"] = PermissionModules.Users,
@@ -56,6 +60,10 @@ public static class ApiPermissionMapper
 
         var path = context.Request.Path.Value ?? string.Empty;
         var method = context.Request.Method;
+
+        // Module settings are readable by any authenticated user; updates are gated in the controller (System Admin).
+        if (path.Contains("/modulesettings", StringComparison.OrdinalIgnoreCase))
+            return null;
 
         // Active lookup lists are shared across POS, Purchase, Stock, and Sales modules.
         if (method.Equals("GET", StringComparison.OrdinalIgnoreCase) &&

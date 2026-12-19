@@ -10,7 +10,7 @@ public class WarehouseDto
     public int BranchId { get; set; }
     public string BranchName { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }
-    public DateTime? ModifiedAt { get; set; }
+    public DateTime? UpdatedAt { get; set; }
 }
 
 public class CreateWarehouseDto

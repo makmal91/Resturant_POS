@@ -18,10 +18,12 @@ import { fmtQty, monthStart, todayStr } from './reportFormatters';
 import { reportService, type StockSummaryItem } from './reportService';
 import { useReportExport } from './useReportExport';
 import StockUnitBreakdownModal from './StockUnitBreakdownModal';
+import { useUnitVariantSettings } from '../../hooks/useUnitVariantSettings';
 
 const StockReportPage: React.FC = () => {
   const { selectedBranchId } = useBranchWriteAccess();
   const branchId = hasBranchContext(selectedBranchId) && selectedBranchId !== null ? selectedBranchId : 0;
+  const { unitFeatureEnabled } = useUnitVariantSettings(branchId > 0 ? branchId : undefined);
   const [fromDate, setFromDate] = useState(monthStart);
   const [toDate, setToDate] = useState(todayStr);
   const [warehouseId, setWarehouseId] = useState<number | ''>('');
@@ -138,7 +140,7 @@ const StockReportPage: React.FC = () => {
       key: 'details',
       header: '',
       render: (_v, row) => (
-        row.hasMultipleUnits ? (
+        unitFeatureEnabled && row.hasMultipleUnits ? (
           <button
             type="button"
             onClick={() => setDetailRow(row)}
@@ -149,7 +151,7 @@ const StockReportPage: React.FC = () => {
         ) : null
       ),
     },
-  ], []);
+  ], [unitFeatureEnabled]);
 
   const footerRow = useMemo(() => ({
     label: 'Total',

@@ -16,7 +16,6 @@ public class CreateStockTransferVoucherDto
     public string? Description { get; set; }
     public int FromWarehouseId { get; set; }
     public int ToWarehouseId { get; set; }
-    public int? CreatedBy { get; set; }
     public List<StockTransferLineWriteDto> Lines { get; set; } = new();
 }
 
@@ -28,7 +27,6 @@ public class UpdateStockTransferVoucherDto
     public string? Description { get; set; }
     public int FromWarehouseId { get; set; }
     public int ToWarehouseId { get; set; }
-    public int? ModifiedBy { get; set; }
     public List<StockTransferLineWriteDto> Lines { get; set; } = new();
 }
 

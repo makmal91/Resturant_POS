@@ -100,7 +100,7 @@ public class BusinessRepository : IBusinessRepository
                 LogoFileName = b.LogoFileName,
                 LogoContentType = b.LogoContentType,
                 CreatedAt = b.CreatedAt,
-                ModifiedAt = b.ModifiedAt
+                UpdatedAt = b.UpdatedAt
             })
             .FirstOrDefaultAsync();
     }

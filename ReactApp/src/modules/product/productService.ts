@@ -85,6 +85,20 @@ export interface ProductPayload {
   openingStockWarehouseId?: number | null;
   openingStockVariantWise?: boolean;
   openingStockByVariant?: ProductOpeningStockLine[];
+  isKitchenItem?: boolean | null;
+  kitchenSectionId?: number | null;
+  preparationTime?: number | null;
+  productTypeId?: number | null;
+  hasBatch?: boolean;
+  hasExpiry?: boolean;
+  hasRecipe?: boolean;
+  /** Spec alias for hasBatch */
+  hasBatchTracking?: boolean;
+  /** Spec alias for hasExpiry */
+  hasExpiryTracking?: boolean;
+  mrp?: number | null;
+  companyId?: number | null;
+  genericId?: number | null;
 }
 
 export interface ProductListItem {
@@ -108,6 +122,20 @@ export interface ProductListItem {
   lowStockAlertLevel?: number | null;
   costPrice?: number;
   baseUnitName?: string;
+  productTypeId?: number | null;
+  productTypeCode?: string | null;
+  productTypeName?: string | null;
+  isRecipeRequired?: boolean;
+  isBatchRequired?: boolean;
+  isService?: boolean;
+  hasBatch?: boolean;
+  hasExpiry?: boolean;
+  hasRecipe?: boolean;
+  mrp?: number | null;
+  companyId?: number | null;
+  companyName?: string | null;
+  genericId?: number | null;
+  genericName?: string | null;
 }
 
 export interface ProductDetail extends ProductListItem {
@@ -130,6 +158,16 @@ export interface ProductDetail extends ProductListItem {
   hasOpeningStockApplied?: boolean;
   openingStockVariantWise?: boolean;
   openingStockByVariant?: ProductOpeningStockLine[];
+  isKitchenItem?: boolean | null;
+  kitchenSectionId?: number | null;
+  kitchenSectionName?: string | null;
+  preparationTime?: number | null;
+  productTypeId?: number | null;
+  productTypeCode?: string | null;
+  productTypeName?: string | null;
+  isRecipeRequired?: boolean;
+  isBatchRequired?: boolean;
+  isService?: boolean;
 }
 
 export interface ProductListResponse {
@@ -250,6 +288,16 @@ const normalizePayload = (data: ProductPayload, branchId: number) => ({
         quantity: Number(line.quantity ?? 0),
       }))
     : [],
+  isKitchenItem: data.isKitchenItem ?? false,
+  kitchenSectionId: data.kitchenSectionId ? Number(data.kitchenSectionId) : null,
+  preparationTime: data.preparationTime != null ? Number(data.preparationTime) : null,
+  productTypeId: data.productTypeId ? Number(data.productTypeId) : null,
+  hasBatch: Boolean(data.hasBatch ?? data.hasBatchTracking),
+  hasExpiry: Boolean(data.hasExpiry ?? data.hasExpiryTracking),
+  hasRecipe: Boolean(data.hasRecipe),
+  mrp: data.mrp != null && Number(data.mrp) > 0 ? Number(data.mrp) : null,
+  companyId: data.companyId ? Number(data.companyId) : null,
+  genericId: data.genericId ? Number(data.genericId) : null,
   branchId,
   units: (data.units ?? []).map((unit) => ({
     id: unit.id,

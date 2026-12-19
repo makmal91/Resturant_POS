@@ -49,6 +49,10 @@ export interface PosProductLookup {
   baseUnitName?: string;
   availableUnits: PosProductUnit[];
   availableVariants: PosProductVariant[];
+  hasBatch?: boolean;
+  hasExpiry?: boolean;
+  hasRecipe?: boolean;
+  isKitchenItem?: boolean | null;
 }
 
 export interface PosCustomer {
@@ -88,6 +92,10 @@ export interface PosSearchGroup {
   discountValue: number;
   units: PosProductUnit[];
   variants: PosSearchVariantRow[];
+  hasBatch?: boolean;
+  hasExpiry?: boolean;
+  hasRecipe?: boolean;
+  isKitchenItem?: boolean | null;
 }
 
 export interface SaleInvoiceItem {
@@ -101,6 +109,7 @@ export interface SaleInvoiceItem {
   discountAmount: number;
   taxPercent: number;
   itemNote?: string | null;
+  productBatchId?: number | null;
 }
 
 export interface CreateSaleInvoicePayload {
@@ -114,9 +123,15 @@ export interface CreateSaleInvoicePayload {
   discountAmount: number;
   notes?: string;
   cashierName?: string;
+  waiterId?: number | null;
+  waiterName?: string | null;
   isCreditSale?: boolean;
   businessId: number;
   branchId: number;
+  /** Restaurant dine-in — settles table on payment. */
+  tableOrderId?: number | null;
+  /** Links pre-fired kitchen ticket so payment marks it Ready. */
+  kitchenOrderId?: number | null;
   items: SaleInvoiceItem[];
 }
 
@@ -258,12 +273,37 @@ export interface CartItem {
   stockBase: number;
   allowNegativeStock: boolean;
   baseUnitName: string;
+  productBatchId?: number | null;
+  batchNo?: string | null;
+  expiryDate?: string | null;
+  batchWarning?: string | null;
+  mrp?: number | null;
+  availableBatches?: ProductBatchOption[];
+  hasBatch?: boolean;
+  hasExpiry?: boolean;
+}
+
+export interface ProductBatchOption {
+  id: number;
+  batchNo: string;
+  expiryDate?: string | null;
+  qty: number;
+  isNearExpiry: boolean;
+  warning?: string | null;
+  /** Batch sale rate per base unit (from ProductBatch.SaleRate). */
+  saleRate?: number | null;
+  mrp?: number | null;
 }
 
 // ─── Helper: derive cart key ────────────────────────────────────────────────
 
-export const cartKey = (productId: number, variantId: number | null, unitId: number): string =>
-  `${productId}-${variantId ?? 0}-${unitId}`;
+export const cartKey = (
+  productId: number,
+  variantId: number | null,
+  unitId: number,
+  productBatchId?: number | null
+): string =>
+  `${productId}-${variantId ?? 0}-${unitId}-${productBatchId ?? 'auto'}`;
 
 // ─── Helper: compute line total ─────────────────────────────────────────────
 
@@ -386,6 +426,40 @@ export const resolveSaleUnitPrice = (
   return productRetail + (variant?.additionalPrice ?? 0);
 };
 
+/** Medical batch pricing: product must have batch + expiry tracking. */
+export const usesBatchSaleRatePricing = (
+  item: Pick<CartItem, 'hasBatch' | 'hasExpiry'>,
+): boolean => Boolean(item.hasBatch && item.hasExpiry);
+
+/** Batch SaleRate is per base unit → selling-unit price = rate × conversionFactor. */
+export const resolveBatchUnitPrice = (
+  saleRatePerBase: number | null | undefined,
+  conversionFactor: number,
+): number | null => {
+  if (saleRatePerBase == null || saleRatePerBase <= 0) return null;
+  const factor = conversionFactor > 0 ? conversionFactor : 1;
+  return saleRatePerBase * factor;
+};
+
+/** Apply batch sale rate when medical batch+expiry conditions hold; else leave item unchanged. */
+export const applyBatchSaleRateToCartItem = (
+  item: CartItem,
+  saleRatePerBase: number | null | undefined,
+): CartItem => {
+  if (!usesBatchSaleRatePricing(item)) return item;
+  const price = resolveBatchUnitPrice(saleRatePerBase, item.conversionFactor);
+  if (price == null) return item;
+  const updated: CartItem = {
+    ...item,
+    unitPrice: price,
+    calculatedUnitPrice: price,
+    isManualPriceOverride: false,
+    lineTotal: 0,
+  };
+  updated.lineTotal = computeLineTotal(updated);
+  return updated;
+};
+
 /** Picks unit: preferred → matched (barcode) → default sale unit → base → first valid. */
 export const resolveCartUnitId = (
   units: PosProductUnit[],
@@ -431,9 +505,9 @@ export const applyUnitToCartItem = (
     undefined,
   );
 
-  const updated: CartItem = {
+  let updated: CartItem = {
     ...item,
-    cartKey: cartKey(item.productId, item.variantId, resolvedUnitId),
+    cartKey: cartKey(item.productId, item.variantId, resolvedUnitId, item.productBatchId),
     unitId: resolvedUnitId,
     unitName: unit.unitName,
     conversionFactor: unit.conversionFactor > 0 ? unit.conversionFactor : 1,
@@ -445,6 +519,13 @@ export const applyUnitToCartItem = (
     lineTotal: 0,
   };
   updated.lineTotal = computeLineTotal(updated);
+
+  // Keep batch sale-rate priority after unit change (rate × new factor).
+  if (usesBatchSaleRatePricing(updated) && updated.productBatchId) {
+    const batch = (updated.availableBatches ?? []).find((b) => b.id === updated.productBatchId);
+    updated = applyBatchSaleRateToCartItem(updated, batch?.saleRate ?? batch?.mrp ?? null);
+  }
+
   return updated;
 };
 
@@ -506,6 +587,8 @@ export const lookupToCartItem = (
     stockBase: lookup.stock ?? 0,
     allowNegativeStock: lookup.allowNegativeStock ?? false,
     baseUnitName: lookup.baseUnitName ?? lookup.availableUnits.find((u) => u.isBaseUnit)?.unitName ?? 'base unit',
+    hasBatch: Boolean(lookup.hasBatch),
+    hasExpiry: Boolean(lookup.hasExpiry),
   };
   item.lineTotal = computeLineTotal(item);
   return item;
@@ -552,6 +635,10 @@ export const groupRowToLookup = (
     stock: stockBase,
     allowNegativeStock: group.allowNegativeStock ?? false,
     baseUnitName: baseUnit?.unitName ?? 'base unit',
+    hasBatch: Boolean(group.hasBatch),
+    hasExpiry: Boolean(group.hasExpiry),
+    hasRecipe: Boolean(group.hasRecipe),
+    isKitchenItem: group.isKitchenItem ?? null,
     availableUnits: group.units,
     availableVariants: group.variants.map(v => ({
       variantId: v.variantId,

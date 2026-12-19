@@ -2,8 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { getApiErrorMessage } from '../../services/api';
 import { useBranchWriteAccess } from '../../hooks/useBranchWriteAccess';
-import { useHasFeature } from '../../hooks/useFeature';
-import { FEATURE_KEYS } from '../../types/featurePermissions';
+import { useProductFeatureSettings } from '../../hooks/useUnitVariantSettings';
 import { categoryService } from '../category/categoryService';
 import { subCategoryService } from '../subcategory/subcategoryService';
 import { brandService } from '../brand/brandService';
@@ -33,11 +32,10 @@ const parseNumberParam = (value: string | null): number | null => {
 
 const BarcodePrintPage: React.FC = () => {
   const { selectedBranchId } = useBranchWriteAccess();
-  const unitFeatureEnabled = useHasFeature(FEATURE_KEYS.UNIT);
-  const variantFeatureEnabled = useHasFeature(FEATURE_KEYS.VARIANT);
-  const stockFeatureEnabled = useHasFeature(FEATURE_KEYS.STOCK);
-
   const branchId = selectedBranchId && selectedBranchId > 0 ? selectedBranchId : 0;
+  const { unitFeatureEnabled, variantFeatureEnabled, stockFeatureEnabled } =
+    useProductFeatureSettings(branchId > 0 ? branchId : undefined);
+
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [searchInput, setSearchInput] = useState(searchParams.get('search') ?? '');

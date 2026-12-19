@@ -15,7 +15,7 @@ interface MenuState {
   _lastFetchedRoleId: number | null
 
   fetchMenus: (roleId: number) => Promise<void>
-  fetchSidebarData: (roleId: number) => Promise<void>
+  fetchSidebarData: (roleId: number, force?: boolean) => Promise<void>
   refreshSidebarData: (roleId: number) => Promise<void>
   clearMenus: () => void
 }
@@ -42,8 +42,8 @@ export const useMenuStore = create<MenuState>((set, get) => ({
     }
   },
 
-  fetchSidebarData: async (roleId: number) => {
-    if (get()._lastFetchedRoleId === roleId && get().sidebarTree.length > 0) {
+  fetchSidebarData: async (roleId: number, force = false) => {
+    if (!force && get()._lastFetchedRoleId === roleId && get().sidebarTree.length > 0) {
       return
     }
 
@@ -64,7 +64,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
 
   refreshSidebarData: async (roleId: number) => {
     set({ _lastFetchedRoleId: null })
-    await get().fetchSidebarData(roleId)
+    await get().fetchSidebarData(roleId, true)
   },
 
   clearMenus: () => {

@@ -36,6 +36,11 @@ public class OpeningStockVoucherLine : BaseEntity
     public decimal CostPrice { get; set; }
     public decimal TotalAmount { get; set; }
 
+    /// <summary>Medical: optional batch / expiry / MRP (ignored when medical module is off).</summary>
+    public string? BatchNo { get; set; }
+    public DateTime? ExpiryDate { get; set; }
+    public decimal? MRP { get; set; }
+
     public virtual OpeningStockVoucher Voucher { get; set; } = null!;
     public virtual Product Product { get; set; } = null!;
     public virtual ProductVariant? Variant { get; set; }

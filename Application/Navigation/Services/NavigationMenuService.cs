@@ -119,6 +119,24 @@ public class NavigationMenuService : INavigationMenuService
             viewableNames.Contains(PermissionModules.StockReports))
             return true;
 
+        // Table / Kitchen share POS Billing permission.
+        if (!string.IsNullOrWhiteSpace(module.ModuleKey) &&
+            module.ModuleKey.StartsWith("POS Billing.", StringComparison.OrdinalIgnoreCase) &&
+            viewableNames.Contains(PermissionModules.PosBilling))
+            return true;
+
+        // Recipes share Products permission.
+        if (!string.IsNullOrWhiteSpace(module.ModuleKey) &&
+            module.ModuleKey.StartsWith("Products.", StringComparison.OrdinalIgnoreCase) &&
+            viewableNames.Contains(PermissionModules.Products))
+            return true;
+
+        // Module Settings shares System Settings permission.
+        if (!string.IsNullOrWhiteSpace(module.ModuleKey) &&
+            module.ModuleKey.StartsWith("System Settings.", StringComparison.OrdinalIgnoreCase) &&
+            viewableNames.Contains(PermissionModules.SystemSettings))
+            return true;
+
         return false;
     }
 

@@ -1299,6 +1299,9 @@ const FormModal: React.FC = () => {
         unitId: Number(line.unitId ?? 0),
         quantity: Number(line.quantity ?? 0),
         costPrice: Number(line.costPrice ?? 0),
+        batchNo: line.batchNo ? String(line.batchNo) : null,
+        expiryDate: line.expiryDate ? String(line.expiryDate) : null,
+        mrp: line.mrp != null && line.mrp !== '' ? Number(line.mrp) : null,
       })),
     };
 
@@ -1644,26 +1647,27 @@ const FormModal: React.FC = () => {
   if (!isRendered) return null;
 
   const panelWidthClass =
-    formType === 'business' ||
-    formType === 'branch' ||
-    formType === 'category' ||
-    formType === 'subcategory' ||
-    formType === 'brand' ||
-    formType === 'warehouse' ||
-    formType === 'supplier' ||
-    formType === 'purchase' ||
-    formType === 'openingStock' ||
-    formType === 'stockTransfer' ||
-    formType === 'stockAdjustment' ||
-    formType === 'customer' ||
-    formType === 'user' ||
-    formType === 'role' ||
-    formType === 'journalVoucher' ||
-    formType === 'receivePayment' ||
-    formType === 'paySupplier' ||
-    formType === 'expense'
-      ? 'max-w-4xl'
-      : 'max-w-2xl';
+    formType === 'purchase'
+      ? 'max-w-6xl'
+      : formType === 'business' ||
+          formType === 'branch' ||
+          formType === 'category' ||
+          formType === 'subcategory' ||
+          formType === 'brand' ||
+          formType === 'warehouse' ||
+          formType === 'supplier' ||
+          formType === 'openingStock' ||
+          formType === 'stockTransfer' ||
+          formType === 'stockAdjustment' ||
+          formType === 'customer' ||
+          formType === 'user' ||
+          formType === 'role' ||
+          formType === 'journalVoucher' ||
+          formType === 'receivePayment' ||
+          formType === 'paySupplier' ||
+          formType === 'expense'
+        ? 'max-w-4xl'
+        : 'max-w-2xl';
 
   const isOpeningStockView = formType === 'openingStock' && Boolean(editingData?.readOnly);
   const isOpeningStockEdit = formType === 'openingStock' && Boolean(editingData?.id) && !editingData?.readOnly;

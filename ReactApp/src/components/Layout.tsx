@@ -1,14 +1,11 @@
 import React, { useEffect } from 'react';
+import { Outlet } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import TopHeader from './TopHeader';
 import { useBranchStore } from '../stores/useBranchStore';
 import { useAuth } from '../contexts/AuthContext';
 
-interface LayoutProps {
-  children: React.ReactNode;
-}
-
-const Layout: React.FC<LayoutProps> = ({ children }) => {
+const Layout: React.FC = () => {
   const fetchBranches = useBranchStore((state) => state.fetchBranches);
   const { selectedBranchId } = useAuth();
 
@@ -26,7 +23,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
       <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
         <TopHeader />
         <main key={selectedBranchId ?? 'none'} className="flex-1 min-h-0 overflow-auto p-6">
-          {children}
+          <Outlet />
         </main>
       </div>
     </div>

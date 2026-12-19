@@ -11,6 +11,7 @@ import { safeString } from '../../utils/safeValues';
 import { stockService, type StockBalance, type StockLedgerEntry, type StockLedgerType, getStockStatus, stockStatusBadgeVariant, stockStatusLabel, stockStatusQtyColor } from './stockService';
 import { warehouseService, type WarehouseItem } from '../warehouse/warehouseService';
 import { productService, type ProductListItem } from '../product/productService';
+import { useUnitVariantSettings } from '../../hooks/useUnitVariantSettings';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -87,6 +88,9 @@ type ViewMode = 'balances' | 'ledger';
 const StockLedgerPage: React.FC = () => {
   const { selectedBranchId } = useBranchWriteAccess();
   const hasBranchSelection = hasBranchContext(selectedBranchId);
+  const { variantFeatureEnabled } = useUnitVariantSettings(
+    selectedBranchId && selectedBranchId > 0 ? selectedBranchId : undefined
+  );
 
   const [viewMode, setViewMode] = useState<ViewMode>('balances');
   const [warehouses, setWarehouses] = useState<WarehouseItem[]>([]);
@@ -494,7 +498,7 @@ const StockLedgerPage: React.FC = () => {
         </div>
       ),
     },
-    ...(variantWise
+    ...(variantWise && variantFeatureEnabled
       ? [{
           key: 'variantName' as const,
           header: 'Variant',
@@ -536,7 +540,7 @@ const StockLedgerPage: React.FC = () => {
         );
       },
     },
-  ], [variantWise]);
+  ], [variantWise, variantFeatureEnabled]);
 
   // ── Render ───────────────────────────────────────────────────────────────
   return (
@@ -681,7 +685,7 @@ const StockLedgerPage: React.FC = () => {
               )}
             </div>
 
-            {viewMode === 'balances' && (
+            {viewMode === 'balances' && variantFeatureEnabled && (
               <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700">
                 <input
                   type="checkbox"

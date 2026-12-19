@@ -26,12 +26,15 @@ public class POSDbContext : DbContext
     public DbSet<UserBranch> UserBranches { get; set; } = null!;
     public DbSet<RolePermission> RolePermissions { get; set; } = null!;
     public DbSet<PermissionModule> PermissionModules { get; set; } = null!;
+    public DbSet<ModuleSetting> ModuleSettings { get; set; } = null!;
     public DbSet<ModuleForm> ModuleForms { get; set; } = null!;
     public DbSet<RoleFormPermission> RoleFormPermissions { get; set; } = null!;
     public DbSet<AppMenu> Menus { get; set; } = null!;
     public DbSet<MenuCategory> MenuCategories { get; set; } = null!;
     public DbSet<SubCategory> SubCategories { get; set; } = null!;
     public DbSet<Brand> Brands { get; set; } = null!;
+    public DbSet<MedicineCompany> MedicineCompanies { get; set; } = null!;
+    public DbSet<MedicineGeneric> MedicineGenerics { get; set; } = null!;
     public DbSet<MeasurementUnit> Units { get; set; } = null!;
     public DbSet<ProductSize> Sizes { get; set; } = null!;
     public DbSet<ProductColor> Colors { get; set; } = null!;
@@ -44,6 +47,8 @@ public class POSDbContext : DbContext
     public DbSet<MenuItemVariant> MenuItemVariants { get; set; } = null!;
     public DbSet<MenuItemAddon> MenuItemAddons { get; set; } = null!;
     public DbSet<Table> Tables { get; set; } = null!;
+    public DbSet<TableOrder> TableOrders { get; set; } = null!;
+    public DbSet<TableOrderItem> TableOrderItems { get; set; } = null!;
     public DbSet<Customer> Customers { get; set; } = null!;
     public DbSet<Order> Orders { get; set; } = null!;
     public DbSet<OrderItem> OrderItems { get; set; } = null!;
@@ -66,6 +71,13 @@ public class POSDbContext : DbContext
     public DbSet<PurchaseItem> PurchaseItems { get; set; } = null!;
     public DbSet<StockLedger> StockLedgerEntries { get; set; } = null!;
     public DbSet<LowStockAlert> LowStockAlerts { get; set; } = null!;
+    public DbSet<KitchenSection> KitchenSections { get; set; } = null!;
+    public DbSet<KitchenOrder> KitchenOrders { get; set; } = null!;
+    public DbSet<KitchenOrderItem> KitchenOrderItems { get; set; } = null!;
+    public DbSet<ProductBatch> ProductBatches { get; set; } = null!;
+    public DbSet<ProductTypeDefinition> ProductTypes { get; set; } = null!;
+    public DbSet<ProductRecipe> ProductRecipes { get; set; } = null!;
+    public DbSet<ProductRecipeDetail> ProductRecipeDetails { get; set; } = null!;
 
     // POS Sales module
     public DbSet<SaleInvoice> SaleInvoices { get; set; } = null!;
@@ -110,6 +122,7 @@ public class POSDbContext : DbContext
         modelBuilder.ApplyConfiguration(new UserBranchConfiguration());
         modelBuilder.ApplyConfiguration(new RolePermissionConfiguration());
         modelBuilder.ApplyConfiguration(new PermissionModuleConfiguration());
+        modelBuilder.ApplyConfiguration(new ModuleSettingConfiguration());
         modelBuilder.ApplyConfiguration(new ModuleFormConfiguration());
         modelBuilder.ApplyConfiguration(new RoleFormPermissionConfiguration());
         modelBuilder.ApplyConfiguration(new AppMenuConfiguration());
@@ -129,6 +142,8 @@ public class POSDbContext : DbContext
         modelBuilder.ApplyConfiguration(new MenuItemVariantConfiguration());
         modelBuilder.ApplyConfiguration(new MenuItemAddonConfiguration());
         modelBuilder.ApplyConfiguration(new TableConfiguration());
+        modelBuilder.ApplyConfiguration(new TableOrderConfiguration());
+        modelBuilder.ApplyConfiguration(new TableOrderItemConfiguration());
         modelBuilder.ApplyConfiguration(new CustomerConfiguration());
         modelBuilder.ApplyConfiguration(new OrderConfiguration());
         modelBuilder.ApplyConfiguration(new OrderItemConfiguration());
@@ -147,6 +162,13 @@ public class POSDbContext : DbContext
         modelBuilder.ApplyConfiguration(new StockAdjustmentConfiguration());
         modelBuilder.ApplyConfiguration(new StockAdjustmentLineConfiguration());
         modelBuilder.ApplyConfiguration(new PurchaseItemConfiguration());
+        modelBuilder.ApplyConfiguration(new KitchenSectionConfiguration());
+        modelBuilder.ApplyConfiguration(new KitchenOrderConfiguration());
+        modelBuilder.ApplyConfiguration(new KitchenOrderItemConfiguration());
+        modelBuilder.ApplyConfiguration(new ProductBatchConfiguration());
+        modelBuilder.ApplyConfiguration(new ProductTypeConfiguration());
+        modelBuilder.ApplyConfiguration(new ProductRecipeConfiguration());
+        modelBuilder.ApplyConfiguration(new ProductRecipeDetailConfiguration());
         modelBuilder.ApplyConfiguration(new StockLedgerConfiguration());
         modelBuilder.ApplyConfiguration(new SaleInvoiceConfiguration());
         modelBuilder.ApplyConfiguration(new SaleInvoiceItemConfiguration());
@@ -286,11 +308,11 @@ public class POSDbContext : DbContext
 
         var roles = new[]
         {
-            new Role { Id = 1, Name = RoleNames.SystemAdmin, Description = "Full system access", Permissions = "all", IsActive = true, CreatedDate = seedDate, UpdatedDate = null },
-            new Role { Id = 2, Name = RoleNames.SuperAdmin, Description = "All branches access", Permissions = "all", IsActive = true, CreatedDate = seedDate, UpdatedDate = null },
-            new Role { Id = 3, Name = RoleNames.Admin, Description = "Branch-level management", Permissions = "branch_admin", IsActive = true, CreatedDate = seedDate, UpdatedDate = null },
-            new Role { Id = 4, Name = RoleNames.Manager, Description = "Operations control", Permissions = "operations", IsActive = true, CreatedDate = seedDate, UpdatedDate = null },
-            new Role { Id = 5, Name = RoleNames.Cashier, Description = "POS billing access", Permissions = "pos", IsActive = true, CreatedDate = seedDate, UpdatedDate = null }
+            new Role { Id = 1, Name = RoleNames.SystemAdmin, Description = "Full system access", Permissions = "all", IsActive = true, CreatedAt = seedDate, CreatedBy = SeedDefaults.SeedUserId, UpdatedAt = null },
+            new Role { Id = 2, Name = RoleNames.SuperAdmin, Description = "All branches access", Permissions = "all", IsActive = true, CreatedAt = seedDate, CreatedBy = SeedDefaults.SeedUserId, UpdatedAt = null },
+            new Role { Id = 3, Name = RoleNames.Admin, Description = "Branch-level management", Permissions = "branch_admin", IsActive = true, CreatedAt = seedDate, CreatedBy = SeedDefaults.SeedUserId, UpdatedAt = null },
+            new Role { Id = 4, Name = RoleNames.Manager, Description = "Operations control", Permissions = "operations", IsActive = true, CreatedAt = seedDate, CreatedBy = SeedDefaults.SeedUserId, UpdatedAt = null },
+            new Role { Id = 5, Name = RoleNames.Cashier, Description = "POS billing access", Permissions = "pos", IsActive = true, CreatedAt = seedDate, CreatedBy = SeedDefaults.SeedUserId, UpdatedAt = null }
         };
 
         modelBuilder.Entity<Role>().HasData(roles);
@@ -327,6 +349,7 @@ public class POSDbContext : DbContext
     {
         ApplyTenantAssignments();
         ApplySoftDelete();
+        ApplyAuditInfo();
         return base.SaveChanges();
     }
 
@@ -334,11 +357,14 @@ public class POSDbContext : DbContext
     {
         ApplyTenantAssignments();
         ApplySoftDelete();
+        ApplyAuditInfo();
         return base.SaveChangesAsync(cancellationToken);
     }
 
     private void ApplySoftDelete()
     {
+        var now = DateTime.UtcNow;
+
         foreach (var entry in ChangeTracker.Entries<BaseEntity>())
         {
             if (entry.State != EntityState.Deleted)
@@ -346,10 +372,9 @@ public class POSDbContext : DbContext
 
             entry.State = EntityState.Modified;
             entry.Entity.IsDeleted = true;
-            entry.Entity.ModifiedAt = DateTime.UtcNow;
 
             if (entry.Entity is User user)
-                user.DeletedAt = DateTime.UtcNow;
+                user.DeletedAt = now;
         }
 
         foreach (var entry in ChangeTracker.Entries<Role>())
@@ -359,38 +384,146 @@ public class POSDbContext : DbContext
 
             entry.State = EntityState.Modified;
             entry.Entity.IsDeleted = true;
-            entry.Entity.UpdatedDate = DateTime.UtcNow;
         }
+
+        foreach (var entry in ChangeTracker.Entries<PermissionModule>())
+        {
+            if (entry.State != EntityState.Deleted)
+                continue;
+
+            entry.State = EntityState.Modified;
+            entry.Entity.IsDeleted = true;
+        }
+
+        foreach (var entry in ChangeTracker.Entries<ModuleForm>())
+        {
+            if (entry.State != EntityState.Deleted)
+                continue;
+
+            entry.State = EntityState.Modified;
+            entry.Entity.IsDeleted = true;
+        }
+
+        foreach (var entry in ChangeTracker.Entries<RolePermission>())
+        {
+            if (entry.State != EntityState.Deleted)
+                continue;
+
+            entry.State = EntityState.Modified;
+            entry.Entity.IsDeleted = true;
+        }
+
+        foreach (var entry in ChangeTracker.Entries<RoleFormPermission>())
+        {
+            if (entry.State != EntityState.Deleted)
+                continue;
+
+            entry.State = EntityState.Modified;
+            entry.Entity.IsDeleted = true;
+        }
+
+        foreach (var entry in ChangeTracker.Entries<GlAccount>())
+        {
+            if (entry.State != EntityState.Deleted)
+                continue;
+
+            entry.State = EntityState.Modified;
+            entry.Entity.IsDeleted = true;
+        }
+    }
+
+    /// <summary>
+    /// Centralized audit for any tracked entity that exposes the standard columns.
+    /// Insert: set Created*; clear Updated*. Update: set Updated*; lock Created*.
+    /// </summary>
+    private void ApplyAuditInfo()
+    {
+        var now = DateTime.UtcNow;
+
+        foreach (var entry in ChangeTracker.Entries())
+        {
+            if (entry.State is not (EntityState.Added or EntityState.Modified))
+                continue;
+
+            var createdAt = entry.Properties.FirstOrDefault(p => p.Metadata.Name == "CreatedAt");
+            var createdBy = entry.Properties.FirstOrDefault(p => p.Metadata.Name == "CreatedBy");
+            var updatedAt = entry.Properties.FirstOrDefault(p => p.Metadata.Name == "UpdatedAt");
+            var updatedBy = entry.Properties.FirstOrDefault(p => p.Metadata.Name == "UpdatedBy");
+
+            if (createdAt is null && createdBy is null && updatedAt is null && updatedBy is null)
+                continue;
+
+            if (entry.State == EntityState.Added)
+            {
+                if (createdAt is not null)
+                    createdAt.CurrentValue = now;
+
+                if (createdBy is not null)
+                {
+                    var existing = createdBy.CurrentValue is int i ? i : 0;
+                    createdBy.CurrentValue = ResolveAuditUserId(existing);
+                }
+
+                if (updatedAt is not null)
+                    updatedAt.CurrentValue = null;
+
+                if (updatedBy is not null)
+                    updatedBy.CurrentValue = null;
+            }
+            else
+            {
+                if (updatedAt is not null)
+                    updatedAt.CurrentValue = now;
+
+                if (updatedBy is not null)
+                {
+                    var existing = updatedBy.CurrentValue is int i ? i : 0;
+                    updatedBy.CurrentValue = ResolveAuditUserId(existing);
+                }
+
+                if (createdAt is not null)
+                    createdAt.IsModified = false;
+
+                if (createdBy is not null)
+                    createdBy.IsModified = false;
+            }
+        }
+    }
+
+    private int ResolveAuditUserId(int existingUserId)
+    {
+        if (_tenantContext.UserId is int uid && uid > 0)
+            return uid;
+
+        if (existingUserId > 0)
+            return existingUserId;
+
+        // Startup seed / background jobs without JWT — system seed user only.
+        if (SeedDefaults.SeedUserId > 0)
+            return SeedDefaults.SeedUserId;
+
+        throw new InvalidOperationException(
+            "Audit user id is required. Insert/update is not allowed without a logged-in user.");
     }
 
     private void ApplyTenantAssignments()
     {
         var businessId = _tenantContext.BusinessId ?? 1;
         var branchId = _tenantContext.BranchId ?? 1;
-        var userId = _tenantContext.UserId;
 
         foreach (var entry in ChangeTracker.Entries<BaseEntity>())
         {
             if (entry.Entity is Business or User)
                 continue;
 
-            if (entry.State == EntityState.Added)
-            {
-                if (entry.Entity.BusinessId <= 0)
-                    entry.Entity.BusinessId = businessId;
+            if (entry.State != EntityState.Added)
+                continue;
 
-                if (entry.Entity is not Branch && entry.Entity.BranchId <= 0)
-                    entry.Entity.BranchId = branchId;
+            if (entry.Entity.BusinessId <= 0)
+                entry.Entity.BusinessId = businessId;
 
-                if (userId.HasValue && entry.Entity.CreatedBy == null)
-                    entry.Entity.CreatedBy = userId.Value;
-            }
-            else if (entry.State == EntityState.Modified)
-            {
-                entry.Entity.ModifiedAt = DateTime.UtcNow;
-                if (userId.HasValue)
-                    entry.Entity.ModifiedBy = userId.Value;
-            }
+            if (entry.Entity is not Branch && entry.Entity.BranchId <= 0)
+                entry.Entity.BranchId = branchId;
         }
 
         foreach (var entry in ChangeTracker.Entries<User>())
@@ -407,9 +540,6 @@ public class POSDbContext : DbContext
                 if (tenantBranchId > 0)
                     entry.Entity.BranchId = tenantBranchId;
             }
-
-            if (userId.HasValue && entry.Entity.CreatedBy == null)
-                entry.Entity.CreatedBy = userId.Value;
         }
     }
 
@@ -418,7 +548,7 @@ public class POSDbContext : DbContext
         var parameter = Expression.Parameter(clrType, "e");
         var businessProperty = Expression.Property(parameter, nameof(BaseEntity.BusinessId));
         var isDeletedProperty = Expression.Property(parameter, nameof(BaseEntity.IsDeleted));
-        // Using new property names (CreatedAt, ModifiedAt, CreatedBy, ModifiedBy)
+        // Using new property names (CreatedAt, UpdatedAt, CreatedBy, UpdatedBy)
         var notDeleted = Expression.Equal(isDeletedProperty, Expression.Constant(false));
 
         var isSuperAdmin = _tenantContext.IsMasterUser || _tenantContext.IsSuperAdmin;

@@ -1,6 +1,7 @@
 using POSSystem.Application.Auth.Interfaces;
 using POSSystem.Application.Common.Constants;
 using POSSystem.Application.Interfaces;
+using POSSystem.Application.ModuleSettings.Interfaces;
 using POSSystem.Domain;
 
 namespace POSSystem.Application.Auth.Services;
@@ -9,19 +10,51 @@ public class FeaturePermissionService : IFeaturePermissionService
 {
     private readonly ITenantContext _tenantContext;
     private readonly IPermissionService _permissionService;
+    private readonly IModuleSettingService _moduleSettings;
     private IReadOnlySet<string>? _requestCache;
 
-    public FeaturePermissionService(ITenantContext tenantContext, IPermissionService permissionService)
+    public FeaturePermissionService(
+        ITenantContext tenantContext,
+        IPermissionService permissionService,
+        IModuleSettingService moduleSettings)
     {
         _tenantContext = tenantContext;
         _permissionService = permissionService;
+        _moduleSettings = moduleSettings;
     }
 
-    public Task<bool> IsUnitEnabledAsync() => IsEnabledAsync(PermissionFeatureKeys.UnitEnable);
+    public async Task<bool> IsUnitEnabledAsync()
+    {
+        if (!await IsEnabledAsync(PermissionFeatureKeys.UnitEnable))
+            return false;
 
-    public Task<bool> IsVariantEnabledAsync() => IsEnabledAsync(PermissionFeatureKeys.VariantEnable);
+        return await _moduleSettings.GetBool(
+            ModuleSettingKeys.Product,
+            ModuleSettingKeys.ProductSettings.EnableMultiUnit,
+            _tenantContext.BranchId);
+    }
 
-    public Task<bool> IsStockEnabledAsync() => IsEnabledAsync(PermissionFeatureKeys.StockEnable);
+    public async Task<bool> IsVariantEnabledAsync()
+    {
+        if (!await IsEnabledAsync(PermissionFeatureKeys.VariantEnable))
+            return false;
+
+        return await _moduleSettings.GetBool(
+            ModuleSettingKeys.Product,
+            ModuleSettingKeys.ProductSettings.EnableVariants,
+            _tenantContext.BranchId);
+    }
+
+    public async Task<bool> IsStockEnabledAsync()
+    {
+        if (!await IsEnabledAsync(PermissionFeatureKeys.StockEnable))
+            return false;
+
+        return await _moduleSettings.GetBool(
+            ModuleSettingKeys.Product,
+            ModuleSettingKeys.ProductSettings.EnableStockTracking,
+            _tenantContext.BranchId);
+    }
 
     public Task<bool> IsBarcodeEnabledAsync() => IsEnabledAsync(PermissionFeatureKeys.BarcodeEnable);
 

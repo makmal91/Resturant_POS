@@ -452,7 +452,7 @@ public class DashboardController : ControllerBase
             recentUsersQuery = recentUsersQuery.Where(u => u.UserBranches.Any(ub => ub.BranchId == branch));
 
         var recentUsers = await recentUsersQuery
-            .OrderByDescending(u => u.ModifiedAt ?? u.CreatedAt)
+            .OrderByDescending(u => u.UpdatedAt ?? u.CreatedAt)
             .Take(RecentLimit)
             .Select(u => new RecentUserDto
             {
@@ -461,7 +461,7 @@ public class DashboardController : ControllerBase
                 Username     = u.Username,
                 RoleName     = u.Role.Name,
                 IsActive     = u.IsActive,
-                LastActivity = u.ModifiedAt ?? u.CreatedAt,
+                LastActivity = u.UpdatedAt ?? u.CreatedAt,
             })
             .ToListAsync();
 

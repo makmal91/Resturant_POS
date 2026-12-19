@@ -28,7 +28,11 @@ public class ProductRepository : IProductRepository
             .Include(p => p.Category)
             .Include(p => p.SubCategory)
             .Include(p => p.Brand)
+            .Include(p => p.Company)
+            .Include(p => p.Generic)
             .Include(p => p.Branch)
+            .Include(p => p.ProductTypeDefinition)
+            .Include(p => p.Units.Where(u => !u.IsDeleted))
             .Include(p => p.Barcodes)
             .Include(p => p.Images)
             .Where(p => !p.IsDeleted && p.BusinessId == request.BusinessId);
@@ -73,7 +77,7 @@ public class ProductRepository : IProductRepository
             "status" => descending ? query.OrderByDescending(p => p.Status) : query.OrderBy(p => p.Status),
             "branchname" => descending ? query.OrderByDescending(p => p.Branch!.Name) : query.OrderBy(p => p.Branch!.Name),
             "id" => descending ? query.OrderByDescending(p => p.Id) : query.OrderBy(p => p.Id),
-            "createdat" or "createddate" => descending ? query.OrderByDescending(p => p.CreatedAt) : query.OrderBy(p => p.CreatedAt),
+            "createdat" or "CreatedAt" => descending ? query.OrderByDescending(p => p.CreatedAt) : query.OrderBy(p => p.CreatedAt),
             _ => descending ? query.OrderByDescending(p => p.ProductName) : query.OrderBy(p => p.ProductName),
         };
 
@@ -98,6 +102,10 @@ public class ProductRepository : IProductRepository
             .Include(p => p.Category)
             .Include(p => p.SubCategory)
             .Include(p => p.Brand)
+            .Include(p => p.Company)
+            .Include(p => p.Generic)
+            .Include(p => p.KitchenSection)
+            .Include(p => p.ProductTypeDefinition)
             .Include(p => p.Branch)
             .Include(p => p.Units.Where(u => !u.IsDeleted))
             .Include(p => p.Variants.Where(v => !v.IsDeleted))

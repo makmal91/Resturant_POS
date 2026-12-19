@@ -84,6 +84,9 @@ public class StockAdjustmentService : IStockAdjustmentService
 
     public async Task<StockAdjustmentDetailDto> CreateAsync(CreateStockAdjustmentDto dto)
     {
+        if (!await _featurePermission.IsStockEnabledAsync())
+            throw new InvalidOperationException("Stock tracking is disabled. Stock Adjustment is not available.");
+
         ValidateWriteDto(dto);
 
         StockAdjustmentEntity? created = null;
@@ -110,7 +113,6 @@ public class StockAdjustmentService : IStockAdjustmentService
                 TotalAmount = total,
                 BusinessId = dto.BusinessId,
                 BranchId = dto.BranchId,
-                CreatedBy = dto.CreatedBy,
                 Lines = lines
             };
 
@@ -156,8 +158,6 @@ public class StockAdjustmentService : IStockAdjustmentService
             foreach (var line in entity.Lines.Where(l => !l.IsDeleted))
             {
                 line.IsDeleted = true;
-                line.ModifiedAt = DateTime.UtcNow;
-                line.ModifiedBy = dto.ModifiedBy;
             }
 
             var createDto = new CreateStockAdjustmentDto
@@ -168,7 +168,6 @@ public class StockAdjustmentService : IStockAdjustmentService
                 AdjustmentTypeId = dto.AdjustmentTypeId,
                 AdjustmentDate = dto.AdjustmentDate,
                 Remarks = dto.Remarks,
-                CreatedBy = dto.ModifiedBy,
                 Lines = dto.Lines
             };
 
@@ -182,8 +181,6 @@ public class StockAdjustmentService : IStockAdjustmentService
             entity.AdjustmentTypeId = dto.AdjustmentTypeId;
             entity.Remarks = dto.Remarks?.Trim();
             entity.TotalAmount = total;
-            entity.ModifiedAt = DateTime.UtcNow;
-            entity.ModifiedBy = dto.ModifiedBy;
 
             foreach (var line in newLines)
             {
@@ -285,8 +282,8 @@ public class StockAdjustmentService : IStockAdjustmentService
             entity.IsReversed = true;
             entity.ReversedAt = DateTime.UtcNow;
             entity.ReversedBy = userId;
-            entity.ModifiedAt = DateTime.UtcNow;
-            entity.ModifiedBy = userId;
+            entity.UpdatedAt = DateTime.UtcNow;
+            entity.UpdatedBy = userId;
 
             if (markDeleted)
                 entity.IsDeleted = true;
@@ -392,7 +389,6 @@ public class StockAdjustmentService : IStockAdjustmentService
                 TotalCost = totalCost,
                 BusinessId = businessId,
                 BranchId = branchId,
-                CreatedBy = dto.CreatedBy
             });
         }
 

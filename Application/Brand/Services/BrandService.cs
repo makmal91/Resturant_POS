@@ -157,9 +157,9 @@ public class BrandService : IBrandService
             BranchId = brand.BranchId,
             BranchName = brand.Branch?.Name ?? string.Empty,
             CreatedAt = brand.CreatedAt,
-            ModifiedAt = brand.ModifiedAt,
+            UpdatedAt = brand.UpdatedAt,
             CreatedBy = brand.CreatedBy,
-            ModifiedBy = brand.ModifiedBy
+            UpdatedBy = brand.UpdatedBy
         };
     }
 

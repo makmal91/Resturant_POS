@@ -3,8 +3,7 @@ import { FormButton, FormInput, FormSelect, FormTextarea } from './index';
 import CodeFieldWithGenerate from './CodeFieldWithGenerate';
 import { CODE_MODULES } from '../../services/codeGeneratorService';
 import { useFormBranchId } from '../../hooks/useFormBranchId';
-import { useHasFeature } from '../../hooks/useFeature';
-import { FEATURE_KEYS } from '../../types/featurePermissions';
+import { useUnitVariantSettings } from '../../hooks/useUnitVariantSettings';
 import apiClient from '../../services/api';
 import { stockService } from '../../modules/stock/stockService';
 import { safeString } from '../../utils/safeValues';
@@ -193,8 +192,9 @@ const StockTransferForm: React.FC<StockTransferFormProps> = ({
   const isViewMode = Boolean(initialData?.readOnly);
   const isEditMode = Boolean(initialData?.id) && !isViewMode;
   const { branchId: resolvedBranchId, branchError } = useFormBranchId(initialData?.branchId);
-  const variantFeatureEnabled = useHasFeature(FEATURE_KEYS.VARIANT);
-  const unitFeatureEnabled = useHasFeature(FEATURE_KEYS.UNIT);
+  const { unitFeatureEnabled, variantFeatureEnabled } = useUnitVariantSettings(
+    resolvedBranchId > 0 ? resolvedBranchId : undefined
+  );
 
   const initialBaseQtyByLine = useMemo(() => {
     const map = new Map<string, number>();

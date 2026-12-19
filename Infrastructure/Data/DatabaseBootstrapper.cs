@@ -97,6 +97,7 @@ public static class DatabaseBootstrapper
     {
         var modules = new (string Name, Func<POSDbContext, ILogger, Task> Apply)[]
         {
+            ("AuditColumns", AuditColumnStandardizer.EnsureStandardAuditColumnsAsync),
             ("Core", CoreDatabaseInitializer.EnsureSchemaAsync),
             ("UserManagement", UserManagementDatabaseInitializer.EnsureSchemaAsync),
             ("PermissionModule", PermissionModuleDatabaseInitializer.EnsureSchemaAsync),
@@ -111,6 +112,10 @@ public static class DatabaseBootstrapper
             ("SaleInvoice", SaleInvoiceInitializer.EnsureSchemaAsync),
             ("Customer", CustomerInitializer.EnsureSchemaAsync),
             ("CodeSequence", CodeSequenceDatabaseInitializer.EnsureSchemaAsync),
+            ("ModuleSettings", ModuleSettingsDatabaseInitializer.EnsureSchemaAsync),
+            ("MedicalRestaurant", MedicalRestaurantDatabaseInitializer.EnsureSchemaAsync),
+            ("ProductTypeRecipe", ProductTypeRecipeDatabaseInitializer.EnsureSchemaAsync),
+            ("TableManagement", TableManagementDatabaseInitializer.EnsureSchemaAsync),
             ("CashFlow", CashFlowDatabaseInitializer.EnsureSchemaAsync),
             ("PartyLedger", PartyLedgerInitializer.EnsureSchemaAsync),
             ("InvoicePayment", InvoicePaymentInitializer.EnsureSchemaAsync),
@@ -122,6 +127,8 @@ public static class DatabaseBootstrapper
                 await PosRegisterDatabaseInitializer.SeedDefaultRegistersAsync(ctx, log);
             }),
             ("MasterData", MasterDataDatabaseInitializer.EnsureSchemaAsync),
+            // Re-run after CREATE TABLE patches so new tables also get standard names.
+            ("AuditColumnsFinalize", AuditColumnStandardizer.EnsureStandardAuditColumnsAsync),
         };
 
         logger.LogInformation("Applying runtime schema patches ({ModuleCount} modules)...", modules.Length);

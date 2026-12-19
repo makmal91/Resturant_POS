@@ -4,6 +4,9 @@ using POSSystem.Application.Common.Constants;
 using POSSystem.Application.Common.DTOs;
 using POSSystem.Application.Common.Helpers;
 using POSSystem.Application.Common.Interfaces;
+using POSSystem.Application.Medical.DTOs;
+using POSSystem.Application.Medical.Interfaces;
+using POSSystem.Application.ModuleSettings.Interfaces;
 using POSSystem.Application.Payments.DTOs;
 using POSSystem.Application.Payments.Interfaces;
 using POSSystem.Application.Product.Interfaces;
@@ -25,6 +28,8 @@ public class PurchaseService : IPurchaseService
     private readonly ICodeGeneratorService _codeGenerator;
     private readonly IFeaturePermissionService _featurePermission;
     private readonly IAccountingIntegrationService _accountingIntegration;
+    private readonly IModuleSettingService _moduleSettings;
+    private readonly IMedicalBatchService _medicalBatchService;
 
     public PurchaseService(
         IPurchaseRepository purchaseRepository,
@@ -34,7 +39,9 @@ public class PurchaseService : IPurchaseService
         IInvoicePaymentService invoicePaymentService,
         ICodeGeneratorService codeGenerator,
         IFeaturePermissionService featurePermission,
-        IAccountingIntegrationService accountingIntegration)
+        IAccountingIntegrationService accountingIntegration,
+        IModuleSettingService moduleSettings,
+        IMedicalBatchService medicalBatchService)
     {
         _purchaseRepository = purchaseRepository;
         _productRepository = productRepository;
@@ -44,6 +51,8 @@ public class PurchaseService : IPurchaseService
         _codeGenerator = codeGenerator;
         _featurePermission = featurePermission;
         _accountingIntegration = accountingIntegration;
+        _moduleSettings = moduleSettings;
+        _medicalBatchService = medicalBatchService;
     }
 
     public async Task<PagedResultDto<PurchaseDto>> GetPurchasesPagedAsync(
@@ -148,6 +157,10 @@ public class PurchaseService : IPurchaseService
             await _stockLedgerRepository.AddRangeAsync(reversals);
         }
 
+        List<PurchaseItem>? previousPostedItems = null;
+        if (wasPosted && stockEnabled)
+            previousPostedItems = entity.Items.Where(i => !i.IsDeleted).ToList();
+
         entity.InvoiceNo    = dto.InvoiceNo.Trim();
         entity.SupplierId   = dto.SupplierId;
         entity.WarehouseId  = dto.WarehouseId;
@@ -174,6 +187,28 @@ public class PurchaseService : IPurchaseService
         await _purchaseRepository.SaveChangesAsync();
         if (wasPosted && stockEnabled)
             await _stockLedgerRepository.SaveChangesAsync();
+
+        if (wasPosted && stockEnabled)
+        {
+            if (previousPostedItems != null && previousPostedItems.Count > 0)
+            {
+                try
+                {
+                    await _medicalBatchService.AdjustStockAsync(
+                        dto.BusinessId,
+                        dto.BranchId,
+                        entity.WarehouseId,
+                        previousPostedItems
+                            .Where(i => !string.IsNullOrWhiteSpace(i.BatchNo))
+                            .Select(i => (i.BatchNo!.Trim(), i.ProductId, i.VariantId, -i.BaseQuantity))
+                            .ToList());
+                }
+                catch { /* best-effort */ }
+            }
+
+            var newItems = entity.Items.Where(i => !i.IsDeleted).ToList();
+            await UpsertPurchaseBatchesAsync(entity, newItems);
+        }
 
         if (wasPosted && stockEnabled)
         {
@@ -205,6 +240,11 @@ public class PurchaseService : IPurchaseService
             throw new InvalidOperationException("Cannot post a purchase with no items.");
 
         var activeItems = entity.Items.Where(i => !i.IsDeleted).ToList();
+        if (activeItems.Any(i => i.CostPrice <= 0 || i.TotalCost <= 0))
+            throw new InvalidOperationException("Cannot post a purchase with zero-cost items.");
+        if (entity.TotalAmount <= 0)
+            throw new InvalidOperationException("Cannot post a purchase with zero total amount.");
+
         var stockEnabled = await _featurePermission.IsStockEnabledAsync();
 
         await _stockLedgerRepository.RunInSerializableTransactionAsync(async () =>
@@ -231,6 +271,9 @@ public class PurchaseService : IPurchaseService
             entity.TotalAmount = activeItems.Sum(i => i.TotalCost);
             entity.Status = PurchaseStatus.Posted;
             await _purchaseRepository.SaveChangesAsync();
+
+            if (stockEnabled)
+                await UpsertPurchaseBatchesAsync(entity, activeItems);
 
             await _accountingIntegration.PostPurchaseAsync(entity, stockEnabled);
         });
@@ -272,6 +315,8 @@ public class PurchaseService : IPurchaseService
             if (item.ProductId <= 0) throw new InvalidOperationException("ProductId is required for all items.");
             if (item.UnitId <= 0) throw new InvalidOperationException("UnitId is required for all items.");
             if (item.Quantity <= 0) throw new InvalidOperationException("Quantity must be greater than zero.");
+            if (item.CostPrice < 0)
+                throw new InvalidOperationException("Cost price cannot be negative.");
         }
     }
 
@@ -280,6 +325,26 @@ public class PurchaseService : IPurchaseService
     {
         var unitEnabled = await _featurePermission.IsUnitEnabledAsync();
         var variantEnabled = await _featurePermission.IsVariantEnabledAsync();
+        var stockEnabled = await _featurePermission.IsStockEnabledAsync();
+
+        // Medical purchase rules — only when stock tracking + Medical module are enabled.
+        var medicalEnabled = stockEnabled && await _moduleSettings.GetBool(
+            ModuleSettingKeys.Medical,
+            ModuleSettingKeys.MedicalSettings.IsMedicalEnabled,
+            branchId);
+        var expiryRequired = medicalEnabled && await _moduleSettings.GetBool(
+            ModuleSettingKeys.Medical,
+            ModuleSettingKeys.MedicalSettings.EnableExpiryTracking,
+            branchId);
+        var batchRequired = medicalEnabled && await _moduleSettings.GetBool(
+            ModuleSettingKeys.Medical,
+            ModuleSettingKeys.MedicalSettings.EnableBatchTracking,
+            branchId);
+        var mrpEnabled = medicalEnabled && await _moduleSettings.GetBool(
+            ModuleSettingKeys.Medical,
+            ModuleSettingKeys.MedicalSettings.EnableMRP,
+            branchId);
+
         var productCache = new Dictionary<int, Domain.Product>();
         decimal total = 0;
 
@@ -290,6 +355,22 @@ public class PurchaseService : IPurchaseService
                 product = await _productRepository.GetByIdAsync(i.ProductId, businessId, branchId)
                     ?? throw new InvalidOperationException($"Product {i.ProductId} not found.");
                 productCache[i.ProductId] = product;
+            }
+
+            if (medicalEnabled)
+            {
+                var requireBatch = batchRequired && product.HasBatch;
+                var requireExpiry = expiryRequired && product.HasExpiry;
+
+                if (requireBatch && string.IsNullOrWhiteSpace(i.BatchNo))
+                    throw new InvalidOperationException(
+                        $"Batch number is required for '{product.ProductName}'.");
+                if (requireExpiry && !i.ExpiryDate.HasValue)
+                    throw new InvalidOperationException(
+                        $"Expiry date is required for '{product.ProductName}'.");
+                if (requireExpiry && i.ExpiryDate.HasValue && i.ExpiryDate.Value.Date < DateTime.UtcNow.Date)
+                    throw new InvalidOperationException(
+                        $"Cannot purchase expired batch '{i.BatchNo?.Trim()}' for '{product.ProductName}' (expired {i.ExpiryDate:yyyy-MM-dd}).");
             }
 
             var unit = unitEnabled
@@ -310,7 +391,30 @@ public class PurchaseService : IPurchaseService
                 (variant, variantId) = ResolveProductVariant(product, i.VariantId);
 
             var conversionFactor = unitEnabled ? unit.ConversionFactor : 1m;
-            var costPrice = ResolveUnitCostPrice(product, unit, variant);
+
+            // MRP is entered in the selected purchase unit; must be > 0 when provided.
+            if (i.MRP.HasValue)
+            {
+                if (i.MRP.Value < 0)
+                    throw new InvalidOperationException(
+                        $"MRP cannot be negative for '{product.ProductName}'.");
+                if (mrpEnabled && i.MRP.Value == 0 && !string.IsNullOrWhiteSpace(i.BatchNo))
+                    throw new InvalidOperationException(
+                        $"MRP must be greater than zero for '{product.ProductName}'.");
+                if (conversionFactor <= 0)
+                    throw new InvalidOperationException(
+                        $"ConversionFactor must be greater than zero to convert MRP for '{product.ProductName}'.");
+            }
+
+            // Prefer invoice line cost when provided; otherwise fall back to product/unit master.
+            var costPrice = i.CostPrice > 0
+                ? i.CostPrice
+                : ResolveUnitCostPrice(product, unit, variant);
+
+            if (costPrice <= 0)
+                throw new InvalidOperationException(
+                    $"Cost price must be greater than zero for '{product.ProductName}'.");
+
             var baseQty = unitEnabled
                 ? UnitConversionHelper.ToBaseQuantity(i.Quantity, conversionFactor)
                 : i.Quantity;
@@ -327,10 +431,16 @@ public class PurchaseService : IPurchaseService
                 BaseQuantity = baseQty,
                 CostPrice = costPrice,
                 TotalCost = totalCost,
+                BatchNo = string.IsNullOrWhiteSpace(i.BatchNo) ? null : i.BatchNo.Trim(),
+                ExpiryDate = i.ExpiryDate,
+                MRP = i.MRP,
                 BusinessId = businessId,
                 BranchId = branchId
             });
         }
+
+        if (total <= 0)
+            throw new InvalidOperationException("Purchase total must be greater than zero.");
 
         purchase.TotalAmount = total;
     }
@@ -370,6 +480,28 @@ public class PurchaseService : IPurchaseService
         var perBaseCost = variant?.CostPriceOverride ?? product.CostPrice;
         var factor = unit.IsBaseUnit ? 1m : (unit.ConversionFactor > 0 ? unit.ConversionFactor : 1m);
         return perBaseCost * factor;
+    }
+
+    private async Task UpsertPurchaseBatchesAsync(Domain.Purchase entity, List<PurchaseItem> activeItems)
+    {
+        await _medicalBatchService.UpsertStockAsync(
+            entity.BusinessId,
+            entity.BranchId,
+            entity.WarehouseId,
+            activeItems
+                .Where(i => !string.IsNullOrWhiteSpace(i.BatchNo))
+                .Select(i => new PurchaseBatchIntakeLine
+                {
+                    ProductId = i.ProductId,
+                    VariantId = i.VariantId,
+                    BatchNo = i.BatchNo!.Trim(),
+                    ExpiryDate = i.ExpiryDate,
+                    PurchaseRate = i.CostPrice,
+                    // Persist MRPBase: user enters MRP in the purchase unit → divide by factor.
+                    SaleRate = UnitConversionHelper.ToBaseMrp(i.MRP ?? 0, i.ConversionFactor),
+                    QtyInBase = i.BaseQuantity > 0 ? i.BaseQuantity : i.Quantity
+                })
+                .ToList());
     }
 
     private static StockLedger CreatePurchaseStockLedgerEntry(
@@ -447,6 +579,23 @@ public class PurchaseService : IPurchaseService
         await _purchaseRepository.SaveChangesAsync();
         await _stockLedgerRepository.SaveChangesAsync();
 
+        try
+        {
+            var activeItems = entity.Items.Where(i => !i.IsDeleted).ToList();
+            await _medicalBatchService.AdjustStockAsync(
+                dto.BusinessId,
+                dto.BranchId,
+                entity.WarehouseId,
+                activeItems
+                    .Where(i => !string.IsNullOrWhiteSpace(i.BatchNo))
+                    .Select(i => (i.BatchNo!.Trim(), i.ProductId, i.VariantId, -i.BaseQuantity))
+                    .ToList());
+        }
+        catch
+        {
+            // Batch reverse is best-effort with ledger void.
+        }
+
         await _lowStockAlertService.EvaluateAfterStockChangeAsync(
             dto.BusinessId,
             dto.BranchId,
@@ -511,7 +660,7 @@ public class PurchaseService : IPurchaseService
         Notes = p.Notes,
         ItemCount    = p.Items.Count(i => !i.IsDeleted),
         CreatedAt    = p.CreatedAt,
-        ModifiedAt   = p.ModifiedAt,
+        UpdatedAt   = p.UpdatedAt,
         VoidedAt     = p.VoidedAt,
         VoidedByName = p.VoidedByName
     };
@@ -536,7 +685,7 @@ public class PurchaseService : IPurchaseService
         Notes        = p.Notes,
         ItemCount    = p.Items.Count(i => !i.IsDeleted),
         CreatedAt    = p.CreatedAt,
-        ModifiedAt   = p.ModifiedAt,
+        UpdatedAt   = p.UpdatedAt,
         VoidedAt     = p.VoidedAt,
         VoidedByName = p.VoidedByName,
         Items = p.Items
@@ -554,7 +703,10 @@ public class PurchaseService : IPurchaseService
                 ConversionFactor = i.ConversionFactor,
                 BaseQuantity = i.BaseQuantity,
                 CostPrice = i.CostPrice,
-                TotalCost = i.TotalCost
+                TotalCost = i.TotalCost,
+                BatchNo = i.BatchNo,
+                ExpiryDate = i.ExpiryDate,
+                MRP = i.MRP
             }).ToList(),
         Payments = payments
     };

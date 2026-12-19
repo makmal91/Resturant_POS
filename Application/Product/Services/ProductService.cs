@@ -95,7 +95,17 @@ public class ProductService : IProductService
             EnableLowStockAlert = dto.EnableLowStockAlert,
             LowStockAlertLevel = dto.EnableLowStockAlert ? dto.LowStockAlertLevel : null,
             OpeningStock = Math.Max(0, dto.OpeningStock),
-            OpeningStockVariantWise = dto.OpeningStockVariantWise && dto.IsVariantEnabled
+            OpeningStockVariantWise = dto.OpeningStockVariantWise && dto.IsVariantEnabled,
+            IsKitchenItem = dto.IsKitchenItem,
+            KitchenSectionId = dto.KitchenSectionId > 0 ? dto.KitchenSectionId : null,
+            PreparationTime = dto.PreparationTime,
+            ProductTypeId = dto.ProductTypeId is > 0 ? dto.ProductTypeId : null,
+            HasBatch = dto.HasBatch || dto.HasBatchTracking,
+            HasExpiry = dto.HasExpiry || dto.HasExpiryTracking,
+            HasRecipe = dto.HasRecipe,
+            MRP = dto.MRP is > 0 ? dto.MRP : null,
+            CompanyId = dto.CompanyId is > 0 ? dto.CompanyId : null,
+            GenericId = dto.GenericId is > 0 ? dto.GenericId : null
         };
 
         if (await _featurePermission.IsUnitEnabledAsync())
@@ -162,6 +172,16 @@ public class ProductService : IProductService
         product.AllowNegativeStock = dto.AllowNegativeStock;
         product.EnableLowStockAlert = dto.EnableLowStockAlert;
         product.LowStockAlertLevel = dto.EnableLowStockAlert ? dto.LowStockAlertLevel : null;
+        product.IsKitchenItem = dto.IsKitchenItem;
+        product.KitchenSectionId = dto.KitchenSectionId > 0 ? dto.KitchenSectionId : null;
+        product.PreparationTime = dto.PreparationTime;
+        product.ProductTypeId = dto.ProductTypeId is > 0 ? dto.ProductTypeId : null;
+        product.HasBatch = dto.HasBatch || dto.HasBatchTracking;
+        product.HasExpiry = dto.HasExpiry || dto.HasExpiryTracking;
+        product.HasRecipe = dto.HasRecipe;
+        product.MRP = dto.MRP is > 0 ? dto.MRP : null;
+        product.CompanyId = dto.CompanyId is > 0 ? dto.CompanyId : null;
+        product.GenericId = dto.GenericId is > 0 ? dto.GenericId : null;
 
         if (await _featurePermission.IsUnitEnabledAsync())
             await ReplaceUnitsAsync(product, dto.Units, dto.BusinessId, dto.BranchId);
@@ -861,7 +881,21 @@ public class ProductService : IProductService
             CostPrice = product.CostPrice,
             BaseUnitName = product.Units.FirstOrDefault(u => u.IsBaseUnit && !u.IsDeleted)?.UnitName
                 ?? product.BaseUnit?.UnitName
-                ?? string.Empty
+                ?? string.Empty,
+            ProductTypeId = product.ProductTypeId,
+            ProductTypeCode = product.ProductTypeDefinition?.Code,
+            ProductTypeName = product.ProductTypeDefinition?.Name,
+            IsRecipeRequired = product.HasRecipe || product.ProductTypeDefinition?.IsRecipeRequired == true,
+            IsBatchRequired = product.HasBatch || product.ProductTypeDefinition?.IsBatchRequired == true,
+            IsService = product.ProductTypeDefinition?.IsService == true,
+            HasBatch = product.HasBatch,
+            HasExpiry = product.HasExpiry,
+            HasRecipe = product.HasRecipe,
+            MRP = product.MRP,
+            CompanyId = product.CompanyId,
+            CompanyName = product.Company?.Name,
+            GenericId = product.GenericId,
+            GenericName = product.Generic?.Name
         };
     }
 
@@ -913,7 +947,25 @@ public class ProductService : IProductService
                 Quantity = e.QuantityInBaseUnit,
                 UnitPrice = e.UnitPrice,
                 TotalAmount = e.TotalAmount
-            }).ToList()
+            }).ToList(),
+            IsKitchenItem = product.IsKitchenItem,
+            KitchenSectionId = product.KitchenSectionId,
+            KitchenSectionName = product.KitchenSection?.Name,
+            PreparationTime = product.PreparationTime,
+            ProductTypeId = product.ProductTypeId,
+            ProductTypeCode = product.ProductTypeDefinition?.Code,
+            ProductTypeName = product.ProductTypeDefinition?.Name,
+            IsRecipeRequired = product.HasRecipe || product.ProductTypeDefinition?.IsRecipeRequired == true,
+            IsBatchRequired = product.HasBatch || product.ProductTypeDefinition?.IsBatchRequired == true,
+            IsService = product.ProductTypeDefinition?.IsService == true,
+            HasBatch = product.HasBatch,
+            HasExpiry = product.HasExpiry,
+            HasRecipe = product.HasRecipe,
+            MRP = product.MRP,
+            CompanyId = product.CompanyId,
+            CompanyName = product.Company?.Name,
+            GenericId = product.GenericId,
+            GenericName = product.Generic?.Name
         };
 
         dto.Units = product.Units

@@ -13,7 +13,9 @@ public class GlAccount
     public bool IsActive { get; set; } = true;
     public bool IsDeleted { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
-    public DateTime? ModifiedAt { get; set; }
+    public int CreatedBy { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+    public int? UpdatedBy { get; set; }
 
     public virtual GlAccount? Parent { get; set; }
     public virtual ICollection<GlAccount> Children { get; set; } = new List<GlAccount>();

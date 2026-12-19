@@ -151,6 +151,6 @@ public class SupplierService : ISupplierService
         BranchName = s.Branch?.Name ?? string.Empty,
         AccountId = s.AccountId,
         CreatedAt = s.CreatedAt,
-        ModifiedAt = s.ModifiedAt
+        UpdatedAt = s.UpdatedAt
     };
 }

@@ -23,8 +23,12 @@ export const MODULE_FEATURE_MAP: Record<string, FeatureKey> = {
   Variants: FEATURE_KEYS.VARIANT,
   Stock: FEATURE_KEYS.STOCK,
   'Stock Transfer': FEATURE_KEYS.STOCK,
+  'Stock Adjustment': FEATURE_KEYS.STOCK,
+  'Opening Stock': FEATURE_KEYS.STOCK,
+  Warehouses: FEATURE_KEYS.STOCK,
   'Stock Reports': FEATURE_KEYS.STOCK,
   'StockReports.ByUnit': FEATURE_KEYS.STOCK,
+  'Batch Stock Report': FEATURE_KEYS.STOCK,
   Barcodes: FEATURE_KEYS.BARCODE,
   Sizes: FEATURE_KEYS.VARIANT,
   Colors: FEATURE_KEYS.VARIANT,
@@ -36,8 +40,14 @@ export const ROUTE_FEATURE_MAP: Record<string, FeatureKey> = {
   '/settings/sizes': FEATURE_KEYS.VARIANT,
   '/settings/colors': FEATURE_KEYS.VARIANT,
   '/stock': FEATURE_KEYS.STOCK,
+  '/opening-stock': FEATURE_KEYS.STOCK,
+  '/stock-transfer': FEATURE_KEYS.STOCK,
+  '/stock-adjustment': FEATURE_KEYS.STOCK,
+  '/warehouses': FEATURE_KEYS.STOCK,
   '/reports/stock': FEATURE_KEYS.STOCK,
   '/reports/stock-by-unit': FEATURE_KEYS.STOCK,
+  '/reports/stock-adjustment': FEATURE_KEYS.STOCK,
+  '/reports/batch-stock': FEATURE_KEYS.STOCK,
 }
 
 export const parseFeaturesResponse = (value: unknown): string[] => {

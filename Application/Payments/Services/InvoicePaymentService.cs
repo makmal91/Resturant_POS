@@ -66,7 +66,6 @@ public class PaymentService : IInvoicePaymentService
             Notes = dto.Notes?.Trim() ?? string.Empty,
             BusinessId = dto.BusinessId,
             BranchId = dto.BranchId,
-            CreatedBy = dto.CreatedBy
         };
 
         payment.ReferenceNo = await _codeGenerator.GenerateAsync(
@@ -86,7 +85,6 @@ public class PaymentService : IInvoicePaymentService
                     AppliedAmount = item.AppliedAmount,
                     BusinessId = dto.BusinessId,
                     BranchId = dto.BranchId,
-                    CreatedBy = dto.CreatedBy
                 });
             }
 
@@ -164,7 +162,6 @@ public class PaymentService : IInvoicePaymentService
             Notes = dto.Notes?.Trim() ?? string.Empty,
             BusinessId = dto.BusinessId,
             BranchId = dto.BranchId,
-            CreatedBy = dto.CreatedBy
         };
 
         payment.ReferenceNo = await _codeGenerator.GenerateAsync(
@@ -184,7 +181,6 @@ public class PaymentService : IInvoicePaymentService
                     AppliedAmount = item.AppliedAmount,
                     BusinessId = dto.BusinessId,
                     BranchId = dto.BranchId,
-                    CreatedBy = dto.CreatedBy
                 });
             }
 
@@ -243,7 +239,6 @@ public class PaymentService : IInvoicePaymentService
             Notes = BuildReversalNotes(original, dto.Reason),
             BusinessId = dto.BusinessId,
             BranchId = dto.BranchId,
-            CreatedBy = dto.ReversedBy,
             IsReversed = true,
             OriginalPaymentId = original.Id,
             ReversedBy = dto.ReversedBy,
@@ -299,7 +294,7 @@ public class PaymentService : IInvoicePaymentService
 
             payment.SaleInvoiceId = null;
             payment.PurchaseId = null;
-            await _repository.SoftDeleteAllocationsAsync(oldAllocations, dto.ModifiedBy);
+            await _repository.SoftDeleteAllocationsAsync(oldAllocations, null);
             await _repository.SaveChangesAsync();
 
             List<AllocationPlanItem> plan;
@@ -328,8 +323,6 @@ public class PaymentService : IInvoicePaymentService
             payment.Amount = dto.Amount;
             payment.PaymentDate = paymentDate;
             payment.Notes = dto.Notes?.Trim() ?? string.Empty;
-            payment.ModifiedAt = DateTime.UtcNow;
-            payment.ModifiedBy = dto.ModifiedBy;
 
             if (payment.Module == InvoicePaymentModule.Purchase && dto.Category.HasValue)
                 payment.Category = dto.Category.Value;
@@ -354,7 +347,6 @@ public class PaymentService : IInvoicePaymentService
                         AppliedAmount = item.AppliedAmount,
                         BusinessId = dto.BusinessId,
                         BranchId = dto.BranchId,
-                        CreatedBy = dto.ModifiedBy
                     });
                 }
             }
@@ -477,7 +469,7 @@ public class PaymentService : IInvoicePaymentService
                 Notes = $"POS Sale — Invoice: {invoice.InvoiceNo}",
                 BusinessId = invoice.BusinessId,
                 BranchId = invoice.BranchId,
-                CreatedBy = createdBy
+                CreatedBy = createdBy ?? 0
             });
         }
 
@@ -495,7 +487,7 @@ public class PaymentService : IInvoicePaymentService
                 Notes = $"POS Card — Invoice: {invoice.InvoiceNo}",
                 BusinessId = invoice.BusinessId,
                 BranchId = invoice.BranchId,
-                CreatedBy = createdBy
+                CreatedBy = createdBy ?? 0
             });
         }
 
@@ -513,7 +505,7 @@ public class PaymentService : IInvoicePaymentService
                 Notes = $"POS Sale — Invoice: {invoice.InvoiceNo}",
                 BusinessId = invoice.BusinessId,
                 BranchId = invoice.BranchId,
-                CreatedBy = createdBy
+                CreatedBy = createdBy ?? 0
             });
         }
 

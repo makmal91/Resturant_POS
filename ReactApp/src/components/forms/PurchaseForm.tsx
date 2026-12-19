@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { FormButton, FormInput, FormSelect, FormTextarea } from './index';
 import CodeFieldWithGenerate from './CodeFieldWithGenerate';
 import { CODE_MODULES } from '../../services/codeGeneratorService';
 import { safeString } from '../../utils/safeValues';
 import apiClient from '../../services/api';
 import { useFormBranchId } from '../../hooks/useFormBranchId';
-import { useHasFeature } from '../../hooks/useFeature';
-import { FEATURE_KEYS } from '../../types/featurePermissions';
+import { useProductFeatureSettings } from '../../hooks/useUnitVariantSettings';
+import { useModuleSettings } from '../../hooks/useModuleSettings';
+// MRP entered in purchase unit; backend converts to base (SaleRate / MRPBase).
 
 export interface PurchaseItemFormData {
   productId: number;
@@ -15,6 +17,9 @@ export interface PurchaseItemFormData {
   quantity: number;
   conversionFactor: number;
   costPrice: number;
+  batchNo?: string;
+  expiryDate?: string | null;
+  mrp?: number | null;
 }
 
 export interface PurchaseFormData {
@@ -28,6 +33,8 @@ export interface PurchaseFormData {
   items: PurchaseItemFormData[];
 }
 
+export type PurchaseSubmitMode = 'draft' | 'post';
+
 interface LookupOption {
   id: number;
   name: string;
@@ -38,6 +45,9 @@ interface ProductOption {
   productName: string;
   productCode: string;
   isVariantEnabled: boolean;
+  hasBatch?: boolean;
+  hasExpiry?: boolean;
+  mrp?: number | null;
 }
 
 interface VariantOption {
@@ -45,6 +55,7 @@ interface VariantOption {
   variantName: string;
   sku: string;
   costPriceOverride?: number | null;
+  sellingPriceOverride?: number | null;
 }
 
 interface UnitOption {
@@ -53,6 +64,16 @@ interface UnitOption {
   conversionFactor: number;
   isBaseUnit: boolean;
   costPrice?: number | null;
+  sellingPrice?: number | null;
+}
+
+interface BatchLine {
+  key: string;
+  batchNo: string;
+  expiryDate: string;
+  quantity: number;
+  costPrice: number;
+  mrp: number | null;
 }
 
 interface ItemRow {
@@ -66,11 +87,44 @@ interface ItemRow {
   quantity: number;
   conversionFactor: number;
   costPrice: number;
-  totalCost: number;
+  batches: BatchLine[];
   variants: VariantOption[];
   units: UnitOption[];
   isVariantEnabled: boolean;
   productCostPrice: number;
+  /** Product-level base selling price (for default MRP per unit). */
+  productSellingPrice: number;
+  hasBatch: boolean;
+  hasExpiry: boolean;
+  /** Default MRP in the currently selected purchase unit (editable on batches). */
+  productMrp: number | null;
+}
+
+interface PurchaseFormProps {
+  initialData?: Partial<
+    PurchaseFormData & {
+      id?: number;
+      status?: string;
+      isCreditPurchase?: boolean;
+      items?: Array<{
+        productId: number;
+        productName?: string;
+        variantId?: number | null;
+        unitId: number;
+        unitName?: string;
+        quantity: number;
+        conversionFactor: number;
+        costPrice: number;
+        batchNo?: string;
+        expiryDate?: string | null;
+        mrp?: number | null;
+      }>;
+    }
+  > | null;
+  suppliers?: LookupOption[];
+  warehouses?: LookupOption[];
+  onSubmit: (data: PurchaseFormData, mode: PurchaseSubmitMode) => void;
+  isLoading?: boolean;
 }
 
 const mapProductUnits = (d: Record<string, unknown>): UnitOption[] =>
@@ -83,6 +137,10 @@ const mapProductUnits = (d: Record<string, unknown>): UnitOption[] =>
       u.costPrice != null || u.CostPrice != null
         ? Number(u.costPrice ?? u.CostPrice ?? 0)
         : null,
+    sellingPrice:
+      u.sellingPrice != null || u.SellingPrice != null
+        ? Number(u.sellingPrice ?? u.SellingPrice ?? 0)
+        : null,
   }));
 
 const mapProductVariants = (d: Record<string, unknown>): VariantOption[] =>
@@ -93,6 +151,10 @@ const mapProductVariants = (d: Record<string, unknown>): VariantOption[] =>
     costPriceOverride:
       v.costPriceOverride != null || v.CostPriceOverride != null
         ? Number(v.costPriceOverride ?? v.CostPriceOverride ?? 0)
+        : null,
+    sellingPriceOverride:
+      v.sellingPriceOverride != null || v.SellingPriceOverride != null
+        ? Number(v.sellingPriceOverride ?? v.SellingPriceOverride ?? 0)
         : null,
   }));
 
@@ -115,31 +177,40 @@ const resolvePurchaseCostPrice = (
   return baseCost * factor;
 };
 
-export type PurchaseSubmitMode = 'draft' | 'post';
+/** Default batch MRP from product/unit selling price (mirrors cost fill). User can edit after. */
+const resolvePurchaseDefaultMrp = (
+  productSellingPrice: number,
+  units: UnitOption[],
+  unitId: number,
+  variantId: number | null,
+  variants: VariantOption[]
+): number | null => {
+  const unit = units.find((u) => u.id === unitId);
+  const variant = variantId != null ? variants.find((v) => v.id === variantId) : undefined;
 
-interface PurchaseFormProps {
-  initialData?: Partial<
-    PurchaseFormData & {
-      id?: number;
-      status?: string;
-      isCreditPurchase?: boolean;
-      items?: Array<{
-        productId: number;
-        productName?: string;
-        variantId?: number | null;
-        unitId: number;
-        unitName?: string;
-        quantity: number;
-        conversionFactor: number;
-        costPrice: number;
-      }>;
-    }
-  > | null;
-  suppliers?: LookupOption[];
-  warehouses?: LookupOption[];
-  onSubmit: (data: PurchaseFormData, mode: PurchaseSubmitMode) => void;
-  isLoading?: boolean;
-}
+  if (unit?.sellingPrice != null && unit.sellingPrice > 0) {
+    return Math.round(unit.sellingPrice * 100) / 100;
+  }
+
+  const baseSell =
+    variant?.sellingPriceOverride != null && variant.sellingPriceOverride > 0
+      ? variant.sellingPriceOverride
+      : productSellingPrice;
+
+  if (!(baseSell > 0)) return null;
+
+  const factor = unit?.conversionFactor && unit.conversionFactor > 0 ? unit.conversionFactor : 1;
+  return Math.round(baseSell * factor * 100) / 100;
+};
+
+const emptyBatch = (cost = 0, mrp: number | null = null): BatchLine => ({
+  key: crypto.randomUUID(),
+  batchNo: '',
+  expiryDate: '',
+  quantity: 1,
+  costPrice: cost,
+  mrp,
+});
 
 const emptyRow = (): ItemRow => ({
   key: crypto.randomUUID(),
@@ -152,13 +223,26 @@ const emptyRow = (): ItemRow => ({
   quantity: 1,
   conversionFactor: 1,
   costPrice: 0,
-  totalCost: 0,
+  batches: [],
   variants: [],
   units: [],
   isVariantEnabled: false,
   productCostPrice: 0,
+  productSellingPrice: 0,
+  hasBatch: false,
+  hasExpiry: false,
+  productMrp: null,
 });
 
+const syncQtyCostFromBatches = (row: ItemRow): ItemRow => {
+  if (row.batches.length === 0) return row;
+  const quantity = row.batches.reduce((s, b) => s + (Number(b.quantity) || 0), 0);
+  const gross = row.batches.reduce((s, b) => s + b.quantity * b.costPrice, 0);
+  const costPrice = quantity > 0 ? gross / quantity : row.costPrice;
+  return { ...row, quantity, costPrice };
+};
+
+/** Group API lines (one row per batch) back into UI rows (one row per product/variant/unit). */
 const buildRowsFromInitial = (
   items?: Array<{
     productId: number;
@@ -169,30 +253,367 @@ const buildRowsFromInitial = (
     quantity: number;
     conversionFactor: number;
     costPrice: number;
+    batchNo?: string;
+    expiryDate?: string | null;
+    mrp?: number | null;
   }>
 ): ItemRow[] => {
   if (!Array.isArray(items) || items.length === 0) return [emptyRow()];
-  return items.map((item) => ({
-    key: crypto.randomUUID(),
-    productId: Number(item.productId ?? 0),
-    productName: safeString(item.productName),
-    productCode: '',
-    variantId: item.variantId ?? null,
-    unitId: Number(item.unitId ?? 0),
-    unitName: safeString(item.unitName),
-    quantity: Number(item.quantity ?? 1),
-    conversionFactor: Number(item.conversionFactor ?? 1),
-    costPrice: Number(item.costPrice ?? 0),
-    totalCost: Number(item.quantity ?? 0) * Number(item.costPrice ?? 0),
-    variants: [],
-    units: [],
-    isVariantEnabled: Boolean(item.variantId),
-    productCostPrice: Number(item.costPrice ?? 0),
-  }));
+
+  const groups = new Map<string, ItemRow>();
+
+  for (const item of items) {
+    const productId = Number(item.productId ?? 0);
+    const variantId = item.variantId ?? null;
+    const unitId = Number(item.unitId ?? 0);
+    const groupKey = `${productId}:${variantId ?? 'null'}:${unitId}`;
+
+    const qty = Number(item.quantity ?? 1);
+    const cost = Number(item.costPrice ?? 0);
+    const batchNo = safeString(item.batchNo);
+    const expiryDate = item.expiryDate ? String(item.expiryDate).slice(0, 10) : '';
+    const mrp = item.mrp != null ? Number(item.mrp) : null;
+    const hasBatchData = Boolean(batchNo || expiryDate);
+
+    const batchLine: BatchLine | null = hasBatchData
+      ? {
+          key: crypto.randomUUID(),
+          batchNo,
+          expiryDate,
+          quantity: qty,
+          costPrice: cost,
+          mrp,
+        }
+      : null;
+
+    const existing = groups.get(groupKey);
+    if (existing) {
+      if (batchLine) {
+        existing.batches.push(batchLine);
+        existing.hasBatch = true;
+        if (expiryDate) existing.hasExpiry = true;
+      } else {
+        existing.quantity += qty;
+      }
+      continue;
+    }
+
+    groups.set(groupKey, {
+      key: crypto.randomUUID(),
+      productId,
+      productName: safeString(item.productName),
+      productCode: '',
+      variantId,
+      unitId,
+      unitName: safeString(item.unitName),
+      quantity: qty,
+      conversionFactor: Number(item.conversionFactor ?? 1),
+      costPrice: cost,
+      batches: batchLine ? [batchLine] : [],
+      variants: [],
+      units: [],
+      isVariantEnabled: Boolean(variantId),
+      productCostPrice: cost,
+      hasBatch: hasBatchData,
+      hasExpiry: Boolean(expiryDate),
+      productSellingPrice: 0,
+      productMrp: mrp,
+    });
+  }
+
+  return Array.from(groups.values()).map((row) =>
+    row.batches.length > 0 ? syncQtyCostFromBatches(row) : row
+  );
+};
+
+const rowTotal = (row: ItemRow, useBatches: boolean): number => {
+  if (useBatches && row.batches.length > 0) {
+    return row.batches.reduce((s, b) => s + b.quantity * b.costPrice, 0);
+  }
+  return row.quantity * row.costPrice;
 };
 
 const inputCls =
-  'w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500';
+  'w-full rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-gray-50 disabled:text-gray-400';
+
+/* ─── Batch Entry Modal ─────────────────────────────────────────── */
+
+interface BatchModalProps {
+  open: boolean;
+  productName: string;
+  unitName: string;
+  requireExpiry: boolean;
+  mrpEnabled: boolean;
+  readOnly: boolean;
+  initialBatches: BatchLine[];
+  defaultCost: number;
+  defaultMrp: number | null;
+  onClose: () => void;
+  onApply: (batches: BatchLine[]) => void;
+}
+
+const BatchEntryModal: React.FC<BatchModalProps> = ({
+  open,
+  productName,
+  unitName,
+  requireExpiry,
+  mrpEnabled,
+  readOnly,
+  initialBatches,
+  defaultCost,
+  defaultMrp,
+  onClose,
+  onApply,
+}) => {
+  const [lines, setLines] = useState<BatchLine[]>([]);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!open) return;
+    setLines(
+      initialBatches.length > 0
+        ? initialBatches.map((b) => ({ ...b, key: b.key || crypto.randomUUID() }))
+        : [emptyBatch(defaultCost, defaultMrp)]
+    );
+    setError('');
+  }, [open, initialBatches, defaultCost, defaultMrp]);
+
+  if (!open) return null;
+
+  const updateLine = (key: string, patch: Partial<BatchLine>) => {
+    setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  };
+
+  const addLine = () => {
+    setLines((prev) => [...prev, emptyBatch(defaultCost, defaultMrp)]);
+  };
+
+  const removeLine = (key: string) => {
+    setLines((prev) => (prev.length <= 1 ? prev : prev.filter((l) => l.key !== key)));
+  };
+
+  const handleApply = () => {
+    if (readOnly) {
+      onClose();
+      return;
+    }
+    if (lines.length === 0) {
+      setError('At least one batch is required');
+      return;
+    }
+    for (const line of lines) {
+      if (!String(line.batchNo ?? '').trim()) {
+        setError('Batch number is required on every line');
+        return;
+      }
+      if (!(line.quantity > 0)) {
+        setError('Quantity must be greater than zero');
+        return;
+      }
+      if (!(line.costPrice > 0)) {
+        setError('Cost must be greater than zero');
+        return;
+      }
+      if (mrpEnabled && (line.mrp == null || !(line.mrp > 0))) {
+        setError(`MRP (Per ${unitName || 'unit'}) must be greater than zero`);
+        return;
+      }
+      if (requireExpiry && !line.expiryDate) {
+        setError('Expiry date is required');
+        return;
+      }
+      if (requireExpiry && line.expiryDate) {
+        const exp = new Date(line.expiryDate);
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        if (!Number.isNaN(exp.getTime()) && exp < today) {
+          setError('Cannot use an expired batch date');
+          return;
+        }
+      }
+    }
+    onApply(lines);
+  };
+
+  return createPortal(
+    <div className="fixed inset-0 z-[80] flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/40" onClick={onClose} aria-hidden />
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="relative z-[81] flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl"
+      >
+        <div className="flex shrink-0 items-start justify-between border-b border-gray-200 px-5 py-4">
+          <div>
+            <h3 className="text-lg font-semibold text-gray-900">Batch Entry</h3>
+            <p className="mt-0.5 text-sm text-gray-500">{productName}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600"
+            aria-label="Close"
+          >
+            <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+          {error && (
+            <div className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              {error}
+            </div>
+          )}
+
+          <div className="overflow-hidden rounded-lg border border-gray-200">
+            <div
+              className="grid gap-2 border-b border-gray-200 bg-gray-50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-gray-500"
+              style={{
+                gridTemplateColumns: mrpEnabled
+                  ? '1.2fr 1fr 0.7fr 0.8fr 0.8fr 40px'
+                  : '1.4fr 1.1fr 0.8fr 0.9fr 40px',
+              }}
+            >
+              <div>Batch No</div>
+              <div>Expiry</div>
+              <div className="text-right">Qty</div>
+              <div className="text-right">Cost</div>
+              {mrpEnabled && (
+                <div className="text-right normal-case tracking-normal">
+                  MRP{unitName ? ` (Per ${unitName})` : ''}
+                </div>
+              )}
+              <div />
+            </div>
+
+            <div className="divide-y divide-gray-100">
+              {lines.map((line, idx) => (
+                <div
+                  key={line.key}
+                  className="grid items-center gap-2 px-3 py-2.5"
+                  style={{
+                    gridTemplateColumns: mrpEnabled
+                      ? '1.2fr 1fr 0.7fr 0.8fr 0.8fr 40px'
+                      : '1.4fr 1.1fr 0.8fr 0.9fr 40px',
+                  }}
+                >
+                  <input
+                    type="text"
+                    value={line.batchNo}
+                    placeholder={`Batch ${idx + 1}`}
+                    disabled={readOnly}
+                    onChange={(e) => updateLine(line.key, { batchNo: e.target.value })}
+                    className={inputCls}
+                  />
+                  <input
+                    type="date"
+                    value={line.expiryDate}
+                    disabled={readOnly}
+                    onChange={(e) => updateLine(line.key, { expiryDate: e.target.value })}
+                    className={inputCls}
+                  />
+                  <input
+                    type="number"
+                    min={0.001}
+                    step="any"
+                    value={line.quantity}
+                    disabled={readOnly}
+                    onChange={(e) =>
+                      updateLine(line.key, { quantity: parseFloat(e.target.value) || 0 })
+                    }
+                    className={`${inputCls} text-right`}
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={line.costPrice}
+                    disabled={readOnly}
+                    onChange={(e) =>
+                      updateLine(line.key, { costPrice: parseFloat(e.target.value) || 0 })
+                    }
+                    className={`${inputCls} text-right`}
+                  />
+                  {mrpEnabled && (
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={line.mrp ?? ''}
+                      placeholder="0.00"
+                      disabled={readOnly}
+                      onChange={(e) =>
+                        updateLine(line.key, {
+                          mrp: e.target.value === '' ? null : parseFloat(e.target.value),
+                        })
+                      }
+                      className={`${inputCls} text-right`}
+                    />
+                  )}
+                  <div className="flex justify-center">
+                    {!readOnly && lines.length > 1 ? (
+                      <button
+                        type="button"
+                        onClick={() => removeLine(line.key)}
+                        className="rounded p-1 text-gray-400 hover:bg-red-50 hover:text-red-500"
+                        title="Remove batch"
+                      >
+                        <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth={2}
+                            d="M6 18L18 6M6 6l12 12"
+                          />
+                        </svg>
+                      </button>
+                    ) : (
+                      <span className="text-gray-200">—</span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={addLine}
+              className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-dashed border-blue-300 px-3 py-1.5 text-sm font-medium text-blue-600 hover:bg-blue-50"
+            >
+              <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+              </svg>
+              Add Batch
+            </button>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center justify-between border-t border-gray-200 bg-gray-50 px-5 py-3">
+          <span className="text-sm text-gray-500">
+            {lines.length} batch{lines.length === 1 ? '' : 'es'} · Qty{' '}
+            {lines.reduce((s, l) => s + (Number(l.quantity) || 0), 0).toFixed(2)}
+          </span>
+          <div className="flex gap-2">
+            <FormButton type="button" label="Cancel" variant="secondary" onClick={onClose} />
+            <FormButton
+              type="button"
+              label={readOnly ? 'Close' : 'Apply Batches'}
+              variant="primary"
+              onClick={handleApply}
+            />
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+};
+
+/* ─── Purchase Form ─────────────────────────────────────────────── */
 
 const PurchaseForm: React.FC<PurchaseFormProps> = ({
   initialData,
@@ -204,14 +625,21 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
   const isPosted = initialData?.status === 'Posted';
   const isEditMode = Number(initialData?.id ?? 0) > 0;
   const { branchId, branchError } = useFormBranchId(initialData?.branchId);
-  const variantFeatureEnabled = useHasFeature(FEATURE_KEYS.VARIANT);
-  const unitFeatureEnabled = useHasFeature(FEATURE_KEYS.UNIT);
+  const { unitFeatureEnabled, variantFeatureEnabled, stockFeatureEnabled } =
+    useProductFeatureSettings(branchId > 0 ? branchId : undefined);
+  const { getBool } = useModuleSettings('medical', branchId);
+  const medicalEnabled = getBool('IsMedicalEnabled');
+  const batchTracking =
+    stockFeatureEnabled && medicalEnabled && getBool('EnableBatchTracking');
+  const expiryTracking =
+    stockFeatureEnabled && medicalEnabled && getBool('EnableExpiryTracking');
+  const mrpEnabled = medicalEnabled && getBool('EnableMRP');
 
-  const lineItemGridColumns = useMemo(() => {
-    const parts = ['2fr'];
-    if (variantFeatureEnabled) parts.push('1.5fr');
-    if (unitFeatureEnabled) parts.push('1.2fr');
-    parts.push('80px', '80px', '90px', '90px', '72px');
+  const lineGridColumns = useMemo(() => {
+    const parts = ['minmax(160px, 2fr)'];
+    if (variantFeatureEnabled) parts.push('minmax(100px, 1fr)');
+    if (unitFeatureEnabled) parts.push('minmax(90px, 0.9fr)');
+    parts.push('70px', '72px', '80px', '88px', '88px');
     return parts.join(' ');
   }, [variantFeatureEnabled, unitFeatureEnabled]);
 
@@ -228,14 +656,16 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
   const [isCreditPurchase, setIsCreditPurchase] = useState(Boolean(initialData?.isCreditPurchase));
   const [rows, setRows] = useState<ItemRow[]>(() => buildRowsFromInitial(initialData?.items));
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [showNotes, setShowNotes] = useState(Boolean(safeString(initialData?.notes)));
 
-  // Per-row product search state
   const [searchRowKey, setSearchRowKey] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [searchResults, setSearchResults] = useState<ProductOption[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchDropdownRef = useRef<HTMLDivElement>(null);
+
+  const [batchModalRowKey, setBatchModalRowKey] = useState<string | null>(null);
 
   useEffect(() => {
     setInvoiceNo(safeString(initialData?.invoiceNo));
@@ -248,11 +678,19 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
     );
     setNotes(safeString(initialData?.notes));
     setIsCreditPurchase(Boolean(initialData?.isCreditPurchase));
+    setShowNotes(Boolean(safeString(initialData?.notes)));
     setRows(buildRowsFromInitial(initialData?.items));
     setErrors({});
   }, [initialData]);
 
-  // Hydrate product units/variants when editing an existing purchase
+  // Simple billing: hide warehouse UI but still send a default warehouse to satisfy FK.
+  useEffect(() => {
+    if (stockFeatureEnabled) return;
+    if (warehouseId > 0) return;
+    if (warehouses.length === 0) return;
+    setWarehouseId(warehouses[0].id);
+  }, [stockFeatureEnabled, warehouseId, warehouses]);
+
   useEffect(() => {
     if (branchId <= 0 || !initialData?.items?.length) return;
 
@@ -270,7 +708,15 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
     void (async () => {
       const productMap = new Map<
         number,
-        { units: UnitOption[]; variants: VariantOption[]; productCostPrice: number; isVariantEnabled: boolean }
+        {
+          units: UnitOption[];
+          variants: VariantOption[];
+          productCostPrice: number;
+          productSellingPrice: number;
+          isVariantEnabled: boolean;
+          hasBatch: boolean;
+          hasExpiry: boolean;
+        }
       >();
 
       await Promise.all(
@@ -286,8 +732,21 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
               units: mapProductUnits(d),
               variants,
               productCostPrice: Number(d.costPrice ?? d.CostPrice ?? 0),
+              productSellingPrice: Number(d.sellingPrice ?? d.SellingPrice ?? 0),
               isVariantEnabled:
                 Boolean(d.isVariantEnabled ?? d.IsVariantEnabled ?? false) || variants.length > 0,
+              hasBatch: Boolean(
+                d.hasBatch ??
+                  d.HasBatch ??
+                  d.hasBatchTracking ??
+                  d.HasBatchTracking ??
+                  d.isBatchRequired ??
+                  d.IsBatchRequired ??
+                  false
+              ),
+              hasExpiry: Boolean(
+                d.hasExpiry ?? d.HasExpiry ?? d.hasExpiryTracking ?? d.HasExpiryTracking ?? false
+              ),
             });
           } catch {
             /* keep row as-is */
@@ -310,18 +769,47 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
             row.variantId,
             meta.variants
           );
+          const defaultMrp = mrpEnabled
+            ? resolvePurchaseDefaultMrp(
+                meta.productSellingPrice,
+                meta.units,
+                row.unitId,
+                row.variantId,
+                meta.variants
+              )
+            : null;
 
-          return {
+          let next: ItemRow = {
             ...row,
             units: meta.units,
             variants: meta.variants,
             isVariantEnabled: meta.isVariantEnabled,
             productCostPrice: meta.productCostPrice,
-            costPrice,
-            totalCost: row.quantity * costPrice,
-            unitName:
-              meta.units.find((u) => u.id === row.unitId)?.unitName ?? row.unitName,
+            productSellingPrice: meta.productSellingPrice,
+            hasBatch: meta.hasBatch,
+            hasExpiry: meta.hasExpiry,
+            // Keep saved MRP on edit; only default from selling price when missing.
+            productMrp: row.productMrp != null ? row.productMrp : defaultMrp,
+            unitName: meta.units.find((u) => u.id === row.unitId)?.unitName ?? row.unitName,
           };
+
+          if (batchTracking && meta.hasBatch) {
+            if (next.batches.length === 0) {
+              next.batches = [
+                {
+                  ...emptyBatch(row.costPrice || costPrice, defaultMrp),
+                  quantity: row.quantity || 1,
+                  costPrice: row.costPrice || costPrice,
+                },
+              ];
+            }
+            next = syncQtyCostFromBatches(next);
+          } else if (!meta.hasBatch) {
+            next.batches = [];
+            next.costPrice = row.costPrice || costPrice;
+          }
+
+          return next;
         })
       );
     })();
@@ -329,9 +817,8 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [initialData?.items, branchId]);
+  }, [initialData?.items, branchId, batchTracking, mrpEnabled]);
 
-  // Search products whenever term changes
   useEffect(() => {
     if (!searchTerm.trim() || branchId <= 0) {
       setSearchResults([]);
@@ -352,8 +839,14 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
               id: Number(p.id ?? p.Id ?? 0),
               productName: String(p.productName ?? p.ProductName ?? ''),
               productCode: String(p.productCode ?? p.ProductCode ?? ''),
-              // isVariantEnabled is now included in the list DTO (backend fix applied)
               isVariantEnabled: Boolean(p.isVariantEnabled ?? p.IsVariantEnabled ?? false),
+              hasBatch: Boolean(
+                p.hasBatch ?? p.HasBatch ?? p.hasBatchTracking ?? p.HasBatchTracking ?? false
+              ),
+              hasExpiry: Boolean(
+                p.hasExpiry ?? p.HasExpiry ?? p.hasExpiryTracking ?? p.HasExpiryTracking ?? false
+              ),
+              mrp: p.mrp != null || p.MRP != null ? Number(p.mrp ?? p.MRP) : null,
             }))
           );
         } catch {
@@ -367,13 +860,9 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
     return () => clearTimeout(timer);
   }, [searchTerm, branchId]);
 
-  // Close dropdown when clicking outside
   useEffect(() => {
     const handler = (e: MouseEvent) => {
-      if (
-        searchDropdownRef.current &&
-        !searchDropdownRef.current.contains(e.target as Node)
-      ) {
+      if (searchDropdownRef.current && !searchDropdownRef.current.contains(e.target as Node)) {
         closeSearch();
       }
     };
@@ -394,18 +883,20 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
     setSearchResults([]);
   };
 
+  const rowNeedsBatch = (row: ItemRow) => batchTracking && row.hasBatch && row.productId > 0;
+
   const selectProduct = async (product: ProductOption) => {
     if (!searchRowKey) return;
-
     const targetRowKey = searchRowKey;
     closeSearch();
 
     let units: UnitOption[] = [];
     let variants: VariantOption[] = [];
     let productCostPrice = 0;
-
-    // isVariantEnabled from the detail call is the source of truth
+    let productSellingPrice = 0;
     let isVariantEnabledFromDetail = false;
+    let hasBatch = Boolean(product.hasBatch);
+    let hasExpiry = Boolean(product.hasExpiry);
 
     try {
       const res = await apiClient.get(`/products/${product.id}`, {
@@ -413,18 +904,33 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
         headers: { 'X-Branch-Id': String(branchId) },
       });
       const d = res.data as Record<string, unknown>;
-
-      // Read isVariantEnabled from the detail response (more reliable than the list response)
       isVariantEnabledFromDetail = Boolean(d.isVariantEnabled ?? d.IsVariantEnabled ?? false);
       productCostPrice = Number(d.costPrice ?? d.CostPrice ?? 0);
-
+      productSellingPrice = Number(d.sellingPrice ?? d.SellingPrice ?? 0);
+      hasBatch = Boolean(
+        d.hasBatch ??
+          d.HasBatch ??
+          d.hasBatchTracking ??
+          d.HasBatchTracking ??
+          d.isBatchRequired ??
+          d.IsBatchRequired ??
+          product.hasBatch ??
+          false
+      );
+      hasExpiry = Boolean(
+        d.hasExpiry ??
+          d.HasExpiry ??
+          d.hasExpiryTracking ??
+          d.HasExpiryTracking ??
+          product.hasExpiry ??
+          false
+      );
       units = mapProductUnits(d);
       variants = mapProductVariants(d);
     } catch {
-      /* keep empty */
+      /* use list flags */
     }
 
-    // Treat the product as variant-enabled if either the flag is set or variants were actually returned
     const hasVariants = variantFeatureEnabled && (isVariantEnabledFromDetail || variants.length > 0);
     const baseUnit = units.find((u) => u.isBaseUnit) ?? units[0];
     const selectedVariantId = hasVariants && variants.length > 0 ? variants[0].id : null;
@@ -436,6 +942,17 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
       selectedVariantId,
       variants
     );
+    const needsBatch = batchTracking && hasBatch;
+    // Like cost: default MRP from unit/product selling price (editable in batch modal).
+    const mrpVal = mrpEnabled
+      ? resolvePurchaseDefaultMrp(
+          productSellingPrice,
+          units,
+          selectedUnitId,
+          selectedVariantId,
+          variants
+        )
+      : null;
 
     setRows((prev) =>
       prev.map((r) =>
@@ -446,46 +963,83 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
               productName: product.productName,
               productCode: product.productCode,
               isVariantEnabled: hasVariants,
-              // Auto-select first variant so the field is never blank
               variantId: selectedVariantId,
               unitId: selectedUnitId,
               unitName: baseUnit?.unitName ?? '',
               conversionFactor: baseUnit?.conversionFactor ?? 1,
               costPrice,
+              quantity: 1,
               units,
               variants,
               productCostPrice,
-              totalCost: r.quantity * costPrice,
+              productSellingPrice,
+              hasBatch,
+              hasExpiry,
+              productMrp: mrpVal,
+              batches: needsBatch ? [emptyBatch(costPrice, mrpVal)] : [],
             }
           : r
       )
     );
+
+    if (needsBatch) {
+      setBatchModalRowKey(targetRowKey);
+    }
   };
 
   const updateRow = (key: string, field: Partial<ItemRow>) => {
     setRows((prev) =>
       prev.map((r) => {
         if (r.key !== key) return r;
-        const updated = { ...r, ...field };
-        updated.totalCost = updated.quantity * updated.costPrice;
+        let updated = { ...r, ...field };
         if ('unitId' in field) {
           const unit = updated.units.find((u) => u.id === updated.unitId);
           if (unit) {
             updated.unitName = unit.unitName;
-            updated.conversionFactor = unit.conversionFactor;
+            updated.conversionFactor = unit.conversionFactor > 0 ? unit.conversionFactor : 1;
           }
         }
         if ('unitId' in field || 'variantId' in field) {
-          updated.costPrice = resolvePurchaseCostPrice(
+          const cost = resolvePurchaseCostPrice(
             updated.productCostPrice,
             updated.units,
             updated.unitId,
             updated.variantId,
             updated.variants
           );
-          updated.totalCost = updated.quantity * updated.costPrice;
+          updated.costPrice = cost;
+
+          // Same as cost: refresh default MRP from selling price for the new unit (still editable).
+          if (mrpEnabled) {
+            const mrp = resolvePurchaseDefaultMrp(
+              updated.productSellingPrice,
+              updated.units,
+              updated.unitId,
+              updated.variantId,
+              updated.variants
+            );
+            updated.productMrp = mrp;
+            if (rowNeedsBatch(updated) && updated.batches.length > 0) {
+              updated.batches = updated.batches.map((b) => ({
+                ...b,
+                costPrice: cost,
+                mrp,
+              }));
+            }
+          } else if (rowNeedsBatch(updated) && updated.batches.length > 0) {
+            updated.batches = updated.batches.map((b) => ({ ...b, costPrice: cost }));
+          }
+
+          if (rowNeedsBatch(updated) && updated.batches.length > 0) {
+            updated = syncQtyCostFromBatches(updated);
+          }
         }
-        if ('unitId' in field && updated.variantId == null && updated.isVariantEnabled && updated.variants.length > 0) {
+        if (
+          'unitId' in field &&
+          updated.variantId == null &&
+          updated.isVariantEnabled &&
+          updated.variants.length > 0
+        ) {
           updated.variantId = updated.variants[0].id;
         }
         return updated;
@@ -493,10 +1047,18 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
     );
   };
 
-  const resetRow = (key: string) => {
+  const applyBatches = (rowKey: string, batches: BatchLine[]) => {
     setRows((prev) =>
-      prev.map((r) => (r.key === key ? { ...emptyRow(), key: r.key } : r))
+      prev.map((r) => {
+        if (r.key !== rowKey) return r;
+        return syncQtyCostFromBatches({ ...r, batches });
+      })
     );
+    setBatchModalRowKey(null);
+  };
+
+  const resetRow = (key: string) => {
+    setRows((prev) => prev.map((r) => (r.key === key ? { ...emptyRow(), key: r.key } : r)));
   };
 
   const removeRow = (key: string) => {
@@ -506,37 +1068,80 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
       setRows((prev) => prev.filter((r) => r.key !== key));
     }
     if (searchRowKey === key) closeSearch();
+    if (batchModalRowKey === key) setBatchModalRowKey(null);
   };
 
-  const grandTotal = rows.reduce((sum, r) => sum + r.totalCost, 0);
-  const itemCount = rows.filter((r) => r.productId > 0).length;
+  const addRow = () => {
+    setRows((prev) => [...prev, emptyRow()]);
+  };
+
+  const filledRows = rows.filter((r) => r.productId > 0);
+  const grandTotal = filledRows.reduce((s, r) => s + rowTotal(r, rowNeedsBatch(r)), 0);
 
   const validateForm = () => {
     const nextErrors: Record<string, string> = {};
     if (supplierId <= 0) nextErrors.supplierId = 'Supplier is required';
-    if (warehouseId <= 0) nextErrors.warehouseId = 'Warehouse is required';
+    if (stockFeatureEnabled && warehouseId <= 0) nextErrors.warehouseId = 'Warehouse is required';
     if (branchId <= 0) nextErrors.branchId = branchError ?? 'Branch is required';
+    if (!stockFeatureEnabled && warehouseId <= 0) {
+      nextErrors.warehouseId = 'No warehouse available — create one or enable Stock Tracking';
+    }
 
-    const invalidRows = rows.filter((r) => r.productId > 0 && (r.unitId <= 0 || r.quantity <= 0));
+    const filled = rows.filter((r) => r.productId > 0);
     const missingVariantRows = variantFeatureEnabled
-      ? rows.filter(
+      ? filled.filter(
           (r) =>
-            r.productId > 0 &&
             r.isVariantEnabled &&
             r.variants.length > 0 &&
-            (r.variantId == null || r.variantId <= 0),
+            (r.variantId == null || r.variantId <= 0)
         )
       : [];
-    const emptyRows = rows.filter((r) => r.productId <= 0);
 
-    if (rows.every((r) => r.productId <= 0)) {
+    if (filled.length === 0) {
       nextErrors.items = 'At least one product is required';
     } else if (missingVariantRows.length > 0) {
       nextErrors.items = 'All variant-enabled products must have a variant selected';
-    } else if (invalidRows.length > 0) {
-      nextErrors.items = 'All added items must have a unit and quantity greater than zero';
-    } else if (emptyRows.length > 0 && rows.length > 1) {
-      // Allow empty trailing rows — just warn but don't block
+    } else {
+      for (const r of filled) {
+        if (r.unitId <= 0) {
+          nextErrors.items = 'All added items must have a unit';
+          break;
+        }
+        if (rowNeedsBatch(r)) {
+          if (r.batches.length === 0) {
+            nextErrors.items = `Enter batches for ${r.productName || 'product'}`;
+            break;
+          }
+          const badBatch = r.batches.find(
+            (b) =>
+              !String(b.batchNo ?? '').trim() ||
+              !(b.quantity > 0) ||
+              !(b.costPrice > 0) ||
+              (expiryTracking && r.hasExpiry && !b.expiryDate)
+          );
+          if (badBatch) {
+            nextErrors.items = `Complete batch entry for ${r.productName || 'product'}`;
+            break;
+          }
+          const expired = r.batches.find((b) => {
+            if (!(expiryTracking && r.hasExpiry && b.expiryDate)) return false;
+            const exp = new Date(b.expiryDate);
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            return !Number.isNaN(exp.getTime()) && exp < today;
+          });
+          if (expired) {
+            nextErrors.items = 'Cannot purchase products with an expired batch date';
+            break;
+          }
+        } else if (!(r.quantity > 0)) {
+          nextErrors.items = 'Quantity must be greater than zero';
+          break;
+        } else if (!(r.costPrice > 0)) {
+          nextErrors.items = 'Cost price must be greater than zero for all items';
+          break;
+        }
+      }
     }
 
     setErrors(nextErrors);
@@ -545,9 +1150,7 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
 
   const handleReset = () => {
     setInvoiceNo(safeString(initialData?.invoiceNo));
-    if (!isEditMode) {
-      setInvoiceCodeResetKey((key) => key + 1);
-    }
+    if (!isEditMode) setInvoiceCodeResetKey((key) => key + 1);
     setSupplierId(Number(initialData?.supplierId ?? 0));
     setWarehouseId(Number(initialData?.warehouseId ?? 0));
     setPurchaseDate(
@@ -557,12 +1160,49 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
     );
     setNotes(safeString(initialData?.notes));
     setIsCreditPurchase(Boolean(initialData?.isCreditPurchase));
+    setShowNotes(Boolean(safeString(initialData?.notes)));
     setRows(buildRowsFromInitial(initialData?.items));
     setErrors({});
     closeSearch();
+    setBatchModalRowKey(null);
   };
 
   const submitModeRef = useRef<PurchaseSubmitMode>('draft');
+
+  const flattenItems = (): PurchaseItemFormData[] => {
+    const items: PurchaseItemFormData[] = [];
+    for (const r of rows) {
+      if (r.productId <= 0 || r.unitId <= 0) continue;
+      if (rowNeedsBatch(r) && r.batches.length > 0) {
+        for (const b of r.batches) {
+          items.push({
+            productId: r.productId,
+            variantId: r.variantId,
+            unitId: r.unitId,
+            quantity: b.quantity,
+            conversionFactor: r.conversionFactor,
+            costPrice: b.costPrice,
+            batchNo: b.batchNo.trim() || undefined,
+            expiryDate: b.expiryDate || null,
+            mrp: mrpEnabled ? b.mrp : null,
+          });
+        }
+      } else {
+        items.push({
+          productId: r.productId,
+          variantId: r.variantId,
+          unitId: r.unitId,
+          quantity: r.quantity,
+          conversionFactor: r.conversionFactor,
+          costPrice: r.costPrice,
+          batchNo: undefined,
+          expiryDate: null,
+          mrp: mrpEnabled ? r.productMrp : null,
+        });
+      }
+    }
+    return items;
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -576,32 +1216,39 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
         notes: notes.trim(),
         isCreditPurchase,
         branchId,
-        items: rows
-          .filter((r) => r.productId > 0 && r.unitId > 0)
-          .map((r) => ({
-            productId: r.productId,
-            variantId: r.variantId,
-            unitId: r.unitId,
-            quantity: r.quantity,
-            conversionFactor: r.conversionFactor,
-            costPrice: r.costPrice,
-          })),
+        items: flattenItems(),
       },
       submitModeRef.current
     );
   };
 
+  const batchModalRow = batchModalRowKey
+    ? rows.find((r) => r.key === batchModalRowKey) ?? null
+    : null;
+
   return (
-    <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-col">
-      {/* Header fields — fixed, no scroll */}
-      <div className="shrink-0 space-y-5 border-b border-gray-100 px-6 py-5">
-        <p className="text-sm text-gray-500">Fill in the purchase order details and add line items below.</p>
+    <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-col bg-gray-50/40">
+      {/* ── Header (compact) ── */}
+      <div className="shrink-0 space-y-3 border-b border-gray-200 bg-white px-5 py-4">
+        {errors.branchId && <p className="text-sm text-red-600">{errors.branchId}</p>}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {errors.branchId && (
-            <p className="md:col-span-2 text-sm text-red-600">{errors.branchId}</p>
-          )}
-
+        <div className={`grid grid-cols-2 gap-3 ${stockFeatureEnabled ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
+          <FormSelect
+            label="Supplier"
+            name="supplierId"
+            value={String(supplierId || '')}
+            onChange={(e) => {
+              setSupplierId(Number(e.target.value || 0));
+              setErrors((prev) => ({ ...prev, supplierId: '' }));
+            }}
+            options={[
+              { label: 'Select supplier', value: '' },
+              ...suppliers.map((s) => ({ label: s.name, value: String(s.id) })),
+            ]}
+            error={errors.supplierId}
+            required
+            disabled={isPosted}
+          />
           <CodeFieldWithGenerate
             label="Invoice No"
             name="invoiceNo"
@@ -616,112 +1263,104 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
             isEditMode={isEditMode}
             resetKey={invoiceCodeResetKey}
           />
-
           <FormInput
-            label="Purchase Date"
+            label="Invoice Date"
             name="purchaseDate"
             type="date"
             value={purchaseDate}
             onChange={(e) => setPurchaseDate(e.target.value)}
             required
+            disabled={isPosted}
           />
-
-          <FormSelect
-            label="Supplier"
-            name="supplierId"
-            value={String(supplierId || '')}
-            onChange={(e) => {
-              setSupplierId(Number(e.target.value || 0));
-              setErrors((prev) => ({ ...prev, supplierId: '' }));
-            }}
-            options={[
-              { label: 'Select supplier', value: '' },
-              ...suppliers.map((s) => ({ label: s.name, value: String(s.id) })),
-            ]}
-            required
-            error={errors.supplierId}
-          />
-
-          <FormSelect
-            label="Warehouse"
-            name="warehouseId"
-            value={String(warehouseId || '')}
-            onChange={(e) => {
-              setWarehouseId(Number(e.target.value || 0));
-              setErrors((prev) => ({ ...prev, warehouseId: '' }));
-            }}
-            options={[
-              { label: 'Select warehouse', value: '' },
-              ...warehouses.map((w) => ({ label: w.name, value: String(w.id) })),
-            ]}
-            required
-            error={errors.warehouseId}
-          />
-
-          <div className="md:col-span-2">
-            <FormTextarea
-              label="Notes"
-              name="notes"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Optional notes about this purchase order"
-              rows={2}
+          {stockFeatureEnabled && (
+            <FormSelect
+              label="Warehouse"
+              name="warehouseId"
+              value={String(warehouseId || '')}
+              onChange={(e) => {
+                setWarehouseId(Number(e.target.value || 0));
+                setErrors((prev) => ({ ...prev, warehouseId: '' }));
+              }}
+              options={[
+                { label: 'Select warehouse', value: '' },
+                ...warehouses.map((w) => ({ label: w.name, value: String(w.id) })),
+              ]}
+              error={errors.warehouseId}
+              required
+              disabled={isPosted}
             />
-          </div>
+          )}
+        </div>
+        {errors.warehouseId && !stockFeatureEnabled && (
+          <p className="text-sm text-red-600">{errors.warehouseId}</p>
+        )}
 
-          <label className="md:col-span-2 flex items-center gap-3 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 cursor-pointer">
+        <div className="flex flex-wrap items-center gap-4">
+          <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-gray-700">
             <input
               type="checkbox"
               checked={isCreditPurchase}
-              onChange={(e) => setIsCreditPurchase(e.target.checked)}
               disabled={isPosted}
+              onChange={(e) => setIsCreditPurchase(e.target.checked)}
               className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
             />
-            <span>
-              <span className="block text-sm font-semibold text-gray-800">Credit Purchase</span>
-              <span className="block text-xs text-gray-500">Record as supplier payable — no cash payment on post</span>
-            </span>
+            Credit Purchase
           </label>
+          <button
+            type="button"
+            onClick={() => setShowNotes((v) => !v)}
+            className="text-sm font-medium text-blue-600 hover:underline"
+          >
+            {showNotes ? 'Hide notes' : 'Add notes'}
+          </button>
         </div>
+
+        {showNotes && (
+          <FormTextarea
+            label="Notes"
+            name="notes"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            rows={2}
+            disabled={isPosted}
+          />
+        )}
       </div>
 
-      {/* Line Items — only this section scrolls */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-6 py-4">
-          <div className="mb-3 flex shrink-0 items-center justify-between">
+      {/* ── Line items ── */}
+      <div className="flex min-h-0 flex-1 flex-col px-5 py-4">
+          <div className="mb-2 flex items-center justify-between">
             <div>
-              <h3 className="text-sm font-semibold text-gray-800">Line Items</h3>
-              {itemCount > 0 && (
-                <p className="mt-0.5 text-xs text-gray-500">
-                  {itemCount} {itemCount === 1 ? 'product' : 'products'} added
-                </p>
-              )}
+              <h3 className="text-sm font-semibold text-gray-900">Line Items</h3>
+              <p className="text-xs text-gray-500">
+                {filledRows.length} product{filledRows.length === 1 ? '' : 's'}
+                {batchTracking ? ' · use Batch on a row for medical stock' : ''}
+              </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setRows((prev) => [...prev, emptyRow()])}
-              className="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100"
-            >
-              <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
-              </svg>
-              Add Row
-            </button>
+            {!isPosted && (
+              <button
+                type="button"
+                onClick={addRow}
+                className="inline-flex items-center gap-1 rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700"
+              >
+                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                </svg>
+                Add Row
+              </button>
+            )}
           </div>
 
           {errors.items && (
-            <div className="mb-3 flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-              <svg className="h-4 w-4 shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
-              </svg>
+            <div className="mb-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
               {errors.items}
             </div>
           )}
 
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
-            {/* Table header — sticky within line items panel */}
             <div
-              className="shrink-0 grid gap-0 border-b border-gray-200 bg-gray-50 px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-gray-500"
-              style={{ gridTemplateColumns: lineItemGridColumns }}
+              className="shrink-0 grid gap-2 border-b border-gray-200 bg-gray-50 px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-gray-500"
+              style={{ gridTemplateColumns: lineGridColumns }}
             >
               <div>Product</div>
               {variantFeatureEnabled && <div>Variant</div>}
@@ -730,228 +1369,278 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
               <div className="text-right">Base Qty</div>
               <div className="text-right">Cost</div>
               <div className="text-right">Total</div>
-              <div className="text-center">Actions</div>
+              <div className="text-center">Action</div>
             </div>
 
-            {/* Rows — scrollable */}
             <div className="min-h-0 flex-1 divide-y divide-gray-100 overflow-y-auto">
-              {rows.map((row, idx) => (
-                <div
-                  key={row.key}
-                  className={`grid items-center gap-0 px-3 py-2 transition-colors ${
-                    row.productId > 0 ? 'bg-white' : 'bg-gray-50/50'
-                  }`}
-                  style={{ gridTemplateColumns: lineItemGridColumns }}
-                >
-                  {/* Product cell with per-row search */}
-                  <div className="pr-2">
-                    {searchRowKey === row.key ? (
-                      <div className="relative" ref={searchDropdownRef}>
-                        <div className="flex items-center gap-1 rounded-md border border-blue-400 bg-white px-2 py-1.5 ring-2 ring-blue-100">
-                          <svg className="h-3.5 w-3.5 shrink-0 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                          </svg>
-                          <input
-                            ref={searchInputRef}
-                            type="text"
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                            placeholder={row.productId > 0 ? 'Search to change product…' : 'Search product…'}
-                            className="min-w-0 flex-1 bg-transparent text-sm text-gray-900 placeholder-gray-400 outline-none"
-                            onKeyDown={(e) => e.key === 'Escape' && closeSearch()}
-                          />
-                          {searchLoading && (
-                            <svg className="h-3.5 w-3.5 animate-spin text-blue-500" fill="none" viewBox="0 0 24 24">
-                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
-                            </svg>
-                          )}
-                          <button
-                            type="button"
-                            onClick={closeSearch}
-                            title="Cancel"
-                            className="shrink-0 rounded px-1.5 py-0.5 text-xs font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-700"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                        {searchResults.length > 0 && (
-                          <div className="absolute left-0 top-full z-50 mt-1 max-h-56 w-72 overflow-auto rounded-lg border border-gray-200 bg-white shadow-xl">
-                            {searchResults.map((p) => (
-                              <button
-                                key={p.id}
-                                type="button"
-                                onClick={() => void selectProduct(p)}
-                                className="flex w-full items-center justify-between px-3 py-2.5 text-left text-sm hover:bg-blue-50"
+              {rows.map((row, idx) => {
+                const needsBatch = rowNeedsBatch(row);
+                const qtyLocked = needsBatch;
+                const total = rowTotal(row, needsBatch);
+                const baseQty =
+                  row.conversionFactor > 0 ? row.quantity * row.conversionFactor : row.quantity;
+                const batchCount = row.batches.filter((b) => String(b.batchNo).trim()).length;
+                const batchIncomplete =
+                  needsBatch &&
+                  (row.batches.length === 0 ||
+                    row.batches.some(
+                      (b) =>
+                        !String(b.batchNo).trim() ||
+                        !(b.quantity > 0) ||
+                        (expiryTracking && row.hasExpiry && !b.expiryDate)
+                    ));
+
+                return (
+                  <div
+                    key={row.key}
+                    className={`grid items-center gap-2 px-3 py-2.5 ${
+                      row.productId > 0 ? 'bg-white' : 'bg-gray-50/50'
+                    }`}
+                    style={{ gridTemplateColumns: lineGridColumns }}
+                  >
+                    {/* Product */}
+                    <div className="min-w-0 pr-1">
+                      {searchRowKey === row.key ? (
+                        <div className="relative" ref={searchDropdownRef}>
+                          <div className="flex items-center gap-1 rounded-md border border-blue-400 bg-white px-2 py-1.5 ring-2 ring-blue-100">
+                            <input
+                              ref={searchInputRef}
+                              type="text"
+                              value={searchTerm}
+                              onChange={(e) => setSearchTerm(e.target.value)}
+                              placeholder="Search name / code…"
+                              className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+                              onKeyDown={(e) => e.key === 'Escape' && closeSearch()}
+                            />
+                            {searchLoading && (
+                              <svg
+                                className="h-3.5 w-3.5 animate-spin text-blue-500"
+                                fill="none"
+                                viewBox="0 0 24 24"
                               >
-                                <div>
-                                  <p className="font-medium text-gray-900">{p.productName}</p>
-                                  <p className="text-xs text-gray-400">{p.productCode}</p>
-                                </div>
-                                {variantFeatureEnabled && p.isVariantEnabled && (
-                                  <span className="ml-2 shrink-0 rounded-full bg-purple-100 px-1.5 py-0.5 text-xs font-medium text-purple-700">
-                                    Variants
-                                  </span>
-                                )}
-                              </button>
-                            ))}
+                                <circle
+                                  className="opacity-25"
+                                  cx="12"
+                                  cy="12"
+                                  r="10"
+                                  stroke="currentColor"
+                                  strokeWidth="4"
+                                />
+                                <path
+                                  className="opacity-75"
+                                  fill="currentColor"
+                                  d="M4 12a8 8 0 018-8v8H4z"
+                                />
+                              </svg>
+                            )}
+                            <button
+                              type="button"
+                              onClick={closeSearch}
+                              className="text-xs text-gray-500 hover:text-gray-700"
+                            >
+                              Cancel
+                            </button>
                           </div>
-                        )}
-                        {searchTerm.length > 1 && !searchLoading && searchResults.length === 0 && (
-                          <div className="absolute left-0 top-full z-50 mt-1 w-72 rounded-lg border border-gray-200 bg-white px-3 py-3 text-sm text-gray-500 shadow-xl">
-                            No products found for "{searchTerm}"
-                          </div>
-                        )}
-                      </div>
-                    ) : row.productId > 0 ? (
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-gray-900">{row.productName}</p>
-                        {row.productCode && (
-                          <p className="text-xs text-gray-400">{row.productCode}</p>
-                        )}
-                        {!isPosted && (
-                          <button
-                            type="button"
-                            onClick={() => openSearch(row.key)}
-                            className="mt-1 text-xs font-medium text-blue-600 hover:text-blue-800 hover:underline"
+                          {searchResults.length > 0 && (
+                            <div className="absolute left-0 top-full z-50 mt-1 max-h-56 w-80 overflow-auto rounded-lg border border-gray-200 bg-white shadow-xl">
+                              {searchResults.map((p) => (
+                                <button
+                                  key={p.id}
+                                  type="button"
+                                  onClick={() => void selectProduct(p)}
+                                  className="flex w-full items-center justify-between px-3 py-2.5 text-left text-sm hover:bg-blue-50"
+                                >
+                                  <div>
+                                    <p className="font-medium text-gray-900">{p.productName}</p>
+                                    <p className="text-xs text-gray-400">{p.productCode}</p>
+                                  </div>
+                                  {batchTracking && p.hasBatch && (
+                                    <span className="ml-2 shrink-0 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-700">
+                                      Batch
+                                    </span>
+                                  )}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                          {searchTerm.length > 1 && !searchLoading && searchResults.length === 0 && (
+                            <div className="absolute left-0 top-full z-50 mt-1 w-72 rounded-lg border border-gray-200 bg-white px-3 py-3 text-sm text-gray-500 shadow-xl">
+                              No products found
+                            </div>
+                          )}
+                        </div>
+                      ) : row.productId > 0 ? (
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-gray-900">{row.productName}</p>
+                          {row.productCode && (
+                            <p className="text-xs text-gray-400">{row.productCode}</p>
+                          )}
+                          {!isPosted && (
+                            <button
+                              type="button"
+                              onClick={() => openSearch(row.key)}
+                              className="mt-0.5 text-xs font-medium text-blue-600 hover:underline"
+                            >
+                              Change
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => openSearch(row.key)}
+                          disabled={isPosted}
+                          className="flex w-full items-center gap-1.5 rounded-md border border-dashed border-gray-300 px-2 py-1.5 text-xs text-gray-400 hover:border-blue-400 hover:bg-blue-50 hover:text-blue-600 disabled:opacity-50"
+                        >
+                          Row {idx + 1} — Select product
+                        </button>
+                      )}
+                    </div>
+
+                    {variantFeatureEnabled && (
+                      <div>
+                        {row.isVariantEnabled && row.variants.length > 0 ? (
+                          <select
+                            value={row.variantId ?? ''}
+                            disabled={isPosted || row.productId <= 0}
+                            onChange={(e) =>
+                              updateRow(row.key, {
+                                variantId: e.target.value ? Number(e.target.value) : null,
+                              })
+                            }
+                            className={inputCls}
                           >
-                            Change
-                          </button>
+                            <option value="">— Select —</option>
+                            {row.variants.map((v) => (
+                              <option key={v.id} value={v.id}>
+                                {v.variantName}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span className="text-sm text-gray-300">—</span>
                         )}
                       </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => openSearch(row.key)}
-                        disabled={isPosted}
-                        className="flex items-center gap-1.5 rounded-md border border-dashed border-gray-300 px-2 py-1.5 text-xs text-gray-400 transition-colors hover:border-blue-400 hover:bg-blue-50 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                        </svg>
-                        {`Row ${idx + 1} — Select product`}
-                      </button>
                     )}
-                  </div>
 
-                  {variantFeatureEnabled && (
-                  <div className="px-1">
-                    {row.isVariantEnabled && row.variants.length > 0 ? (
-                      <select
-                        value={row.variantId ?? ''}
+                    {unitFeatureEnabled && (
+                      <div>
+                        {row.units.length > 0 ? (
+                          <select
+                            value={row.unitId || ''}
+                            disabled={isPosted || row.productId <= 0}
+                            onChange={(e) =>
+                              updateRow(row.key, { unitId: Number(e.target.value || 0) })
+                            }
+                            className={inputCls}
+                          >
+                            {row.units.map((u) => (
+                              <option key={u.id} value={u.id}>
+                                {u.unitName}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span className="text-sm text-gray-300">—</span>
+                        )}
+                      </div>
+                    )}
+
+                    <div>
+                      <input
+                        type="number"
+                        min={0.001}
+                        step="any"
+                        value={row.quantity}
+                        disabled={isPosted || row.productId <= 0 || qtyLocked}
+                        title={qtyLocked ? 'Qty is set from batches' : undefined}
                         onChange={(e) =>
-                          updateRow(row.key, {
-                            variantId: e.target.value ? Number(e.target.value) : null,
-                          })
+                          updateRow(row.key, { quantity: parseFloat(e.target.value) || 0 })
                         }
-                        disabled={isPosted || row.productId <= 0}
-                        className="w-full rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-gray-50 disabled:text-gray-400"
-                      >
-                        <option value="">— Select —</option>
-                        {row.variants.map((v) => (
-                          <option key={v.id} value={v.id}>
-                            {v.variantName}
-                          </option>
-                        ))}
-                      </select>
-                    ) : row.isVariantEnabled ? (
-                      <span className="text-xs italic text-amber-600">Loading…</span>
-                    ) : (
-                      <span className="text-gray-300">—</span>
-                    )}
-                  </div>
-                  )}
+                        className={`${inputCls} text-right`}
+                      />
+                    </div>
 
-                  {unitFeatureEnabled && (
-                  <div className="px-1">
-                    {row.units.length > 1 ? (
-                      <select
-                        value={row.unitId}
-                        onChange={(e) => updateRow(row.key, { unitId: Number(e.target.value) })}
-                        disabled={isPosted || row.productId <= 0}
-                        className="w-full rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-gray-50 disabled:text-gray-400"
-                      >
-                        {row.units.map((u) => (
-                          <option key={u.id} value={u.id}>
-                            {u.unitName}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <span className="text-sm text-gray-700">{row.unitName || '—'}</span>
-                    )}
-                  </div>
-                  )}
+                    <div className="text-right text-sm text-gray-600">
+                      {row.productId > 0 ? baseQty.toFixed(2) : (
+                        <span className="text-gray-300">—</span>
+                      )}
+                    </div>
 
-                  {/* Qty */}
-                  <div className="px-1">
-                    <input
-                      type="number"
-                      min="0.0001"
-                      step="any"
-                      value={row.quantity}
-                      onChange={(e) =>
-                        updateRow(row.key, { quantity: parseFloat(e.target.value) || 0 })
-                      }
-                      disabled={isPosted || row.productId <= 0}
-                      className="w-full rounded-md border border-gray-300 bg-white px-2 py-1.5 text-right text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-gray-50 disabled:text-gray-400"
-                    />
-                  </div>
+                    <div>
+                      <input
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        value={Number.isFinite(row.costPrice) ? row.costPrice : 0}
+                        disabled={isPosted || row.productId <= 0 || qtyLocked}
+                        title={qtyLocked ? 'Cost is set from batches' : undefined}
+                        onChange={(e) =>
+                          updateRow(row.key, { costPrice: parseFloat(e.target.value) || 0 })
+                        }
+                        className={`${inputCls} text-right`}
+                      />
+                    </div>
 
-                  {/* Base Qty */}
-                  <div className="px-1 text-right">
-                    <span className="text-sm font-medium text-gray-600">
-                      {(() => {
-                        const baseQty = row.conversionFactor > 0
-                          ? row.quantity * row.conversionFactor
-                          : row.quantity;
-                        return baseQty % 1 === 0 ? baseQty.toFixed(0) : baseQty.toFixed(3);
-                      })()}
-                    </span>
-                  </div>
+                    <div className="text-right text-sm font-semibold text-gray-800">
+                      {row.productId > 0 ? total.toFixed(2) : (
+                        <span className="font-normal text-gray-300">—</span>
+                      )}
+                    </div>
 
-                  {/* Cost — auto from ProductUnit, not editable */}
-                  <div className="px-1 text-right">
-                    <span
-                      className="inline-block w-full rounded-md border border-gray-200 bg-gray-50 px-2 py-1.5 text-sm text-gray-700"
-                      title="Auto-filled from product unit purchase price"
-                    >
-                      {row.productId > 0 ? row.costPrice.toFixed(2) : '—'}
-                    </span>
+                    <div className="flex items-center justify-center gap-1">
+                      {needsBatch && (
+                        <button
+                          type="button"
+                          onClick={() => setBatchModalRowKey(row.key)}
+                          title={batchIncomplete ? 'Batches required' : 'Edit batches'}
+                          className={`rounded p-1.5 ${
+                            batchIncomplete
+                              ? 'bg-amber-50 text-amber-600 ring-1 ring-amber-200'
+                              : 'text-sky-600 hover:bg-sky-50'
+                          }`}
+                        >
+                          <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth={2}
+                              d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"
+                            />
+                          </svg>
+                          {batchCount > 0 && (
+                            <span className="sr-only">{batchCount} batches</span>
+                          )}
+                        </button>
+                      )}
+                      {!isPosted && (row.productId > 0 || rows.length > 1) ? (
+                        <button
+                          type="button"
+                          onClick={() => removeRow(row.key)}
+                          className="rounded p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-500"
+                          title="Remove"
+                        >
+                          <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth={2}
+                              d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                            />
+                          </svg>
+                        </button>
+                      ) : !needsBatch ? (
+                        <span className="text-gray-200">—</span>
+                      ) : null}
+                    </div>
                   </div>
-
-                  {/* Total */}
-                  <div className="px-1 text-right">
-                    <span className={`text-sm font-semibold ${row.totalCost > 0 ? 'text-gray-900' : 'text-gray-300'}`}>
-                      {row.totalCost > 0 ? row.totalCost.toFixed(2) : '—'}
-                    </span>
-                  </div>
-
-                  {/* Actions */}
-                  <div className="flex justify-center px-1">
-                    {!isPosted && (row.productId > 0 || rows.length > 1) ? (
-                      <button
-                        type="button"
-                        onClick={() => removeRow(row.key)}
-                        title="Remove line item"
-                        className="rounded p-1 text-gray-400 transition-colors hover:bg-red-50 hover:text-red-500"
-                      >
-                        <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                        </svg>
-                      </button>
-                    ) : (
-                      <span className="text-gray-200">—</span>
-                    )}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
-            {/* Grand total footer — fixed below scroll area */}
             <div className="flex shrink-0 items-center justify-between rounded-b-lg border-t border-gray-200 bg-gray-50 px-4 py-3">
               <span className="text-sm font-medium text-gray-500">
-                {rows.filter((r) => r.productId > 0).length} of {rows.length}{' '}
+                {filledRows.length} of {rows.length}{' '}
                 {rows.length === 1 ? 'row' : 'rows'} filled
               </span>
               <div className="flex items-center gap-3">
@@ -964,50 +1653,50 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
           </div>
       </div>
 
-      {/* Footer */}
-      <div className="shrink-0 border-t border-gray-200 bg-white px-6 py-4 flex items-center justify-between">
+      {/* ── Sticky actions ── */}
+      <div className="flex shrink-0 items-center justify-between border-t border-gray-200 bg-white px-5 py-3">
         <FormButton type="button" label="Reset" variant="secondary" onClick={handleReset} />
         {isPosted ? (
-          <span className="inline-flex items-center gap-2 rounded-md bg-green-50 px-4 py-2 text-sm font-medium text-green-700">
-            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            Posted — read only
-          </span>
+          <span className="text-sm font-medium text-gray-500">Posted — read only</span>
         ) : (
-          <div className="flex items-center gap-3">
-            <button
+          <div className="flex gap-2">
+            <FormButton
               type="submit"
-              disabled={isLoading}
-              onClick={() => { submitModeRef.current = 'draft'; }}
-              className="inline-flex items-center gap-2 rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <svg className="h-4 w-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
-              </svg>
-              Save as Draft
-            </button>
-            <button
+              label="Save as Draft"
+              variant="secondary"
+              loading={isLoading}
+              onClick={() => {
+                submitModeRef.current = 'draft';
+              }}
+            />
+            <FormButton
               type="submit"
-              disabled={isLoading}
-              onClick={() => { submitModeRef.current = 'post'; }}
-              className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {isLoading ? (
-                <svg className="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
-                </svg>
-              ) : (
-                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-              )}
-              Post Purchase
-            </button>
+              label="Post Purchase"
+              variant="primary"
+              loading={isLoading}
+              onClick={() => {
+                submitModeRef.current = 'post';
+              }}
+            />
           </div>
         )}
       </div>
+
+      {batchModalRow && (
+        <BatchEntryModal
+          open={Boolean(batchModalRowKey)}
+          productName={batchModalRow.productName}
+          unitName={batchModalRow.unitName || 'unit'}
+          requireExpiry={expiryTracking && batchModalRow.hasExpiry}
+          mrpEnabled={mrpEnabled}
+          readOnly={isPosted}
+          initialBatches={batchModalRow.batches}
+          defaultCost={batchModalRow.costPrice || batchModalRow.productCostPrice}
+          defaultMrp={batchModalRow.productMrp}
+          onClose={() => setBatchModalRowKey(null)}
+          onApply={(batches) => applyBatches(batchModalRow.key, batches)}
+        />
+      )}
     </form>
   );
 };

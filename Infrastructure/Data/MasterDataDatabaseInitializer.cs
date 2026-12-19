@@ -46,10 +46,10 @@ public static class MasterDataDatabaseInitializer
                     [Name]          NVARCHAR(100)  NOT NULL,
                     [Description]   NVARCHAR(500)  NULL,
                     [Status]        BIT            NOT NULL DEFAULT 1,
-                    [CreatedDate]   DATETIME2      NOT NULL DEFAULT GETUTCDATE(),
-                    [CreatedById]   INT            NULL,
-                    [UpdatedDate]   DATETIME2      NULL,
-                    [ModifiedById]  INT            NULL,
+                    [CreatedAt]   DATETIME2      NOT NULL DEFAULT GETUTCDATE(),
+                    [CreatedBy]   INT            NULL,
+                    [UpdatedAt]   DATETIME2      NULL,
+                    [UpdatedBy]  INT            NULL,
                     [IsDeleted]     BIT            NOT NULL DEFAULT 0,
                     CONSTRAINT [PK_ExpenseCategories] PRIMARY KEY ([Id]),
                     CONSTRAINT [FK_ExpenseCategories_Branches] FOREIGN KEY ([BranchId]) REFERENCES [Branches]([Id])
@@ -75,7 +75,7 @@ public static class MasterDataDatabaseInitializer
             """
             IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[Expenses]') AND name = N'CategoryName')
             EXEC(N'
-                INSERT INTO [dbo].[ExpenseCategories] ([Name],[BusinessId],[BranchId],[Status],[CreatedDate],[IsDeleted])
+                INSERT INTO [dbo].[ExpenseCategories] ([Name],[BusinessId],[BranchId],[Status],[CreatedAt],[IsDeleted])
                 SELECT DISTINCT LTRIM(RTRIM(e.[CategoryName])), e.[BusinessId], e.[BranchId], 1, GETUTCDATE(), 0
                 FROM [dbo].[Expenses] e
                 WHERE e.[IsDeleted] = 0
@@ -195,7 +195,7 @@ public static class MasterDataDatabaseInitializer
             ');
             """,
             """
-            INSERT INTO [dbo].[ExpenseCategories] ([Name],[Description],[Status],[BusinessId],[BranchId],[CreatedDate],[IsDeleted])
+            INSERT INTO [dbo].[ExpenseCategories] ([Name],[Description],[Status],[BusinessId],[BranchId],[CreatedAt],[IsDeleted])
             SELECT cat.[Name], cat.[Description], 1, b.[BusinessId], b.[Id], GETUTCDATE(), 0
             FROM [dbo].[Branches] b
             CROSS JOIN (VALUES

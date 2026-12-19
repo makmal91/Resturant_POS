@@ -27,6 +27,11 @@ using POSSystem.Application.CashFlow.Interfaces;
 using POSSystem.Application.Ledger.Interfaces;
 using POSSystem.Application.Barcode.Interfaces;
 using POSSystem.Application.CodeSequence.Interfaces;
+using POSSystem.Application.ModuleSettings.Interfaces;
+using POSSystem.Application.Kitchen.Interfaces;
+using POSSystem.Application.Medical.Interfaces;
+using POSSystem.Application.ProductRecipes.Interfaces;
+using POSSystem.Application.Tables.Interfaces;
 using POSSystem.Application.Common.Interfaces;
 using POSSystem.Application.License.Interfaces;
 using POSSystem.Application.License.Options;
@@ -113,6 +118,13 @@ public static class ServiceRegistration
         // Centralized code generation
         services.AddScoped<ICodeGeneratorService, CodeGeneratorService>();
         services.AddScoped<ICodeSequenceService, CodeSequenceService>();
+        services.AddScoped<IModuleSettingService, ModuleSettingService>();
+        services.AddScoped<IKitchenOrderService, KitchenOrderService>();
+        services.AddScoped<IMedicalBatchService, MedicalBatchService>();
+        services.AddScoped<IMedicineMasterService, MedicineMasterService>();
+        services.AddScoped<ITableManagementService, TableManagementService>();
+        services.AddScoped<IProductRecipeService, ProductRecipeService>();
+        services.AddScoped<IProductRecipeRuntimeService, ProductRecipeRuntimeService>();
 
         services.AddScoped<IExceptionLogService, ExceptionLogService>();
 
