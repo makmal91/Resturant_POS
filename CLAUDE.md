@@ -80,8 +80,19 @@ Restaurant, medical, recipe, multi-unit, variant and stock-tracking behaviour is
 - Listing pages must use the existing `DataTable` component with server-side pagination, sorting and global search (`useServerSideTable` provides the state).
 - Always use the existing `Sidebar`; never create another.
 - Use the existing permission system for page access, Add/Edit/Delete/View buttons and table actions (`useModuleCrudAccess`, `usePermission`, `PermissionGate`, `ProtectedRoute`).
-- Keep the existing Tailwind responsive structure working on mobile, tablet and desktop.
+- Keep the existing Tailwind responsive structure working on mobile, tablet and desktop (see "Mandatory responsive design" below).
 - List APIs must support paging, search and sorting. The rules file specifies `sortField`/`sortOrder` and a `{ data, total }` response, but the shared code uses `sortBy`/`sortDirection` (`PagedListQueryDto`) and returns `totalRecords`, `totalPages`, `currentPage` plus the rows, sometimes under an entity-named key such as `brands`. Match the neighbouring endpoints and `modules/shared/pagedList.ts`.
+
+## Mandatory responsive design
+
+Every frontend change must be fully responsive on all devices, however small the change. Never ship a desktop-only UI, and never assume a component is responsive without checking.
+
+- **Devices:** desktop (1920, 1440, 1366px), laptop (1024-1366px), tablet (768-1024px), mobile (320-767px), including small and large phones.
+- **Approach:** mobile-first, using the Tailwind breakpoints (`sm:`, `md:`, `lg:`, `xl:`, `2xl:`).
+- **Layout:** no horizontal scrolling or content overflow. Buttons, inputs, forms, dropdowns and modals must fit mobile screens. Tables need a mobile layout or a horizontal scroll container. Dashboards, sidebars, navigation, cards and grids must adapt to small screens. Charts and graphs must resize.
+- **Usability:** keep spacing, alignment, typography and readability sound on every device, and make touch targets comfortable.
+- **Existing code:** never break the desktop layout while improving mobile. When modifying an existing component, preserve and improve its responsiveness.
+- **Before calling a frontend task done:** check the desktop, tablet and mobile layouts, confirm there is no unintended horizontal overflow, verify interactions work with touch and mouse, and fix any responsive issues you introduced.
 
 ## Further docs
 
