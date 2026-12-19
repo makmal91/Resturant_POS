@@ -38,7 +38,6 @@ const StockReportPage: React.FC = () => {
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [totalRecords, setTotalRecords] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
-  const [totalClosingBalance, setTotalClosingBalance] = useState(0);
   const [detailRow, setDetailRow] = useState<StockSummaryItem | null>(null);
 
   useEffect(() => {
@@ -84,7 +83,6 @@ const StockReportPage: React.FC = () => {
       setRows(Array.isArray(raw?.items) ? raw.items : []);
       setTotalRecords(raw?.totalRecords ?? 0);
       setTotalPages(raw?.totalPages ?? 0);
-      setTotalClosingBalance(raw?.totalClosingBalance ?? 0);
     } catch (err) {
       setRows([]);
       setError(getApiErrorMessage(err, 'Failed to load stock report.'));
@@ -114,18 +112,24 @@ const StockReportPage: React.FC = () => {
     { key: 'productName', header: 'Product', sortable: true },
     {
       key: 'closingBalance',
-      header: 'Closing Balance (Base)',
+      header: 'Stock in Hand',
       sortable: true,
       render: (v, row) => {
         const q = Number(v ?? row.closingBalance ?? 0);
         const status = getStockStatus(q, row);
-        const unit = row.baseUnitName ? ` ${row.baseUnitName}` : '';
         return (
           <span className={`font-semibold tabular-nums ${stockStatusQtyColor(status)}`}>
-            {fmtQty(q)}{unit}
+            {fmtQty(q)}
           </span>
         );
       },
+    },
+    {
+      key: 'baseUnitName',
+      header: 'Unit',
+      render: (_v, row) => (
+        <span className="text-sm text-gray-600">{row.baseUnitName || '—'}</span>
+      ),
     },
     {
       key: 'status',
@@ -153,14 +157,6 @@ const StockReportPage: React.FC = () => {
     },
   ], [unitFeatureEnabled]);
 
-  const footerRow = useMemo(() => ({
-    label: 'Total',
-    values: {
-      productId: 'Total',
-      closingBalance: fmtQty(totalClosingBalance),
-    },
-  }), [totalClosingBalance]);
-
   if (branchId <= 0) {
     return (
       <div className="rounded-md border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700">
@@ -173,7 +169,7 @@ const StockReportPage: React.FC = () => {
     <>
       <ReportPageShell
         title="Stock Report"
-        description="Closing stock balance by product from the stock ledger."
+        description="Stock in hand of each product on the To Date (from the stock ledger). The quantity is in the unit shown next to it; use View units for other units."
         fromDate={fromDate}
         toDate={toDate}
         onFromDateChange={setFromDate}
@@ -213,12 +209,16 @@ const StockReportPage: React.FC = () => {
         onPageSizeChange={(size) => { setPageSize(size); setPageNumber(1); }}
         onSearchChange={(value) => { setSearch(value); setPageNumber(1); }}
         onSortChange={(column, direction) => { setSortColumn(column); setSortDirection(direction); setPageNumber(1); }}
-        footerRow={rows.length > 0 ? footerRow : undefined}
         summary={(
           <StockAttractiveSummary
             loading={loading}
             productCount={totalRecords}
-            totalClosingBalance={totalClosingBalance}
+            asOnDate={toDate}
+            warehouseLabel={
+              warehouseId === ''
+                ? 'All warehouses'
+                : warehouses.find((w) => w.id === Number(warehouseId))?.name ?? 'Selected warehouse'
+            }
           />
         )}
       />

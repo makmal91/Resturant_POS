@@ -132,14 +132,31 @@ public class ProductRepository : IProductRepository
                 (!excludeProductId.HasValue || p.Id != excludeProductId.Value));
     }
 
-    public Task<bool> BarcodeExistsAsync(string barcodeValue, int? excludeBarcodeId = null)
+    public Task<ProductBarcode?> FindBarcodeAsync(string barcodeValue, int businessId, int branchId)
     {
-        var normalized = barcodeValue.Trim().ToLower();
+        // No ToLower(): the column collation is case-insensitive, and wrapping the column would stop SQL Server using the barcode index.
+        var normalized = barcodeValue.Trim();
+        return _context.ProductBarcodes
+            .Include(b => b.Product)
+            .Where(b => !b.IsDeleted
+                && b.BusinessId == businessId
+                && b.BranchId == branchId
+                && !b.Product.IsDeleted
+                && b.Product.Status
+                && b.BarcodeValue == normalized)
+            .FirstOrDefaultAsync();
+    }
+
+    public Task<bool> BarcodeExistsAsync(string barcodeValue, int businessId, int branchId, int? excludeBarcodeId = null)
+    {
+        var normalized = barcodeValue.Trim();
         return _context.ProductBarcodes
             .IgnoreQueryFilters()
             .AnyAsync(b =>
                 !b.IsDeleted &&
-                b.BarcodeValue.ToLower() == normalized &&
+                b.BusinessId == businessId &&
+                b.BranchId == branchId &&
+                b.BarcodeValue == normalized &&
                 (!excludeBarcodeId.HasValue || b.Id != excludeBarcodeId.Value));
     }
 

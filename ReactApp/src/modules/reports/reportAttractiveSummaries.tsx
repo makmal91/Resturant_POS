@@ -1,5 +1,5 @@
 import ReportAttractiveSummary, { type AttractiveSummaryCard } from './ReportAttractiveSummary';
-import { fmt, formatDate, fmtQty } from './reportFormatters';
+import { fmt, formatDate } from './reportFormatters';
 import type { AgingReportSummary, SalesSummaryDto } from './reportService';
 
 interface SummaryProps {
@@ -86,10 +86,11 @@ export function SalesAttractiveSummary({
 
 export function StockAttractiveSummary({
   productCount,
-  totalClosingBalance,
+  asOnDate,
+  warehouseLabel,
   loading = false,
-}: SummaryProps & { productCount: number; totalClosingBalance: number }) {
-  if (!loading && productCount <= 0 && totalClosingBalance === 0) return null;
+}: SummaryProps & { productCount: number; asOnDate: string; warehouseLabel: string }) {
+  if (!loading && productCount <= 0) return null;
 
   const cards: AttractiveSummaryCard[] = [
     {
@@ -104,9 +105,9 @@ export function StockAttractiveSummary({
     },
     {
       key: 'balance',
-      label: 'Closing Balance',
-      value: fmtQty(totalClosingBalance),
-      sub: 'total units',
+      label: 'Stock as on',
+      value: asOnDate,
+      sub: warehouseLabel,
       iconKey: 'stock',
       cardClass: 'border-emerald-100 bg-gradient-to-br from-emerald-50 via-white to-white',
       iconWrapClass: 'bg-gradient-to-br from-emerald-100 to-emerald-50 text-emerald-600',
@@ -119,9 +120,9 @@ export function StockAttractiveSummary({
       loading={loading}
       columnsClassName="sm:grid-cols-2"
       hero={{
-        title: 'Stock Position Overview',
-        value: fmtQty(totalClosingBalance),
-        subtitle: `${productCount} products tracked in stock ledger`,
+        title: `Stock as on ${asOnDate}`,
+        value: String(productCount),
+        subtitle: `products with stock · ${warehouseLabel}. Quantities are in each product's own unit.`,
         badgeLabel: 'Products',
         badgeValue: String(productCount),
         badgeIconKey: 'stock',

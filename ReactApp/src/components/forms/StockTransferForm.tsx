@@ -9,6 +9,8 @@ import { stockService } from '../../modules/stock/stockService';
 import { safeString } from '../../utils/safeValues';
 import { toBaseQuantity } from '../../modules/product/unitPricing';
 import ProductStockHint from './ProductStockHint';
+import BarcodeScanBar from './BarcodeScanBar';
+import type { BarcodeLookupResult } from '../../modules/product/productService';
 import { parseCurrentStockQuantity, lineTableCellClass, lineTableGridClass, lineTableHeaderClass, lineTableScrollWrapClass, lineTableStickyHeaderClass } from './formStockHelpers';
 
 export interface StockTransferLineFormData {
@@ -442,9 +444,12 @@ const StockTransferForm: React.FC<StockTransferFormProps> = ({
     }, 80);
   };
 
-  const selectProduct = async (product: ProductOption) => {
-    if (!searchRowKey || resolvedBranchId <= 0) return;
-    const targetKey = searchRowKey;
+  const selectProduct = async (
+    product: ProductOption,
+    opts?: { rowKey?: string; variantId?: number | null; unitId?: number | null },
+  ) => {
+    const targetKey = opts?.rowKey ?? searchRowKey;
+    if (!targetKey || resolvedBranchId <= 0) return;
     closeSearch();
 
     setRows((prev) =>
@@ -477,8 +482,12 @@ const StockTransferForm: React.FC<StockTransferFormProps> = ({
       /* partial row */
     }
 
-    const selectedVariantId = isVariantEnabled && variants.length > 0 ? variants[0].id : null;
-    const selectedUnit = units.find((u) => u.isBaseUnit) ?? units[0];
+    const selectedVariantId =
+      isVariantEnabled && variants.length > 0
+        ? (variants.find((v) => v.id === opts?.variantId)?.id ?? variants[0].id)
+        : null;
+    const selectedUnit =
+      units.find((u) => u.id === opts?.unitId) ?? units.find((u) => u.isBaseUnit) ?? units[0];
     const selectedUnitId = selectedUnit?.id ?? 0;
     const conversionFactor = unitFeatureEnabled ? selectedUnit?.conversionFactor ?? 1 : 1;
 
@@ -491,7 +500,7 @@ const StockTransferForm: React.FC<StockTransferFormProps> = ({
       variantId: selectedVariantId,
       unitId: selectedUnitId,
       unitName: selectedUnit?.unitName ?? '',
-      quantity: 0,
+      quantity: opts ? 1 : 0,
       conversionFactor,
       availableStock: null,
       availableLoading: false,
@@ -551,6 +560,44 @@ const StockTransferForm: React.FC<StockTransferFormProps> = ({
     const newRow = emptyRow();
     setRows((prev) => [...prev, newRow]);
     window.setTimeout(() => openSearch(newRow.key), 50);
+  };
+
+  /** Barcode scanned (or linked/created via the dialog): add the line, or +1 qty if it is already there. */
+  const handleBarcodeResolved = async (match: BarcodeLookupResult): Promise<boolean> => {
+    const sameLine = rows.find(
+      (r) => r.productId === match.productId && (r.variantId ?? null) === (match.variantId ?? null),
+    );
+    if (sameLine) {
+      if (match.unitId != null && sameLine.unitId > 0 && sameLine.unitId !== match.unitId) {
+        setErrors((prev) => ({
+          ...prev,
+          items: `${match.productName} is already in this voucher in a different unit. Change that row's unit or quantity instead.`,
+        }));
+        return false;
+      }
+      updateRow(sameLine.key, { quantity: (Number(sameLine.quantity) || 0) + 1 });
+      setErrors((prev) => ({ ...prev, items: '' }));
+      return true;
+    }
+
+    const emptyExisting = rows.find((r) => r.productId <= 0);
+    let targetKey = emptyExisting?.key;
+    if (!targetKey) {
+      const fresh = emptyRow();
+      targetKey = fresh.key;
+      setRows((prev) => [...prev, fresh]);
+    }
+    setErrors((prev) => ({ ...prev, items: '' }));
+    await selectProduct(
+      {
+        id: match.productId,
+        productName: match.productName,
+        productCode: match.productCode,
+        isVariantEnabled: match.variantId != null,
+      },
+      { rowKey: targetKey, variantId: match.variantId ?? null, unitId: match.unitId ?? null },
+    );
+    return true;
   };
 
   const removeRow = (key: string) => {
@@ -638,8 +685,8 @@ const StockTransferForm: React.FC<StockTransferFormProps> = ({
   const minGridWidth = isViewMode ? '860px' : '800px';
 
   return (
-    <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-col">
-      <div className="shrink-0 space-y-5 border-b border-gray-100 px-6 py-5">
+    <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-col overflow-y-auto md:overflow-visible">
+      <div className="shrink-0 space-y-4 border-b border-gray-100 px-4 py-4 sm:px-6 md:space-y-5 md:py-5">
         <p className="text-sm text-gray-500">
           Move stock between warehouses. Only inventory is updated — no accounting entries.
         </p>
@@ -739,7 +786,7 @@ const StockTransferForm: React.FC<StockTransferFormProps> = ({
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-6 py-4">
+      <div className="flex shrink-0 flex-col px-4 py-4 sm:px-6 md:min-h-0 md:flex-1 md:shrink md:overflow-hidden">
         <div className="mb-3 flex shrink-0 items-center justify-between">
           <div>
             <h3 className="text-sm font-semibold text-gray-800">Transfer Lines</h3>
@@ -763,13 +810,21 @@ const StockTransferForm: React.FC<StockTransferFormProps> = ({
           )}
         </div>
 
+        {!isViewMode && resolvedBranchId > 0 && (
+          <BarcodeScanBar
+            branchId={resolvedBranchId}
+            onResolved={handleBarcodeResolved}
+            className="mb-3 shrink-0"
+          />
+        )}
+
         {errors.items && (
           <div className="mb-3 flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
             {errors.items}
           </div>
         )}
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
+        <div className="flex min-h-[260px] flex-1 flex-col overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm md:min-h-0">
           <div className={lineTableScrollWrapClass}>
             <div style={{ minWidth: minGridWidth }}>
               <div

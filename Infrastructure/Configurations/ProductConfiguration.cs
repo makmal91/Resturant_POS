@@ -154,7 +154,8 @@ public class ProductBarcodeConfiguration : IEntityTypeConfiguration<ProductBarco
     {
         builder.HasKey(b => b.Id);
         builder.Property(b => b.BarcodeValue).IsRequired().HasMaxLength(100);
-        builder.HasIndex(b => b.BarcodeValue)
+        // Unique per business + branch, matching how products are scoped.
+        builder.HasIndex(b => new { b.BusinessId, b.BranchId, b.BarcodeValue })
             .IsUnique()
             .HasFilter("[IsDeleted] = 0")
             .HasDatabaseName("idx_productbarcode_value");

@@ -175,10 +175,13 @@ public static class ProductManagementDatabaseInitializer
             -- Fix: recreate barcode unique index with soft-delete filter so updating a product
             -- (which soft-deletes old barcodes before inserting new ones) does not hit a duplicate key.
             IF EXISTS (
-                SELECT 1 FROM sys.indexes
-                WHERE name = 'idx_productbarcode_value'
-                  AND object_id = OBJECT_ID(N'[dbo].[ProductBarcodes]')
-                  AND has_filter = 0
+                SELECT 1 FROM sys.indexes i
+                WHERE i.name = 'idx_productbarcode_value'
+                  AND i.object_id = OBJECT_ID(N'[dbo].[ProductBarcodes]')
+                  AND (i.has_filter = 0
+                       OR (SELECT COUNT(*) FROM sys.index_columns ic
+                           WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id
+                             AND ic.is_included_column = 0) <> 3)
             )
             BEGIN
                 DROP INDEX [idx_productbarcode_value] ON [dbo].[ProductBarcodes];
@@ -190,7 +193,7 @@ public static class ProductManagementDatabaseInitializer
             )
             BEGIN
                 CREATE UNIQUE INDEX [idx_productbarcode_value]
-                    ON [dbo].[ProductBarcodes]([BarcodeValue])
+                    ON [dbo].[ProductBarcodes]([BusinessId], [BranchId], [BarcodeValue])
                     WHERE [IsDeleted] = 0;
             END
             """

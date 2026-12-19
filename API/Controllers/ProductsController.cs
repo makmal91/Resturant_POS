@@ -98,6 +98,23 @@ public class ProductsController : ControllerBase
         }
     }
 
+    /// <summary>Resolve a scanned barcode to product/variant/unit within the active business + branch.</summary>
+    [HttpGet("by-barcode/{barcode}")]
+    public async Task<IActionResult> GetByBarcode(string barcode, [FromQuery] int branchId, [FromQuery] int? businessId = null)
+    {
+        var resolvedBusinessId = this.ResolveBusinessId(businessId);
+        var resolvedBranchId = this.ResolveBranchId(branchId);
+
+        if (resolvedBranchId <= 0)
+            return BadRequest(new { message = "branchId is required." });
+
+        var result = await _productService.FindByBarcodeAsync(barcode, resolvedBusinessId, resolvedBranchId);
+        if (result == null)
+            return NotFound(new { message = $"No product found for barcode \"{barcode}\"." });
+
+        return Ok(result);
+    }
+
     [HttpGet("{id:int}/details")]
     public async Task<IActionResult> GetProductPrintDetails(int id, [FromQuery] int branchId, [FromQuery] int? businessId = null)
     {

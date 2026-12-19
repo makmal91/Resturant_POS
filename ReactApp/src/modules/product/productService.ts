@@ -38,6 +38,16 @@ export interface ProductBarcodePayload {
   isPrimary: boolean;
 }
 
+export interface BarcodeLookupResult {
+  productId: number;
+  productName: string;
+  productCode: string;
+  variantId?: number | null;
+  /** ProductUnit id the barcode is linked to (e.g. Carton), if any. */
+  unitId?: number | null;
+  barcodeValue: string;
+}
+
 export interface ProductImageInfo {
   id: number;
   fileName: string;
@@ -224,6 +234,13 @@ export const productService = {
 
   getById: (id: number, branchId: number) =>
     apiClient.get<ProductDetail>(`/products/${id}`, {
+      params: { branchId },
+      ...branchRequestConfig(branchId),
+    }),
+
+  /** Resolve a scanned barcode to product + linked variant/unit. Rejects with 404 when unknown. */
+  findByBarcode: (barcode: string, branchId: number) =>
+    apiClient.get<BarcodeLookupResult>(`/products/by-barcode/${encodeURIComponent(barcode)}`, {
       params: { branchId },
       ...branchRequestConfig(branchId),
     }),

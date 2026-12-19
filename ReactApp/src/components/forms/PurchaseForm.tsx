@@ -8,6 +8,8 @@ import apiClient from '../../services/api';
 import { useFormBranchId } from '../../hooks/useFormBranchId';
 import { useProductFeatureSettings } from '../../hooks/useUnitVariantSettings';
 import { useModuleSettings } from '../../hooks/useModuleSettings';
+import BarcodeScanBar from './BarcodeScanBar';
+import type { BarcodeLookupResult } from '../../modules/product/productService';
 // MRP entered in purchase unit; backend converts to base (SaleRate / MRPBase).
 
 export interface PurchaseItemFormData {
@@ -167,6 +169,11 @@ const resolvePurchaseCostPrice = (
 ): number => {
   const unit = units.find((u) => u.id === unitId);
   const variant = variantId != null ? variants.find((v) => v.id === variantId) : undefined;
+
+  // A variant's own cost beats the generic base-unit cost (e.g. 400ml vs 200ml). A bigger unit (carton) that has
+  // its own explicit cost keeps it.
+  const variantCost = variant?.costPriceOverride;
+  if (variantCost != null && variantCost > 0 && (unit == null || unit.isBaseUnit)) return variantCost;
 
   if (unit?.costPrice != null) {
     return unit.costPrice;
@@ -885,9 +892,12 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
 
   const rowNeedsBatch = (row: ItemRow) => batchTracking && row.hasBatch && row.productId > 0;
 
-  const selectProduct = async (product: ProductOption) => {
-    if (!searchRowKey) return;
-    const targetRowKey = searchRowKey;
+  const selectProduct = async (
+    product: ProductOption,
+    opts?: { rowKey?: string; variantId?: number | null; unitId?: number | null }
+  ) => {
+    const targetRowKey = opts?.rowKey ?? searchRowKey;
+    if (!targetRowKey) return;
     closeSearch();
 
     let units: UnitOption[] = [];
@@ -933,8 +943,14 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
 
     const hasVariants = variantFeatureEnabled && (isVariantEnabledFromDetail || variants.length > 0);
     const baseUnit = units.find((u) => u.isBaseUnit) ?? units[0];
-    const selectedVariantId = hasVariants && variants.length > 0 ? variants[0].id : null;
-    const selectedUnitId = baseUnit?.id ?? 0;
+    const preferredVariant =
+      opts?.variantId != null ? variants.find((v) => v.id === opts.variantId) : undefined;
+    const preferredUnit =
+      opts?.unitId != null ? units.find((u) => u.id === opts.unitId) : undefined;
+    const selectedVariantId =
+      hasVariants && variants.length > 0 ? (preferredVariant?.id ?? variants[0].id) : null;
+    const selectedUnit = preferredUnit ?? baseUnit;
+    const selectedUnitId = selectedUnit?.id ?? 0;
     const costPrice = resolvePurchaseCostPrice(
       productCostPrice,
       units,
@@ -965,8 +981,8 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
               isVariantEnabled: hasVariants,
               variantId: selectedVariantId,
               unitId: selectedUnitId,
-              unitName: baseUnit?.unitName ?? '',
-              conversionFactor: baseUnit?.conversionFactor ?? 1,
+              unitName: selectedUnit?.unitName ?? '',
+              conversionFactor: selectedUnit?.conversionFactor ?? 1,
               costPrice,
               quantity: 1,
               units,
@@ -1073,6 +1089,51 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
 
   const addRow = () => {
     setRows((prev) => [...prev, emptyRow()]);
+  };
+
+  /** Barcode scanned (or linked/created via the dialog): add the line, or +1 qty if it is already there. */
+  const handleBarcodeResolved = async (match: BarcodeLookupResult) => {
+    const sameLine = rows.find(
+      (r) =>
+        r.productId === match.productId &&
+        (r.variantId ?? null) === (match.variantId ?? null) &&
+        (match.unitId == null || r.unitId === match.unitId)
+    );
+
+    if (sameLine) {
+      if (rowNeedsBatch(sameLine)) {
+        // Batch-tracked items need batch details — add an empty batch line and reopen the dialog instead of silently +1.
+        setRows((prev) =>
+          prev.map((r) =>
+            r.key === sameLine.key
+              ? { ...r, batches: [...r.batches, emptyBatch(r.costPrice, r.productMrp ?? null)] }
+              : r
+          )
+        );
+        setBatchModalRowKey(sameLine.key);
+      } else {
+        updateRow(sameLine.key, { quantity: (Number(sameLine.quantity) || 0) + 1 });
+      }
+      return;
+    }
+
+    const emptyExisting = rows.find((r) => r.productId <= 0);
+    let targetKey = emptyExisting?.key;
+    if (!targetKey) {
+      const fresh = emptyRow();
+      targetKey = fresh.key;
+      setRows((prev) => [...prev, fresh]);
+    }
+
+    await selectProduct(
+      {
+        id: match.productId,
+        productName: match.productName,
+        productCode: match.productCode,
+        isVariantEnabled: match.variantId != null,
+      },
+      { rowKey: targetKey, variantId: match.variantId ?? null, unitId: match.unitId ?? null }
+    );
   };
 
   const filledRows = rows.filter((r) => r.productId > 0);
@@ -1350,6 +1411,14 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
               </button>
             )}
           </div>
+
+          {!isPosted && (
+            <BarcodeScanBar
+              className="mb-3"
+              branchId={branchId}
+              onResolved={handleBarcodeResolved}
+            />
+          )}
 
           {errors.items && (
             <div className="mb-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">

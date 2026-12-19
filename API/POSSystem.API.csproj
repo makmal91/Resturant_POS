@@ -8,7 +8,8 @@
 
   <ItemGroup>
     <Content Update="appsettings.json" CopyToOutputDirectory="Always" />
-    <Content Update="appsettings.Development.json" CopyToOutputDirectory="Always" />
+    <!-- Dev settings (local keys) are for this machine only: never part of a publish. -->
+    <Content Update="appsettings.Development.json" CopyToOutputDirectory="Always" CopyToPublishDirectory="Never" />
   </ItemGroup>
 
   <ItemGroup>
@@ -23,4 +24,26 @@
     <ProjectReference Include="..\Infrastructure\POSSystem.Infrastructure.csproj" />
   </ItemGroup>
 
+
+  <!--
+    React is published together with the API: after "dotnet publish" (also Visual Studio Publish) the React
+    app is built and copied to a "web" folder next to the publish folder (publish\api -> publish\web).
+    Set the API address the browser should use with -p:ReactApiUrl=https://host/api (default /api).
+    Skip it with -p:SkipReactPublish=true.
+  -->
+  <Target Name="PublishReactApp" AfterTargets="Publish" Condition="'$(SkipReactPublish)' != 'true'">
+    <PropertyGroup>
+      <ReactDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\ReactApp'))</ReactDir>
+      <ReactWebOut>$([System.IO.Path]::GetFullPath('$(PublishDir)..\web'))</ReactWebOut>
+      <ReactApiUrl Condition="'$(ReactApiUrl)' == ''">/api</ReactApiUrl>
+    </PropertyGroup>
+    <Message Importance="high" Text="Building React app (API url: $(ReactApiUrl)) -> $(ReactWebOut)" />
+    <Exec Command="npm install" WorkingDirectory="$(ReactDir)" Condition="!Exists('$(ReactDir)\node_modules')" />
+    <Exec Command="npm run build" WorkingDirectory="$(ReactDir)" EnvironmentVariables="VITE_API_BASE_URL=$(ReactApiUrl)" />
+    <RemoveDir Directories="$(ReactWebOut)" />
+    <ItemGroup>
+      <ReactDistFiles Include="$(ReactDir)\dist\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ReactDistFiles)" DestinationFiles="@(ReactDistFiles->'$(ReactWebOut)\%(RecursiveDir)%(Filename)%(Extension)')" />
+  </Target>
 </Project>

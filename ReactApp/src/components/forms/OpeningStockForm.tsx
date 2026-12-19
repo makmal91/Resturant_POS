@@ -9,6 +9,8 @@ import { useModuleSettings } from '../../hooks/useModuleSettings';
 import apiClient from '../../services/api';
 import { safeString } from '../../utils/safeValues';
 import { toBaseQuantity } from '../../modules/product/unitPricing';
+import BarcodeScanBar from './BarcodeScanBar';
+import type { BarcodeLookupResult } from '../../modules/product/productService';
 
 export interface OpeningStockLineFormData {
   productId: number;
@@ -146,6 +148,11 @@ const resolveUnitCostPrice = (
 ): number => {
   const unit = units.find((u) => u.id === unitId);
   const variant = variantId != null ? variants.find((v) => v.id === variantId) : undefined;
+
+  // A variant's own cost beats the generic base-unit cost (e.g. 400ml vs 200ml). A bigger unit (carton) that has
+  // its own explicit cost keeps it.
+  const variantCost = variant?.costPriceOverride;
+  if (variantCost != null && variantCost > 0 && (unit == null || unit.isBaseUnit)) return variantCost;
 
   if (unit?.costPrice != null) return unit.costPrice;
 
@@ -528,9 +535,12 @@ const OpeningStockForm: React.FC<OpeningStockFormProps> = ({
     }, 80);
   };
 
-  const selectProduct = async (product: ProductOption) => {
-    if (!searchRowKey || resolvedBranchId <= 0) return;
-    const targetKey = searchRowKey;
+  const selectProduct = async (
+    product: ProductOption,
+    opts?: { rowKey?: string; variantId?: number | null; unitId?: number | null },
+  ) => {
+    const targetKey = opts?.rowKey ?? searchRowKey;
+    if (!targetKey || resolvedBranchId <= 0) return;
     closeSearch();
 
     setRows((prev) =>
@@ -567,8 +577,12 @@ const OpeningStockForm: React.FC<OpeningStockFormProps> = ({
       const baseUnit = units.find((u) => u.isBaseUnit) ?? units[0];
       baseUnitName = baseUnit?.unitName ?? '';
 
-      const selectedVariantId = isVariantEnabled && variants.length > 0 ? variants[0].id : null;
-      const selectedUnit = units.find((u) => u.isBaseUnit) ?? units[0];
+      const selectedVariantId =
+        isVariantEnabled && variants.length > 0
+          ? (variants.find((v) => v.id === opts?.variantId)?.id ?? variants[0].id)
+          : null;
+      const selectedUnit =
+        units.find((u) => u.id === opts?.unitId) ?? units.find((u) => u.isBaseUnit) ?? units[0];
       const selectedUnitId = selectedUnit?.id ?? 0;
       const conversionFactor = unitFeatureEnabled ? selectedUnit?.conversionFactor ?? 1 : 1;
       const costPrice = resolveUnitCostPrice(
@@ -597,10 +611,10 @@ const OpeningStockForm: React.FC<OpeningStockFormProps> = ({
         variantId: selectedVariantId,
         unitId: selectedUnitId,
         unitName: selectedUnit?.unitName ?? '',
-        quantity: 0,
+        quantity: opts?.rowKey ? 1 : 0,
         conversionFactor,
         costPrice,
-        totalAmount: 0,
+        totalAmount: opts?.rowKey ? costPrice : 0,
         batchNo: '',
         expiryDate: '',
         mrp,
@@ -626,8 +640,12 @@ const OpeningStockForm: React.FC<OpeningStockFormProps> = ({
       /* partial row */
     }
 
-    const selectedVariantId = isVariantEnabled && variants.length > 0 ? variants[0].id : null;
-    const selectedUnit = units.find((u) => u.isBaseUnit) ?? units[0];
+    const selectedVariantId =
+      isVariantEnabled && variants.length > 0
+        ? (variants.find((v) => v.id === opts?.variantId)?.id ?? variants[0].id)
+        : null;
+    const selectedUnit =
+      units.find((u) => u.id === opts?.unitId) ?? units.find((u) => u.isBaseUnit) ?? units[0];
     const selectedUnitId = selectedUnit?.id ?? 0;
     const conversionFactor = unitFeatureEnabled ? selectedUnit?.conversionFactor ?? 1 : 1;
     const costPrice = resolveUnitCostPrice(
@@ -656,10 +674,10 @@ const OpeningStockForm: React.FC<OpeningStockFormProps> = ({
       variantId: selectedVariantId,
       unitId: selectedUnitId,
       unitName: selectedUnit?.unitName ?? '',
-      quantity: 0,
+      quantity: opts?.rowKey ? 1 : 0,
       conversionFactor,
       costPrice,
-      totalAmount: 0,
+      totalAmount: opts?.rowKey ? costPrice : 0,
       batchNo: '',
       expiryDate: '',
       mrp,
@@ -733,6 +751,61 @@ const OpeningStockForm: React.FC<OpeningStockFormProps> = ({
     const newRow = emptyRow();
     setRows((prev) => [...prev, newRow]);
     window.setTimeout(() => openSearch(newRow.key), 50);
+  };
+
+  /** Barcode scanned (or linked/created via the dialog): add the line, or +1 qty if it is already there. */
+  const handleBarcodeResolved = async (match: BarcodeLookupResult): Promise<boolean> => {
+    const sameLine = rows.find(
+      (r) => r.productId === match.productId && (r.variantId ?? null) === (match.variantId ?? null),
+    );
+
+    // Medical: a voucher holds one batch per product. If this product already has its batch filled, a newly
+    // scanned pack could be a different batch/expiry, so never silently add it to that batch.
+    if (
+      sameLine &&
+      batchTracking &&
+      sameLine.hasBatch &&
+      String(sameLine.batchNo ?? '').trim() !== ''
+    ) {
+      setErrors((prev) => ({
+        ...prev,
+        items: `${match.productName} already has batch "${sameLine.batchNo}" in this voucher. If this pack is the same batch, increase the quantity on that row; for a different batch, save this voucher and add it in a new one.`,
+      }));
+      return false;
+    }
+
+    if (sameLine) {
+      if (match.unitId != null && sameLine.unitId > 0 && sameLine.unitId !== match.unitId) {
+        setErrors((prev) => ({
+          ...prev,
+          items: `${match.productName} is already in this voucher in a different unit. Change that row's unit or quantity instead.`,
+        }));
+        return false;
+      }
+      updateRow(sameLine.key, { quantity: (Number(sameLine.quantity) || 0) + 1 });
+      setErrors((prev) => ({ ...prev, items: '' }));
+      return true;
+    }
+
+    const emptyExisting = rows.find((r) => r.productId <= 0);
+    let targetKey = emptyExisting?.key;
+    if (!targetKey) {
+      const fresh = emptyRow();
+      targetKey = fresh.key;
+      setRows((prev) => [...prev, fresh]);
+    }
+    setErrors((prev) => ({ ...prev, items: '' }));
+
+    await selectProduct(
+      {
+        id: match.productId,
+        productName: match.productName,
+        productCode: match.productCode,
+        isVariantEnabled: match.variantId != null,
+      },
+      { rowKey: targetKey, variantId: match.variantId ?? null, unitId: match.unitId ?? null },
+    );
+    return true;
   };
 
   const removeRow = (key: string) => {
@@ -818,8 +891,8 @@ const OpeningStockForm: React.FC<OpeningStockFormProps> = ({
   );
 
   return (
-    <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-col">
-      <div className="shrink-0 space-y-5 border-b border-gray-100 px-6 py-5">
+    <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-col overflow-y-auto md:overflow-visible">
+      <div className="shrink-0 space-y-4 border-b border-gray-100 px-4 py-4 sm:px-6 md:space-y-5 md:py-5">
         <p className="text-sm text-gray-500">
           Enter stock in any unit — the system converts and stores everything in the base unit.
         </p>
@@ -902,7 +975,7 @@ const OpeningStockForm: React.FC<OpeningStockFormProps> = ({
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-6 py-4">
+      <div className="flex shrink-0 flex-col px-4 py-4 sm:px-6 md:min-h-0 md:flex-1 md:shrink md:overflow-y-auto">
         <div className="mb-3 flex shrink-0 items-center justify-between">
           <div>
             <h3 className="text-sm font-semibold text-gray-800">Stock Lines</h3>
@@ -926,6 +999,14 @@ const OpeningStockForm: React.FC<OpeningStockFormProps> = ({
           )}
         </div>
 
+        {!isViewMode && (
+          <BarcodeScanBar
+            className="mb-3 shrink-0"
+            branchId={resolvedBranchId}
+            onResolved={handleBarcodeResolved}
+          />
+        )}
+
         {hasZeroCostWarning && (
           <div className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
             Some lines have zero cost. Stock will post but accounting value may be zero until you enter a cost.
@@ -938,7 +1019,7 @@ const OpeningStockForm: React.FC<OpeningStockFormProps> = ({
           </div>
         )}
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
+        <div className="flex min-h-[260px] flex-1 flex-col overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
           <div
             className="shrink-0 grid gap-2 border-b border-gray-200 bg-gray-50 px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-gray-500"
             style={{ gridTemplateColumns: lineGridColumns }}

@@ -45,6 +45,8 @@ export interface StockBalance {
   warehouseId: number;
   warehouseName: string;
   quantity: number;
+  baseUnitName?: string;
+  unitBreakdown?: { unitName: string; quantity: number; isBaseUnit: boolean; isRemainder?: boolean }[];
   enableLowStockAlert?: boolean;
   lowStockAlertLevel?: number | null;
 }

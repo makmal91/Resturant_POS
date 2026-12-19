@@ -34,6 +34,13 @@ export const MODULE_FEATURE_MAP: Record<string, FeatureKey> = {
   Colors: FEATURE_KEYS.VARIANT,
 }
 
+/** Restaurant screens that only exist when the matching Restaurant module setting is on. */
+export const MODULE_RESTAURANT_SETTING_MAP: Record<string, 'tables' | 'kitchen'> = {
+  'POS Billing.Tables': 'tables',
+  'POS Billing.Kitchen': 'kitchen',
+  'Kitchen Item Sales Report': 'kitchen',
+}
+
 export const ROUTE_FEATURE_MAP: Record<string, FeatureKey> = {
   '/barcodes': FEATURE_KEYS.BARCODE,
   '/units': FEATURE_KEYS.UNIT,

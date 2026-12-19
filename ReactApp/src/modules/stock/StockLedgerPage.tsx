@@ -265,6 +265,16 @@ const StockLedgerPage: React.FC = () => {
             quantity: Number(
               r.quantity ?? r.Quantity ?? r.closingBalance ?? r.ClosingBalance ?? 0,
             ),
+            baseUnitName: safeString(r.baseUnitName ?? r.BaseUnitName) || undefined,
+            unitBreakdown: (Array.isArray(r.unitBreakdown ?? r.UnitBreakdown)
+              ? ((r.unitBreakdown ?? r.UnitBreakdown) as Record<string, unknown>[])
+              : []
+            ).map((u) => ({
+              unitName: safeString(u.unitName ?? u.UnitName),
+              quantity: Number(u.quantity ?? u.Quantity ?? 0),
+              isBaseUnit: Boolean(u.isBaseUnit ?? u.IsBaseUnit),
+              isRemainder: Boolean(u.isRemainder ?? u.IsRemainder),
+            })),
             enableLowStockAlert: Boolean(r.enableLowStockAlert ?? r.EnableLowStockAlert ?? false),
             lowStockAlertLevel:
               r.lowStockAlertLevel != null || r.LowStockAlertLevel != null
@@ -529,10 +539,20 @@ const StockLedgerPage: React.FC = () => {
       render: (v, row) => {
         const qty = Number(v ?? row.quantity ?? 0);
         const status = getStockStatus(qty, row);
+        const parts = (row.unitBreakdown ?? []).filter((u) => Number(u.quantity) !== 0);
+        const breakdown = parts.length > 1
+          ? parts.map((u) => `${formatQty(Number(u.quantity))} ${u.unitName}`).join(' + ')
+          : '';
         return (
-          <span className={`text-base font-bold tabular-nums ${stockStatusQtyColor(status)}`}>
-            {formatQty(qty)}
-          </span>
+          <div>
+            <span className={`text-base font-bold tabular-nums ${stockStatusQtyColor(status)}`}>
+              {formatQty(qty)}
+            </span>
+            {row.baseUnitName && (
+              <span className="ml-1.5 text-sm font-medium text-gray-500">{row.baseUnitName}</span>
+            )}
+            {breakdown && <p className="mt-0.5 text-xs text-gray-400">= {breakdown}</p>}
+          </div>
         );
       },
     },

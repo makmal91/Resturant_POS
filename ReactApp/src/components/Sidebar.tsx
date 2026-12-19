@@ -9,7 +9,8 @@ import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useMenuStore } from '../stores/useMenuStore'
 import { hasFeature } from '../hooks/useFeature'
-import { FEATURE_KEYS, MODULE_FEATURE_MAP } from '../types/featurePermissions'
+import { FEATURE_KEYS, MODULE_FEATURE_MAP, MODULE_RESTAURANT_SETTING_MAP } from '../types/featurePermissions'
+import { usePosModuleMode } from '../hooks/usePosModuleMode'
 import { useStockTrackingSettings } from '../hooks/useUnitVariantSettings'
 import { sidebarService, type SidebarTreeItem } from '../services/menuService'
 import { APP_NAME } from '../constants/appBranding'
@@ -227,6 +228,8 @@ const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onMobileClose }) 
     selectedBranchId && selectedBranchId > 0 ? selectedBranchId : undefined
   )
 
+  const posMode = usePosModuleMode(selectedBranchId && selectedBranchId > 0 ? selectedBranchId : undefined)
+
   const sidebarTree = useMenuStore((state) => state.sidebarTree)
   const isLoading = useMenuStore((state) => state.isLoading)
   const fetchSidebarData = useMenuStore((state) => state.fetchSidebarData)
@@ -338,6 +341,14 @@ const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onMobileClose }) 
               ? stockFeatureEnabled
               : hasFeature(featureKey)
 
+          // Restaurant screens: hidden unless Tables / Kitchen is switched on in Module Settings.
+          const restaurantScreen = item.moduleName ? MODULE_RESTAURANT_SETTING_MAP[item.moduleName] : undefined
+          const restaurantAllowed = !restaurantScreen
+            ? true
+            : restaurantScreen === 'tables'
+              ? posMode.enableTableManagement
+              : posMode.enableKitchenOrder
+
           if (item.children?.length) {
             if (children.length === 0) return null
             return { ...item, children }
@@ -345,12 +356,12 @@ const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onMobileClose }) 
 
           if (!item.route) return null
 
-          return featureAllowed ? item : null
+          return featureAllowed && restaurantAllowed ? item : null
         })
         .filter((item): item is SidebarTreeItem => item !== null)
 
     return filterItems(sidebarTree)
-  }, [sidebarTree, stockFeatureEnabled])
+  }, [sidebarTree, stockFeatureEnabled, posMode.enableTableManagement, posMode.enableKitchenOrder])
 
   const activeSubmenuItem = useMemo(
     () => activeSubmenu ? filteredSidebarTree.find((i) => i.id === activeSubmenu.itemId) ?? null : null,

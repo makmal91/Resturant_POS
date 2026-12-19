@@ -7,6 +7,7 @@ public interface IProductService
 {
     Task<PagedResultDto<ProductListDto>> SearchProductsAsync(ProductSearchRequestDto request);
     Task<ProductDetailDto?> GetProductByIdAsync(int id, int businessId, int branchId);
+    Task<BarcodeLookupDto?> FindByBarcodeAsync(string barcode, int businessId, int branchId);
     Task<ProductDetailDto> CreateProductAsync(CreateProductDto dto);
     Task<ProductDetailDto> UpdateProductAsync(int id, UpdateProductDto dto);
     Task<ProductDetailDto> ReplaceUnitsAsync(int id, int businessId, int branchId, List<ProductUnitWriteDto> units);

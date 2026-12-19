@@ -1,10 +1,13 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { usePermissionStore } from '../stores/usePermissionStore'
 import { isBranchSelectionReady, type PermissionAction } from '../types/permissions'
-import { FEATURE_KEYS } from '../types/featurePermissions'
+import { FEATURE_KEYS, MODULE_RESTAURANT_SETTING_MAP } from '../types/featurePermissions'
+import { usePosModuleMode } from '../hooks/usePosModuleMode'
 import { useStockTrackingSettings } from '../hooks/useUnitVariantSettings'
+import { authService } from '../services/authService'
+import { authStorage } from '../utils/storage'
 
 interface ProtectedRouteProps {
   children: React.ReactNode
@@ -30,6 +33,56 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   const { stockFeatureEnabled, loading: stockSettingsLoading } = useStockTrackingSettings(
     selectedBranchId && selectedBranchId > 0 ? selectedBranchId : undefined,
   )
+
+  // Tables / Kitchen screens exist only when switched on in Module Settings (also blocks typed URLs).
+  const restaurantScreen = module ? MODULE_RESTAURANT_SETTING_MAP[module] : undefined
+  const posMode = usePosModuleMode(selectedBranchId && selectedBranchId > 0 ? selectedBranchId : undefined)
+  const restaurantAllowed = !restaurantScreen
+    ? true
+    : restaurantScreen === 'tables'
+      ? posMode.enableTableManagement
+      : posMode.enableKitchenOrder
+
+  // The permission list is read at login. When a page is denied, ask the server once for the current list
+  // before sending the user away, so rights granted after login (or a stale session) work without re-login.
+  const [recheckedKey, setRecheckedKey] = useState<string | null>(null)
+  const [rechecking, setRechecking] = useState(false)
+  const recheckKey = `${module ?? ''}|${action}`
+  const needsRecheck = isHydrated && isAuthenticated && !hasModulePermission && recheckedKey !== recheckKey
+
+  useEffect(() => {
+    if (!needsRecheck) return
+    let cancelled = false
+    setRechecking(true)
+    const run = async () => {
+      try {
+        const snapshot = authStorage.getSnapshot()
+        const fresh = await authService.getPermissions()
+        if (snapshot.token && snapshot.user) {
+          authStorage.saveSession({
+            user: snapshot.user,
+            token: snapshot.token,
+            branches: snapshot.branches,
+            selectedBranchId: snapshot.selectedBranchId,
+            permissions: fresh.permissions,
+            features: fresh.features,
+          })
+          usePermissionStore.getState().setPermissions(fresh.permissions, snapshot.user.roleName ?? null, fresh.features)
+        }
+      } catch {
+        // Keep the cached list when the refresh fails.
+      } finally {
+        if (!cancelled) {
+          setRecheckedKey(recheckKey)
+          setRechecking(false)
+        }
+      }
+    }
+    void run()
+    return () => {
+      cancelled = true
+    }
+  }, [needsRecheck, recheckKey])
 
   if (!isHydrated) {
     return (
@@ -61,9 +114,25 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     )
   }
 
+  if (restaurantScreen && posMode.loading) {
+    return (
+      <div className="flex min-h-[40vh] items-center justify-center">
+        <p className="text-sm text-gray-600">Loading...</p>
+      </div>
+    )
+  }
+
   const hasFeatureAccess = isStockFeature ? stockFeatureEnabled : roleHasFeature
 
-  if (!hasModulePermission || !hasFeatureAccess) {
+  if (!hasModulePermission && (needsRecheck || rechecking)) {
+    return (
+      <div className="flex min-h-[40vh] items-center justify-center">
+        <p className="text-sm text-gray-600">Loading...</p>
+      </div>
+    )
+  }
+
+  if (!hasModulePermission || !hasFeatureAccess || !restaurantAllowed) {
     return <Navigate to="/" replace />
   }
 

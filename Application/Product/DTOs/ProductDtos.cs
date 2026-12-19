@@ -201,6 +201,17 @@ public class ProductBarcodeWriteDto
     public bool IsPrimary { get; set; }
 }
 
+/// <summary>Result of resolving a scanned barcode to a product (plus the variant/unit it is linked to).</summary>
+public class BarcodeLookupDto
+{
+    public int ProductId { get; set; }
+    public string ProductName { get; set; } = string.Empty;
+    public string ProductCode { get; set; } = string.Empty;
+    public int? VariantId { get; set; }
+    public int? UnitId { get; set; }
+    public string BarcodeValue { get; set; } = string.Empty;
+}
+
 public class ProductBarcodeDto : ProductBarcodeWriteDto
 {
     public new int Id { get; set; }

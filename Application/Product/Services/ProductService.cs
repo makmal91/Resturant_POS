@@ -358,7 +358,7 @@ public class ProductService : IProductService
             ValidateUnits(dto.Units);
 
         if (await _featurePermission.IsBarcodeEnabledAsync())
-            await ValidateBarcodesAsync(dto.Barcodes);
+            await ValidateBarcodesAsync(dto.Barcodes, dto.BusinessId, dto.BranchId);
 
         if (await _featurePermission.IsStockEnabledAsync())
             ValidateStockSettings(dto);
@@ -639,7 +639,25 @@ public class ProductService : IProductService
         product.BaseUnitId = baseUnit?.Id > 0 ? baseUnit.Id : null;
     }
 
-    private async Task ValidateBarcodesAsync(List<ProductBarcodeWriteDto> barcodes)
+    public async Task<BarcodeLookupDto?> FindByBarcodeAsync(string barcode, int businessId, int branchId)
+    {
+        if (string.IsNullOrWhiteSpace(barcode)) return null;
+
+        var match = await _repository.FindBarcodeAsync(barcode, businessId, branchId);
+        if (match == null) return null;
+
+        return new BarcodeLookupDto
+        {
+            ProductId = match.ProductId,
+            ProductName = match.Product.ProductName,
+            ProductCode = match.Product.ProductCode,
+            VariantId = match.ProductVariantId,
+            UnitId = match.ProductUnitId,
+            BarcodeValue = match.BarcodeValue
+        };
+    }
+
+    private async Task ValidateBarcodesAsync(List<ProductBarcodeWriteDto> barcodes, int businessId, int branchId)
     {
         var values = barcodes
             .Select(b => b.BarcodeValue.Trim())
@@ -651,7 +669,7 @@ public class ProductService : IProductService
 
         foreach (var barcode in barcodes.Where(b => !string.IsNullOrWhiteSpace(b.BarcodeValue)))
         {
-            if (await _repository.BarcodeExistsAsync(barcode.BarcodeValue, barcode.Id))
+            if (await _repository.BarcodeExistsAsync(barcode.BarcodeValue, businessId, branchId, barcode.Id))
                 throw new InvalidOperationException($"Barcode '{barcode.BarcodeValue}' already exists.");
         }
     }
@@ -782,7 +800,7 @@ public class ProductService : IProductService
 
     private async Task ReplaceBarcodesAsync(ProductEntity product, List<ProductBarcodeWriteDto> barcodes, int businessId, int branchId)
     {
-        await ValidateBarcodesAsync(barcodes);
+        await ValidateBarcodesAsync(barcodes, businessId, branchId);
 
         var incoming = barcodes
             .Where(b => !string.IsNullOrWhiteSpace(b.BarcodeValue))
@@ -838,14 +856,18 @@ public class ProductService : IProductService
                 u.UnitName.Equals(dto.UnitName.Trim(), StringComparison.OrdinalIgnoreCase));
             if (unit != null)
             {
+                // A unit that is already saved keeps its FK; only a brand-new unit (Id = 0) is linked by navigation.
                 entity.ProductUnit = unit;
-                entity.ProductUnitId = null;
+                entity.ProductUnitId = unit.Id > 0 ? unit.Id : null;
             }
         }
         else if (dto.UnitId > 0)
         {
+            // Point the navigation at the matching unit too: for an already-loaded barcode, clearing the
+            // navigation would make EF null the foreign key again and silently drop the unit link.
+            var unit = product.Units.FirstOrDefault(u => u.Id == dto.UnitId);
+            entity.ProductUnit = unit;
             entity.ProductUnitId = dto.UnitId;
-            entity.ProductUnit = null;
         }
         else
         {
@@ -860,13 +882,14 @@ public class ProductService : IProductService
             if (variant != null)
             {
                 entity.ProductVariant = variant;
-                entity.ProductVariantId = null;
+                entity.ProductVariantId = variant.Id > 0 ? variant.Id : null;
             }
         }
         else if (dto.VariantId > 0)
         {
+            var variant = product.Variants.FirstOrDefault(v => v.Id == dto.VariantId);
+            entity.ProductVariant = variant;
             entity.ProductVariantId = dto.VariantId;
-            entity.ProductVariant = null;
         }
         else
         {

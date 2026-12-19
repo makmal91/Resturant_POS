@@ -9,7 +9,8 @@ public interface IProductRepository
     Task<PagedResultDto<ProductEntity>> SearchAsync(ProductSearchRequestDto request);
     Task<ProductEntity?> GetByIdAsync(int id, int businessId, int branchId);
     Task<bool> ProductCodeExistsAsync(string productCode, int businessId, int branchId, int? excludeProductId = null);
-    Task<bool> BarcodeExistsAsync(string barcodeValue, int? excludeBarcodeId = null);
+    Task<bool> BarcodeExistsAsync(string barcodeValue, int businessId, int branchId, int? excludeBarcodeId = null);
+    Task<POSSystem.Domain.ProductBarcode?> FindBarcodeAsync(string barcodeValue, int businessId, int branchId);
     Task<bool> CategoryExistsAsync(int categoryId, int businessId, int branchId);
     Task<bool> SubCategoryBelongsToCategoryAsync(int subCategoryId, int categoryId, int businessId, int branchId);
     Task<bool> BrandExistsAsync(int brandId, int businessId, int branchId);

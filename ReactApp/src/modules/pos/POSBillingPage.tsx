@@ -37,6 +37,7 @@ import { useProductFeatureSettings } from '../../hooks/useUnitVariantSettings';
 import { usePosModuleMode } from '../../hooks/usePosModuleMode';
 import { fireKitchenFromCart, maybePrintKot, maybePrintKotForSale } from '../kitchen/maybePrintKot';
 import { applySelectedBatch, attachFifoBatch } from '../product/productBatchService';
+import BarcodeLinkDialog from '../../components/forms/BarcodeLinkDialog';
 import { tableService, type FloorTable } from '../tables/tableService';
 import WaiterSelect from './WaiterSelect';
 
@@ -314,6 +315,8 @@ const POSBillingPage: React.FC = () => {
   const [barcodeInput, setBarcodeInput] = useState('');
   const [barcodeError, setBarcodeError] = useState('');
   const [barcodeLoading, setBarcodeLoading] = useState(false);
+  const [unknownBarcode, setUnknownBarcode] = useState<string | null>(null);
+  const [linkDialogOpen, setLinkDialogOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<PosSearchGroup[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
@@ -444,9 +447,14 @@ const POSBillingPage: React.FC = () => {
   }, [debouncedCustomer, branchId, effectiveBranchId]);
 
   // ── Cart helpers ──
-  const addToCart = useCallback(async (lookup: PosProductLookup): Promise<{ success: boolean; error?: string }> => {
+  const addToCart = useCallback(async (
+    lookup: PosProductLookup,
+    opts?: { fromBarcode?: boolean },
+  ): Promise<{ success: boolean; error?: string }> => {
     const storageKey = lastUnitStorageKey(lookup.productId, lookup.matchedVariantId ?? null);
-    const preferredUnitId = lastUnitByProductRef.current.get(storageKey);
+    // A scanned barcode already says which unit it is (bottle vs carton), so it wins over the
+    // "last unit used" memory. Search/click keeps using the remembered unit.
+    const preferredUnitId = opts?.fromBarcode ? undefined : lastUnitByProductRef.current.get(storageKey);
     let item = lookupToCartItem(lookup, pricingType, preferredUnitId);
     lastUnitByProductRef.current.set(storageKey, item.unitId);
 
@@ -456,6 +464,20 @@ const POSBillingPage: React.FC = () => {
         warehouseId,
         branchId: effectiveBranchId > 0 ? effectiveBranchId : branchId,
       });
+    }
+
+    // Medical: FIFO batch is picked on scan. Once that batch is fully in the cart, move on to the next
+    // batch (new line) instead of piling more quantity onto a batch that does not have it.
+    if (batchTrackingEnabled && item.hasBatch && (item.availableBatches?.length ?? 0) > 0) {
+      const perUnit = item.conversionFactor > 0 ? item.conversionFactor : 1;
+      const pick = item.availableBatches!.find((b) => {
+        const inCart = cart.find((c) => c.cartKey === cartKey(item.productId, item.variantId, item.unitId, b.id));
+        return ((inCart?.quantity ?? 0) + 1) * perUnit <= b.qty;
+      });
+      if (!pick) {
+        return { success: false, error: `${item.productName}: no more stock in any batch.` };
+      }
+      if (pick.id !== item.productBatchId) item = applySelectedBatch(item, pick.id);
     }
 
     const idx = cart.findIndex((c) => c.cartKey === item.cartKey);
@@ -665,31 +687,52 @@ const POSBillingPage: React.FC = () => {
   }, [openPayment]);
 
   // ── Barcode scan ──
-  const handleBarcodeSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const code = barcodeInput.trim();
-    if (!code) return;
-    if (!warehouseId) { setBarcodeError('Select a warehouse first.'); return; }
-    setBarcodeLoading(true); setBarcodeError('');
+  // Scanners type very fast and press Enter after every code, so the input is never disabled: each code is cleared
+  // at once and looked up through a queue (one at a time), always using the latest cart.
+  const barcodeQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const barcodePendingRef = useRef(0);
+  const addToCartRef = useRef(addToCart);
+  addToCartRef.current = addToCart;
+
+  const processBarcode = async (code: string) => {
     try {
       const res = await posService.getProductByBarcode(
         code,
         effectiveBranchId > 0 ? effectiveBranchId : branchId,
         warehouseId ?? undefined,
       );
-      const result = await addToCart(res.data);
+      const result = await addToCartRef.current(res.data, { fromBarcode: true });
       if (!result.success) {
         setBarcodeError(result.error ?? 'Cannot add this product.');
-        return;
+      } else {
+        setBarcodeError('');
       }
-      setBarcodeInput('');
-      setBarcodeError('');
-    } catch {
+    } catch (err) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
       setBarcodeError(`No product found for "${code}"`);
-    } finally {
-      setBarcodeLoading(false);
-      barcodeRef.current?.focus();
+      setUnknownBarcode(status === 404 || status === undefined ? code : null);
     }
+    // Let React apply the cart update so the next queued scan sees it.
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 80));
+  };
+
+  const handleBarcodeSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const code = barcodeInput.trim();
+    if (!code) return;
+    if (!warehouseId) { setBarcodeError('Select a warehouse first.'); return; }
+    setBarcodeInput('');
+    setBarcodeError('');
+    setUnknownBarcode(null);
+    barcodePendingRef.current += 1;
+    setBarcodeLoading(true);
+    barcodeQueueRef.current = barcodeQueueRef.current
+      .then(() => processBarcode(code))
+      .finally(() => {
+        barcodePendingRef.current = Math.max(0, barcodePendingRef.current - 1);
+        if (barcodePendingRef.current === 0) setBarcodeLoading(false);
+        barcodeRef.current?.focus();
+      });
   };
 
   // ── Payment ──
@@ -1025,28 +1068,68 @@ const POSBillingPage: React.FC = () => {
             <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-1">
               Barcode <span className="font-normal normal-case text-gray-300">[F2]</span>
             </p>
-            <form onSubmit={handleBarcodeSubmit} className="flex gap-2">
-              <input
-                ref={barcodeRef}
-                type="text"
-                value={barcodeInput}
-                onChange={(e) => setBarcodeInput(e.target.value)}
-                placeholder="Scan or type barcode…"
-                autoComplete="off"
-                disabled={barcodeLoading}
-                className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition"
-              />
+            <form onSubmit={handleBarcodeSubmit} className="flex gap-2 rounded-xl border border-blue-100 bg-blue-50/60 p-2">
+              <div className="relative min-w-0 flex-1">
+                <svg
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-blue-500"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6v12M8 6v12M12 6v12M16 6v12M20 6v12" />
+                </svg>
+                <input
+                  ref={barcodeRef}
+                  type="text"
+                  value={barcodeInput}
+                  onChange={(e) => setBarcodeInput(e.target.value)}
+                  placeholder="Scan or type barcode…"
+                  autoComplete="off"
+                  className="w-full pl-9 pr-3 py-2 border border-gray-300 bg-white rounded-lg text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition"
+                />
+              </div>
               <button
                 type="submit"
-                disabled={barcodeLoading || !barcodeInput.trim()}
-                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white rounded-lg text-sm font-bold transition"
+                disabled={!barcodeInput.trim()}
+                className="shrink-0 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white rounded-lg text-sm font-bold transition"
               >
-                {barcodeLoading ? '…' : '→'}
+                {barcodeLoading ? (
+                  <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white align-middle" />
+                ) : (
+                  '→'
+                )}
               </button>
             </form>
             {barcodeError && (
               <p className="mt-1 text-red-500 text-xs">⚠ {barcodeError}</p>
             )}
+            {barcodeError && unknownBarcode && (
+              <button
+                type="button"
+                onClick={() => setLinkDialogOpen(true)}
+                className="mt-1.5 w-full rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition"
+              >
+                Link to a product / create new
+              </button>
+            )}
+            <BarcodeLinkDialog
+              open={linkDialogOpen && unknownBarcode !== null}
+              barcode={unknownBarcode ?? ''}
+              branchId={effectiveBranchId > 0 ? effectiveBranchId : branchId}
+              onClose={() => {
+                setLinkDialogOpen(false);
+                barcodeRef.current?.focus();
+              }}
+              onResolved={() => {
+                const code = unknownBarcode;
+                setLinkDialogOpen(false);
+                setUnknownBarcode(null);
+                setBarcodeError('');
+                if (!code) return;
+                // The barcode now exists: look it up again so the cart gets the exact unit/variant it was linked to.
+                barcodeQueueRef.current = barcodeQueueRef.current.then(() => processBarcode(code));
+              }}
+            />
           </div>
 
           {/* ── Product search ── */}

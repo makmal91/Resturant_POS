@@ -279,10 +279,12 @@ public static class AccountingDatabaseInitializer
             IF OBJECT_ID(N'[dbo].[Transactions]', N'U') IS NOT NULL
                AND COL_LENGTH(N'dbo.Transactions', N'BranchId') IS NOT NULL
                AND COL_LENGTH(N'dbo.Accounts', N'BranchId') IS NOT NULL
-                UPDATE t SET t.[BranchId] = a.[BranchId]
-                FROM [dbo].[Transactions] t
-                INNER JOIN [dbo].[Accounts] a ON a.[Id] = t.[AccountId]
-                WHERE t.[BranchId] IS NULL;
+                -- Dynamic SQL: Accounts.BranchId is removed later (Phase 11h). A static reference would fail to compile
+                -- ("Invalid column name 'BranchId'") on every database where that column is already gone.
+                EXEC sp_executesql N'UPDATE t SET t.[BranchId] = a.[BranchId]
+                    FROM [dbo].[Transactions] t
+                    INNER JOIN [dbo].[Accounts] a ON a.[Id] = t.[AccountId]
+                    WHERE t.[BranchId] IS NULL;';
             """,
 
             // Phase 11c: default missing branch to 1
