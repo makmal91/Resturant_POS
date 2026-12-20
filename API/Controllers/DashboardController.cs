@@ -277,7 +277,7 @@ public class DashboardController : ControllerBase
         var todayStart = now.Date;
         var todayEnd   = todayStart.AddDays(1);
         var thisMonthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-        var trendStart = todayStart.AddDays(-TrendDays);
+        var cashFlowStart = todayStart.AddDays(-TrendDays);
 
         // Reporting period for sales / profit / expenses (default: this month).
         var periodKey = (period ?? "month").Trim().ToLowerInvariant();
@@ -302,6 +302,11 @@ public class DashboardController : ControllerBase
                 monthStart = thisMonthStart; periodEndExcl = todayEnd; periodLabel = "This month"; break;
         }
 
+        // Sales / profit trend charts follow the selected period. A single day is too little to
+        // chart, so "Today" falls back to the last 7 days.
+        var trendStart = periodKey == "today" ? todayStart.AddDays(-6) : monthStart;
+        var trendEndExcl = periodEndExcl;
+
         var branchName = branch > 0
             ? await _db.Branches.AsNoTracking()
                 .Where(b => b.Id == branch)
@@ -319,7 +324,7 @@ public class DashboardController : ControllerBase
 
         var monthSalesQuery = salesQuery.Where(i => i.SaleDate >= monthStart && i.SaleDate < periodEndExcl);
         var todaySalesQuery = salesQuery.Where(i => i.SaleDate >= todayStart && i.SaleDate < todayEnd);
-        var trendSalesQuery = salesQuery.Where(i => i.SaleDate >= trendStart && i.SaleDate < todayEnd);
+        var trendSalesQuery = salesQuery.Where(i => i.SaleDate >= trendStart && i.SaleDate < trendEndExcl);
 
         var purchaseQuery = _db.Purchases.AsNoTracking()
             .Where(p => p.BusinessId == biz && p.Status == PurchaseStatus.Posted);
@@ -461,7 +466,7 @@ public class DashboardController : ControllerBase
 
         var cashMovements = await _glReporting.GetDailyCashMovementsAsync(
             branch > 0 ? branch : null,
-            trendStart,
+            cashFlowStart,
             todayEnd.AddDays(-1));
 
         var totalReceivables = await _glReporting.GetPartySubAccountsNetAsync(
@@ -616,7 +621,7 @@ public class DashboardController : ControllerBase
             .Where(i => i.BusinessId == biz
                      && i.SaleInvoice.Status == SaleInvoiceStatus.Completed
                      && i.SaleInvoice.SaleDate >= trendStart
-                     && i.SaleInvoice.SaleDate < todayEnd)
+                     && i.SaleInvoice.SaleDate < trendEndExcl)
             .Where(i => branch <= 0 || i.BranchId == branch)
             .Select(i => new
             {
@@ -629,13 +634,36 @@ public class DashboardController : ControllerBase
             })
             .ToListAsync();
 
+        // Cost per day comes from the GL (what was actually posted at batch/purchase cost) so the
+        // chart agrees with the Gross Profit card; Product.CostPrice is only a fallback.
+        var cogsAccountId = await _db.GlAccounts.AsNoTracking()
+            .Where(a => !a.IsDeleted && a.IsActive && a.Name == GlAccountDefaults.CostOfGoodsSold)
+            .Select(a => (int?)a.Id)
+            .FirstOrDefaultAsync();
+        var glCogsByDay = new Dictionary<DateTime, decimal>();
+        if (cogsAccountId.HasValue)
+        {
+            var glCogsQuery = _db.GlTransactions.AsNoTracking()
+                .Where(t => t.IsActive && t.AccountId == cogsAccountId.Value
+                            && t.Date >= trendStart && t.Date < trendEndExcl);
+            if (branch > 0)
+                glCogsQuery = glCogsQuery.Where(t => t.BranchId == branch);
+            glCogsByDay = (await glCogsQuery
+                .GroupBy(t => t.Date.Date)
+                .Select(g => new { Date = g.Key, Cogs = g.Sum(x => x.DebitAmount - x.CreditAmount) })
+                .ToListAsync())
+                .ToDictionary(x => x.Date, x => x.Cogs);
+        }
+
         var profitTrend = trendItems
             .GroupBy(i => i.SaleDate.Date)
             .OrderBy(g => g.Key)
             .Select(g =>
             {
                 var revenue = g.Sum(x => x.LineTotal);
-                var cost    = g.Sum(x => x.BaseQuantity * x.CostPrice);
+                var cost    = glCogsByDay.Count > 0
+                    ? glCogsByDay.GetValueOrDefault(g.Key)
+                    : g.Sum(x => x.BaseQuantity * x.CostPrice);
                 return new ProfitTrendPointDto
                 {
                     Date        = g.Key,

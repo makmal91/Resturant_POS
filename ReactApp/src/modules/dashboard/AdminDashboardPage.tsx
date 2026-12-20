@@ -107,9 +107,11 @@ function BarChart({
   }
 
   const max = Math.max(...data.map((d) => Number(d[valueKey] ?? 0)), 1);
+  // With many bars, label only every few so the axis stays readable on small screens.
+  const labelEvery = data.length > 10 ? Math.ceil(data.length / 7) : 1;
 
   return (
-    <div className="flex items-end gap-1 h-40">
+    <div className="flex items-end gap-0.5 sm:gap-1 h-40">
       {data.map((point, i) => {
         const val = Number(point[valueKey] ?? 0);
         const pct = (val / max) * 100;
@@ -126,7 +128,9 @@ function BarChart({
                 title={`${label}: ${formatValue(val)}`}
               />
             </div>
-            <span className="text-[9px] text-gray-400 truncate w-full text-center">{label}</span>
+            <span className="text-[9px] text-gray-400 w-full text-center whitespace-nowrap overflow-visible h-3">
+              {i % labelEvery === 0 ? label : ''}
+            </span>
           </div>
         );
       })}
@@ -261,17 +265,18 @@ export default function AdminDashboardPage() {
 
   const kpis = data?.kpis;
   const periodLabel = data?.period.label ?? 'This month';
+  const trendLabel = data?.period.key === 'today' ? 'Last 7 days' : periodLabel;
   const cash = data?.cash;
   const expiry = data?.expiry;
   const salesTrend: SalesTrendPointDto[] = data?.charts.salesTrend ?? [];
   const profitTrend: ProfitTrendPointDto[] = data?.charts.profitTrend ?? [];
 
-  const salesTrendChart = salesTrend.slice(-14).map((p) => ({
+  const salesTrendChart = salesTrend.map((p) => ({
     date: formatDate(p.date),
     totalSales: p.totalSales,
   }));
 
-  const profitTrendChart = profitTrend.slice(-14).map((p) => ({
+  const profitTrendChart = profitTrend.map((p) => ({
     date: formatDate(p.date),
     grossProfit: p.grossProfit,
   }));
@@ -451,10 +456,10 @@ export default function AdminDashboardPage() {
 
       {/* Charts row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <SectionCard title="Sales Trend (14 days)">
+        <SectionCard title={`Sales Trend (${trendLabel})`}>
           <BarChart data={salesTrendChart} valueKey="totalSales" labelKey="date" color="bg-emerald-500" />
         </SectionCard>
-        <SectionCard title="Profit Trend (14 days)">
+        <SectionCard title={`Profit Trend (${trendLabel})`}>
           <BarChart data={profitTrendChart} valueKey="grossProfit" labelKey="date" color="bg-indigo-500" />
         </SectionCard>
       </div>
