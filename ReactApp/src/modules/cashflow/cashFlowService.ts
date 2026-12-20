@@ -3,7 +3,7 @@ import apiClient from '../../services/api';
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export type CashFlowTransactionType =
-  | 'Sale' | 'Expense' | 'CashIn' | 'CashOut' | 'BankTransfer' | 'OpeningBalance' | 'OpeningStockVoucher' | 'ClosingBalance' | 'Reversal';
+  | 'Sale' | 'Expense' | 'CashIn' | 'CashOut' | 'BankTransfer' | 'OpeningBalance' | 'OpeningStockVoucher' | 'ClosingBalance' | 'Reversal' | 'OwnerWithdrawal';
 
 export type CashFlowPaymentMethod = 'Cash' | 'Bank' | 'Wallet';
 

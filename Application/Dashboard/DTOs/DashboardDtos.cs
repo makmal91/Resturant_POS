@@ -13,6 +13,65 @@ public class DashboardOverviewDto
     public DashboardUserActivityDto UserActivity { get; set; } = new();
     public DashboardRecentTransactionsDto RecentTransactions { get; set; } = new();
     public DashboardChartsDto Charts { get; set; } = new();
+    public DashboardPeriodDto Period { get; set; } = new();
+    public DashboardCashDto Cash { get; set; } = new();
+    public DashboardExpiryDto Expiry { get; set; } = new();
+}
+
+/// <summary>Reporting period used for sales / profit / expense figures.</summary>
+public class DashboardPeriodDto
+{
+    public string Key { get; set; } = "month";
+    public string Label { get; set; } = "This month";
+    public DateTime From { get; set; }
+    /// <summary>Last day of the period (inclusive).</summary>
+    public DateTime To { get; set; }
+}
+
+/// <summary>Cash drawer status (register sessions), independent of the period filter.</summary>
+public class DashboardCashDto
+{
+    /// <summary>Open, Closed or NotStarted.</summary>
+    public string Status { get; set; } = "NotStarted";
+    public int OpenRegisters { get; set; }
+    public decimal ExpectedCash { get; set; }
+    public decimal OpeningBalance { get; set; }
+    public DateTime? OpenedAt { get; set; }
+    public double OpenHours { get; set; }
+    /// <summary>True when a register has stayed open longer than the warning limit (probably forgotten).</summary>
+    public bool LongOpen { get; set; }
+    public int LongOpenLimitHours { get; set; }
+    public decimal? LastClosingCash { get; set; }
+    public DateTime? LastClosedAt { get; set; }
+}
+
+public class DashboardExpiryItemDto
+{
+    public int BatchId { get; set; }
+    public int ProductId { get; set; }
+    public string ProductName { get; set; } = string.Empty;
+    public string BatchNo { get; set; } = string.Empty;
+    public DateTime ExpiryDate { get; set; }
+    public decimal Quantity { get; set; }
+    public decimal Value { get; set; }
+    /// <summary>Negative when already expired.</summary>
+    public int DaysLeft { get; set; }
+}
+
+/// <summary>Batches with stock on hand that are expired or expire soon. Counts are cumulative.</summary>
+public class DashboardExpiryDto
+{
+    /// <summary>False when the Medical module / expiry tracking is off for the branch (section is hidden).</summary>
+    public bool Enabled { get; set; }
+    public int ExpiredCount { get; set; }
+    public decimal ExpiredValue { get; set; }
+    public int Within30Count { get; set; }
+    public decimal Within30Value { get; set; }
+    public int Within60Count { get; set; }
+    public decimal Within60Value { get; set; }
+    public int Within90Count { get; set; }
+    public decimal Within90Value { get; set; }
+    public List<DashboardExpiryItemDto> Items { get; set; } = [];
 }
 
 public class DashboardKpiDto

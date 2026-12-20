@@ -20,6 +20,7 @@ const CASH_TYPE_LABELS: Record<CashFlowTransactionType, string> = {
   OpeningStockVoucher: 'Opening Stock',
   ClosingBalance: 'Closing',
   Reversal: 'Reversal',
+  OwnerWithdrawal: 'Owner Withdrawal',
 };
 
 const STOCK_TYPE_LABELS: Record<StockLedgerType, string> = {

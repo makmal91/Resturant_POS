@@ -205,7 +205,56 @@ export interface DashboardChartsDto {
   categoryPerformance: CategoryPerformanceDto[];
 }
 
+export interface DashboardPeriodDto {
+  key: string;
+  label: string;
+  from: string;
+  to: string;
+}
+
+export interface DashboardCashDto {
+  status: 'Open' | 'Closed' | 'NotStarted';
+  openRegisters: number;
+  expectedCash: number;
+  openingBalance: number;
+  openedAt: string | null;
+  openHours: number;
+  longOpen: boolean;
+  longOpenLimitHours: number;
+  lastClosingCash: number | null;
+  lastClosedAt: string | null;
+}
+
+export interface DashboardExpiryItemDto {
+  batchId: number;
+  productId: number;
+  productName: string;
+  batchNo: string;
+  expiryDate: string;
+  quantity: number;
+  value: number;
+  daysLeft: number;
+}
+
+export interface DashboardExpiryDto {
+  enabled: boolean;
+  expiredCount: number;
+  expiredValue: number;
+  within30Count: number;
+  within30Value: number;
+  within60Count: number;
+  within60Value: number;
+  within90Count: number;
+  within90Value: number;
+  items: DashboardExpiryItemDto[];
+}
+
+export type DashboardPeriodKey = 'today' | 'week' | 'month' | 'last_month' | 'custom';
+
 export interface DashboardOverviewDto {
+  period: DashboardPeriodDto;
+  cash: DashboardCashDto;
+  expiry: DashboardExpiryDto;
   branchId: number;
   branchName: string;
   generatedAt: string;
@@ -223,9 +272,12 @@ export interface DashboardOverviewDto {
 const bh = (branchId: number) => ({ headers: { 'X-Branch-Id': String(branchId) } });
 
 export const dashboardService = {
-  getOverview: (branchId: number) =>
+  getOverview: (
+    branchId: number,
+    range?: { period: DashboardPeriodKey; from?: string; to?: string },
+  ) =>
     apiClient.get<DashboardOverviewDto>('/dashboard/overview', {
-      params: { branchId },
+      params: { branchId, period: range?.period, from: range?.from, to: range?.to },
       ...bh(branchId),
     }),
 

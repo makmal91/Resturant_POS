@@ -10,6 +10,7 @@ import { hasBranchContext } from '../../types/permissions';
 import {
   dashboardService,
   type DashboardOverviewDto,
+  type DashboardPeriodKey,
   type SalesTrendPointDto,
   type ProfitTrendPointDto,
 } from './dashboardService';
@@ -215,13 +216,24 @@ export default function AdminDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [period, setPeriod] = useState<DashboardPeriodKey>('month');
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
 
   const load = useCallback(async (silent = false) => {
     if (!hasBranch) return;
     if (!silent) setLoading(true);
     setError(null);
     try {
-      const res = await dashboardService.getOverview(branchId);
+      const customReady = period !== 'custom' || (customFrom !== '' && customTo !== '' && customFrom <= customTo);
+      if (!customReady) {
+        if (!silent) setLoading(false);
+        return;
+      }
+      const res = await dashboardService.getOverview(
+        branchId,
+        period === 'custom' ? { period, from: customFrom, to: customTo } : { period },
+      );
       setData(res.data);
       setLastUpdated(new Date());
     } catch (e) {
@@ -229,7 +241,7 @@ export default function AdminDashboardPage() {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [branchId, hasBranch]);
+  }, [branchId, hasBranch, period, customFrom, customTo]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -248,6 +260,9 @@ export default function AdminDashboardPage() {
   }
 
   const kpis = data?.kpis;
+  const periodLabel = data?.period.label ?? 'This month';
+  const cash = data?.cash;
+  const expiry = data?.expiry;
   const salesTrend: SalesTrendPointDto[] = data?.charts.salesTrend ?? [];
   const profitTrend: ProfitTrendPointDto[] = data?.charts.profitTrend ?? [];
 
@@ -276,6 +291,38 @@ export default function AdminDashboardPage() {
             )}
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="sr-only" htmlFor="dash-period">Period</label>
+          <select
+            id="dash-period"
+            value={period}
+            onChange={(e) => setPeriod(e.target.value as DashboardPeriodKey)}
+            className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-400"
+          >
+            <option value="today">Today</option>
+            <option value="week">This week</option>
+            <option value="month">This month</option>
+            <option value="last_month">Last month</option>
+            <option value="custom">Custom range</option>
+          </select>
+          {period === 'custom' && (
+            <>
+              <input
+                type="date"
+                aria-label="From date"
+                value={customFrom}
+                onChange={(e) => setCustomFrom(e.target.value)}
+                className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-400"
+              />
+              <input
+                type="date"
+                aria-label="To date"
+                value={customTo}
+                onChange={(e) => setCustomTo(e.target.value)}
+                className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-400"
+              />
+            </>
+          )}
         <button
           type="button"
           onClick={() => void load()}
@@ -284,7 +331,24 @@ export default function AdminDashboardPage() {
         >
           {loading ? 'Refreshing…' : '↻ Refresh'}
         </button>
+        </div>
       </div>
+
+      {cash?.longOpen && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-lg text-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <span>
+            The cash register has been open for {Math.floor(cash.openHours)} hours (limit {cash.longOpenLimitHours}).
+            If the shift is over, count the drawer and close it so the next day starts clean.
+          </span>
+          <button
+            type="button"
+            onClick={() => navigate('/cashflow')}
+            className="self-start sm:self-auto px-3 py-1.5 text-xs font-semibold text-amber-900 bg-amber-100 hover:bg-amber-200 rounded-lg transition-colors"
+          >
+            Go to Cash Flow
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">
@@ -292,9 +356,8 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
-      {/* 1. KPI Overview */}
-      <div>
-        <h2 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">KPI Overview</h2>
+      {/* 1. KPI Overview — grouped: selected period vs. live "right now" figures */}
+      <div className="space-y-6">
         {loading && !data ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             {[...Array(8)].map((_, i) => (
@@ -302,37 +365,87 @@ export default function AdminDashboardPage() {
             ))}
           </div>
         ) : kpis ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            <KpiCard label="Total Branches" value={fmtInt(kpis.totalBranches)} iconKey="branches" />
-            <KpiCard label="Total Users" value={fmtInt(kpis.totalUsers)} iconKey="users" />
-            <KpiCard
-              label="Today's Sales"
-              value={fmt(kpis.todaySales)}
-              sub={`${kpis.todayInvoices} invoices`}
-              iconKey="sales"
-              accent="text-emerald-700"
-            />
-            <KpiCard
-              label="Monthly Sales"
-              value={fmt(kpis.monthlySales)}
-              sub={`${kpis.monthlyInvoices} invoices`}
-              iconKey="reports"
-              accent="text-blue-700"
-            />
-            <KpiCard label="Gross Profit" value={fmt(kpis.grossProfit)} iconKey="cashflow" accent="text-emerald-600" />
-            <KpiCard label="Net Profit" value={fmt(kpis.netProfit)} iconKey="expenses" accent="text-indigo-700" />
-            {stockFeatureEnabled && (
-              <>
-                <KpiCard label="Stock Value" value={fmt(kpis.stockValue)} iconKey="stock" />
+          <>
+            <div>
+              <h2 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">
+                Performance · {periodLabel}
+                <span className="ml-2 normal-case font-normal text-gray-400">(changes with the period filter)</span>
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                 <KpiCard
-                  label="Stock Alerts"
-                  value={`${kpis.lowStockCount} low / ${kpis.outOfStockCount} out`}
-                  iconKey="alert"
-                  accent={kpis.outOfStockCount > 0 ? 'text-red-600' : 'text-amber-600'}
+                  label="Sales"
+                  value={fmt(kpis.monthlySales)}
+                  sub={`${kpis.monthlyInvoices} invoices`}
+                  iconKey="reports"
+                  accent="text-blue-700"
                 />
-              </>
-            )}
-          </div>
+                <KpiCard label="Gross Profit" value={fmt(kpis.grossProfit)} iconKey="cashflow" accent="text-emerald-600" />
+                <KpiCard
+                  label="Expenses"
+                  value={fmt(data?.financial.totalExpenses ?? 0)}
+                  iconKey="expenses"
+                  accent="text-red-600"
+                />
+                <KpiCard label="Net Profit" value={fmt(kpis.netProfit)} iconKey="expenses" accent="text-indigo-700" />
+              </div>
+            </div>
+
+            <div>
+              <h2 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">
+                Right now
+                <span className="ml-2 normal-case font-normal text-gray-400">(live, not affected by the period filter)</span>
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                <KpiCard
+                  label="Today's Sales"
+                  value={fmt(kpis.todaySales)}
+                  sub={`${kpis.todayInvoices} invoices`}
+                  iconKey="sales"
+                  accent="text-emerald-700"
+                />
+                {cash && (
+                  <KpiCard
+                    label="Cash in Hand"
+                    value={
+                      cash.status === 'Open'
+                        ? fmt(cash.expectedCash)
+                        : cash.lastClosingCash != null
+                          ? fmt(cash.lastClosingCash)
+                          : '—'
+                    }
+                    sub={
+                      cash.status === 'Open'
+                        ? `Register open · ${Math.floor(cash.openHours)}h`
+                        : cash.status === 'Closed'
+                          ? 'Register closed · last count'
+                          : 'No register opened yet'
+                    }
+                    iconKey="cashflow"
+                    accent={cash.status === 'Open' ? 'text-teal-700' : 'text-gray-500'}
+                  />
+                )}
+                {stockFeatureEnabled && (
+                  <>
+                    <KpiCard label="Stock Value" value={fmt(kpis.stockValue)} sub="Current balance" iconKey="stock" />
+                    <KpiCard
+                      label="Stock Alerts"
+                      value={`${kpis.lowStockCount} low / ${kpis.outOfStockCount} out`}
+                      iconKey="alert"
+                      accent={kpis.outOfStockCount > 0 ? 'text-red-600' : 'text-amber-600'}
+                    />
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div>
+              <h2 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">Business</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                <KpiCard label="Total Branches" value={fmtInt(kpis.totalBranches)} iconKey="branches" />
+                <KpiCard label="Total Users" value={fmtInt(kpis.totalUsers)} iconKey="users" />
+              </div>
+            </div>
+          </>
         ) : null}
       </div>
 
@@ -348,7 +461,7 @@ export default function AdminDashboardPage() {
 
       {/* Branch Analytics + Financial */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <SectionCard title="Branch Analytics (This Month)">
+        <SectionCard title={`Branch Analytics (${periodLabel})`}>
           {data?.branchAnalytics.length ? (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -377,7 +490,7 @@ export default function AdminDashboardPage() {
           )}
         </SectionCard>
 
-        <SectionCard title="Financial Summary (This Month)">
+        <SectionCard title={`Financial Summary (${periodLabel})`}>
           {data?.financial ? (
             <div className="space-y-3">
               {[
@@ -412,6 +525,67 @@ export default function AdminDashboardPage() {
           ) : null}
         </SectionCard>
       </div>
+
+      {/* Medical: expiry alerts (hidden unless Medical + expiry tracking are on) */}
+      {expiry?.enabled && (
+        <SectionCard
+          title="Expiry Alerts"
+          action={
+            <button
+              type="button"
+              onClick={() => navigate('/reports/expiry')}
+              className="text-xs font-medium text-blue-600 hover:text-blue-800"
+            >
+              View report →
+            </button>
+          }
+        >
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+            {[
+              { label: 'Expired', count: expiry.expiredCount, value: expiry.expiredValue, tone: 'bg-red-50 text-red-700' },
+              { label: 'Within 30 days', count: expiry.within30Count, value: expiry.within30Value, tone: 'bg-orange-50 text-orange-700' },
+              { label: 'Within 60 days', count: expiry.within60Count, value: expiry.within60Value, tone: 'bg-amber-50 text-amber-700' },
+              { label: 'Within 90 days', count: expiry.within90Count, value: expiry.within90Value, tone: 'bg-yellow-50 text-yellow-700' },
+            ].map((b) => (
+              <div key={b.label} className={`rounded-lg p-3 ${b.tone}`}>
+                <p className="text-xs font-medium">{b.label}</p>
+                <p className="text-xl font-bold mt-1">{fmtInt(b.count)} <span className="text-xs font-medium">batches</span></p>
+                <p className="text-xs mt-0.5 opacity-80">Value {fmt(b.value)}</p>
+              </div>
+            ))}
+          </div>
+          {expiry.items.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm min-w-[520px]">
+                <thead>
+                  <tr className="text-left text-xs text-gray-400 border-b border-gray-50">
+                    <th className="pb-2 font-medium">Medicine</th>
+                    <th className="pb-2 font-medium">Batch</th>
+                    <th className="pb-2 font-medium">Expiry</th>
+                    <th className="pb-2 font-medium text-right">Qty</th>
+                    <th className="pb-2 font-medium text-right">Expiry status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {expiry.items.map((it) => (
+                    <tr key={it.batchId} className="border-b border-gray-50 last:border-0">
+                      <td className="py-2 font-medium text-gray-800">{it.productName}</td>
+                      <td className="py-2 text-gray-600">{it.batchNo}</td>
+                      <td className="py-2 text-gray-600">{new Date(it.expiryDate).toLocaleDateString()}</td>
+                      <td className="py-2 text-right text-gray-600">{fmtInt(it.quantity)}</td>
+                      <td className={`py-2 text-right font-semibold ${it.daysLeft < 0 ? 'text-red-600' : it.daysLeft <= 30 ? 'text-orange-600' : 'text-amber-600'}`}>
+                        {it.daysLeft < 0 ? `Expired ${Math.abs(it.daysLeft)}d ago` : `${it.daysLeft} days`}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-sm text-gray-400 text-center py-2">No batches expiring in the next 90 days.</p>
+          )}
+        </SectionCard>
+      )}
 
       {/* Stock + Charts products/categories */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">

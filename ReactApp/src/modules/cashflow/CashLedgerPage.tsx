@@ -40,6 +40,7 @@ const TYPE_COLORS: Record<CashFlowTransactionType, string> = {
   OpeningStockVoucher: 'bg-teal-100 text-teal-700',
   ClosingBalance: 'bg-gray-100 text-gray-700',
   Reversal: 'bg-amber-100 text-amber-800',
+  OwnerWithdrawal: 'bg-rose-100 text-rose-700',
 };
 
 const TYPE_LABELS: Record<CashFlowTransactionType, string> = {
@@ -52,6 +53,7 @@ const TYPE_LABELS: Record<CashFlowTransactionType, string> = {
   OpeningStockVoucher: 'Opening Stock',
   ClosingBalance: 'Closing',
   Reversal: 'Reversal',
+  OwnerWithdrawal: 'Owner Withdrawal',
 };
 
 const TX_TYPES: CashFlowTransactionType[] = [
@@ -64,6 +66,7 @@ const TX_TYPES: CashFlowTransactionType[] = [
   'OpeningStockVoucher',
   'ClosingBalance',
   'Reversal',
+  'OwnerWithdrawal',
 ];
 
 // ─── Page ─────────────────────────────────────────────────────────────────────

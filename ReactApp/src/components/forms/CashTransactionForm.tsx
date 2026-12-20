@@ -88,7 +88,7 @@ const CashTransactionForm: React.FC<CashTransactionFormProps> = ({
     <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-col">
       <div className="flex-1 overflow-y-auto min-h-0 px-6 py-4">
         <p className="text-sm text-gray-600 mb-6">
-          Record a manual journal voucher (cash in or cash out) for the selected branch.
+          Record a manual journal voucher (cash in, cash out or owner withdrawal) for the selected branch.
         </p>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -122,7 +122,8 @@ const CashTransactionForm: React.FC<CashTransactionFormProps> = ({
             onChange={handleChange}
             options={[
               { label: 'Cash In', value: 'CashIn' },
-              { label: 'Cash Out', value: 'CashOut' },
+              { label: 'Cash Out (expense)', value: 'CashOut' },
+              { label: 'Owner Withdrawal (Drawings)', value: 'OwnerWithdrawal' },
             ]}
             required
           />

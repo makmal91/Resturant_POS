@@ -1,6 +1,6 @@
 import apiClient from '../../services/api';
 
-export type JournalVoucherType = 'CashIn' | 'CashOut';
+export type JournalVoucherType = 'CashIn' | 'CashOut' | 'OwnerWithdrawal';
 export type JournalVoucherPaymentMethod = 'Cash' | 'Bank' | 'Wallet';
 
 export interface JournalVoucherDto {

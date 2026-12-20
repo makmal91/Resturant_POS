@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using POSSystem.API.Authorization;
@@ -7,6 +7,7 @@ using POSSystem.Application.Accounting.Interfaces;
 using POSSystem.Application.Auth.Interfaces;
 using POSSystem.Application.Common.Constants;
 using POSSystem.Application.Dashboard.DTOs;
+using POSSystem.Application.ModuleSettings.Interfaces;
 using POSSystem.Domain;
 using POSSystem.Infrastructure.Data;
 using System.IdentityModel.Tokens.Jwt;
@@ -25,12 +26,15 @@ public class DashboardController : ControllerBase
     private readonly POSDbContext _db;
     private readonly IPermissionService _permissionService;
     private readonly IGlReportingRepository _glReporting;
+    private readonly IModuleSettingService _moduleSettings;
 
     public DashboardController(
         POSDbContext db,
         IPermissionService permissionService,
-        IGlReportingRepository glReporting)
+        IGlReportingRepository glReporting,
+        IModuleSettingService moduleSettings)
     {
+        _moduleSettings = moduleSettings;
         _db = db;
         _permissionService = permissionService;
         _glReporting = glReporting;
@@ -259,7 +263,12 @@ public class DashboardController : ControllerBase
     /// <summary>Central control panel — aggregated KPIs, analytics, stock, financials, and charts.</summary>
     [HttpGet("overview")]
     [RequirePermission(PermissionModules.Dashboard, PermissionActions.View)]
-    public async Task<IActionResult> GetOverview([FromQuery] int? branchId, [FromQuery] int? businessId)
+    public async Task<IActionResult> GetOverview(
+        [FromQuery] int? branchId,
+        [FromQuery] int? businessId,
+        [FromQuery] string? period = null,
+        [FromQuery] DateTime? from = null,
+        [FromQuery] DateTime? to = null)
     {
         var biz    = this.ResolveBusinessId(businessId);
         var branch = this.ResolveBranchId(branchId);
@@ -267,8 +276,31 @@ public class DashboardController : ControllerBase
         var now        = DateTime.UtcNow;
         var todayStart = now.Date;
         var todayEnd   = todayStart.AddDays(1);
-        var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        var thisMonthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
         var trendStart = todayStart.AddDays(-TrendDays);
+
+        // Reporting period for sales / profit / expenses (default: this month).
+        var periodKey = (period ?? "month").Trim().ToLowerInvariant();
+        DateTime monthStart;
+        DateTime periodEndExcl;
+        string periodLabel;
+        switch (periodKey)
+        {
+            case "today":
+                monthStart = todayStart; periodEndExcl = todayEnd; periodLabel = "Today"; break;
+            case "week":
+                var daysSinceMonday = ((int)todayStart.DayOfWeek + 6) % 7;
+                monthStart = todayStart.AddDays(-daysSinceMonday); periodEndExcl = todayEnd; periodLabel = "This week"; break;
+            case "last_month":
+                monthStart = thisMonthStart.AddMonths(-1); periodEndExcl = thisMonthStart; periodLabel = "Last month"; break;
+            case "custom" when from.HasValue && to.HasValue && from.Value.Date <= to.Value.Date:
+                monthStart = DateTime.SpecifyKind(from.Value.Date, DateTimeKind.Utc);
+                periodEndExcl = DateTime.SpecifyKind(to.Value.Date.AddDays(1), DateTimeKind.Utc);
+                periodLabel = $"{from.Value:d MMM} – {to.Value:d MMM yyyy}"; break;
+            default:
+                periodKey = "month";
+                monthStart = thisMonthStart; periodEndExcl = todayEnd; periodLabel = "This month"; break;
+        }
 
         var branchName = branch > 0
             ? await _db.Branches.AsNoTracking()
@@ -285,7 +317,7 @@ public class DashboardController : ControllerBase
         if (branch > 0)
             salesQuery = salesQuery.Where(i => i.BranchId == branch);
 
-        var monthSalesQuery = salesQuery.Where(i => i.SaleDate >= monthStart && i.SaleDate < todayEnd);
+        var monthSalesQuery = salesQuery.Where(i => i.SaleDate >= monthStart && i.SaleDate < periodEndExcl);
         var todaySalesQuery = salesQuery.Where(i => i.SaleDate >= todayStart && i.SaleDate < todayEnd);
         var trendSalesQuery = salesQuery.Where(i => i.SaleDate >= trendStart && i.SaleDate < todayEnd);
 
@@ -326,7 +358,7 @@ public class DashboardController : ControllerBase
         // ─── Profit (monthly) from GL transactions ───────────────────────────────
 
         var glBranch = branch > 0 ? branch : (int?)null;
-        var periodEnd = todayEnd.AddDays(-1);
+        var periodEnd = periodEndExcl.AddDays(-1);
 
         var glMonthlySales = await _glReporting.GetSubtreePeriodNetAsync(
             glBranch, GlAccountDefaults.Sales, creditNormal: true, monthStart, periodEnd);
@@ -352,7 +384,7 @@ public class DashboardController : ControllerBase
             .Where(i => i.BusinessId == biz
                      && i.SaleInvoice.Status == SaleInvoiceStatus.Completed
                      && i.SaleInvoice.SaleDate >= monthStart
-                     && i.SaleInvoice.SaleDate < todayEnd);
+                     && i.SaleInvoice.SaleDate < periodEndExcl);
 
         if (branch > 0)
             monthItemQuery = monthItemQuery.Where(i => i.BranchId == branch);
@@ -360,6 +392,11 @@ public class DashboardController : ControllerBase
         // ─── Stock ────────────────────────────────────────────────────────────────
 
         var stockData = await BuildStockDataAsync(biz, branch);
+
+        // Stock value comes from the GL Inventory account (source of truth). The ledger-based
+        // per-warehouse figures stay as an approximation and can differ by sale-price vs cost.
+        stockData.TotalStockValue = await _glReporting.GetSubtreeBalanceAsync(
+            glBranch, GlAccountDefaults.Inventory, creditNormal: false);
 
         // ─── Branch analytics (monthly, from GL) ──────────────────────────────────
 
@@ -518,7 +555,7 @@ public class DashboardController : ControllerBase
             .Where(i => i.BusinessId == biz
                      && i.Status == SaleInvoiceStatus.Returned
                      && i.SaleDate >= monthStart
-                     && i.SaleDate < todayEnd);
+                     && i.SaleDate < periodEndExcl);
         if (branch > 0)
             returnQuery = returnQuery.Where(i => i.BranchId == branch);
         var returnCount = await returnQuery.CountAsync();
@@ -638,8 +675,20 @@ public class DashboardController : ControllerBase
 
         // ─── Response ─────────────────────────────────────────────────────────────
 
+        var cashDto = await BuildCashAsync(biz, branch, now);
+        var expiryDto = await BuildExpiryAsync(biz, branch, todayStart);
+
         return Ok(new DashboardOverviewDto
         {
+            Period = new DashboardPeriodDto
+            {
+                Key = periodKey,
+                Label = periodLabel,
+                From = monthStart,
+                To = periodEndExcl.AddDays(-1),
+            },
+            Cash = cashDto,
+            Expiry = expiryDto,
             BranchId   = branch,
             BranchName = branchName,
             GeneratedAt = now,
@@ -692,6 +741,116 @@ public class DashboardController : ControllerBase
                 CategoryPerformance  = categoryPerformance,
             },
         });
+    }
+
+    private const int LongOpenRegisterHours = 20;
+
+    private async Task<DashboardCashDto> BuildCashAsync(int biz, int branch, DateTime now)
+    {
+        var sessionQuery = _db.RegisterSessions.AsNoTracking()
+            .Where(s => !s.IsDeleted && s.BusinessId == biz);
+        if (branch > 0)
+            sessionQuery = sessionQuery.Where(s => s.BranchId == branch);
+
+        var open = await sessionQuery
+            .Where(s => !s.IsClosed)
+            .Join(_db.PosRegisters.AsNoTracking(), s => s.PosRegisterId, r => r.Id,
+                (s, r) => new { s.BranchId, s.OpeningBalance, s.OpenedAt, r.LinkedCashAccountId })
+            .ToListAsync();
+
+        var lastClosed = await sessionQuery
+            .Where(s => s.IsClosed && s.ClosedAt != null)
+            .OrderByDescending(s => s.ClosedAt)
+            .Select(s => new { s.PhysicalCash, s.ExpectedClosing, s.ClosedAt })
+            .FirstOrDefaultAsync();
+
+        var dto = new DashboardCashDto
+        {
+            LongOpenLimitHours = LongOpenRegisterHours,
+            LastClosingCash = lastClosed == null ? null : (lastClosed.PhysicalCash ?? lastClosed.ExpectedClosing),
+            LastClosedAt = lastClosed?.ClosedAt,
+        };
+
+        if (open.Count == 0)
+        {
+            dto.Status = lastClosed != null ? "Closed" : "NotStarted";
+            return dto;
+        }
+
+        decimal expected = 0, opening = 0;
+        foreach (var s in open)
+        {
+            var gl = await _glReporting.GetGlCashAccountSessionSummaryAsync(
+                s.LinkedCashAccountId, s.BranchId, s.OpenedAt, now.AddSeconds(1));
+            opening += s.OpeningBalance;
+            expected += s.OpeningBalance + gl.NetMovement;
+        }
+
+        var oldest = open.Min(s => s.OpenedAt);
+        var hours = (now - oldest).TotalHours;
+        dto.Status = "Open";
+        dto.OpenRegisters = open.Count;
+        dto.OpeningBalance = opening;
+        dto.ExpectedCash = expected;
+        dto.OpenedAt = oldest;
+        dto.OpenHours = Math.Round(hours, 1);
+        dto.LongOpen = hours >= LongOpenRegisterHours;
+        return dto;
+    }
+
+    private async Task<DashboardExpiryDto> BuildExpiryAsync(int biz, int branch, DateTime today)
+    {
+        // Medical-only: skip entirely unless Medical mode and expiry tracking are on for the branch.
+        int? settingBranch = branch > 0 ? branch : null;
+        var medicalOn = await _moduleSettings.GetBool(
+            ModuleSettingKeys.Medical, ModuleSettingKeys.MedicalSettings.IsMedicalEnabled, settingBranch);
+        var expiryOn = medicalOn && await _moduleSettings.GetBool(
+            ModuleSettingKeys.Medical, ModuleSettingKeys.MedicalSettings.EnableExpiryTracking, settingBranch);
+        if (!expiryOn)
+            return new DashboardExpiryDto { Enabled = false };
+
+        var query = _db.ProductBatches.AsNoTracking()
+            .Where(b => b.BusinessId == biz && b.Qty > 0 && b.ExpiryDate != null
+                        && b.ExpiryDate <= today.AddDays(90));
+        if (branch > 0)
+            query = query.Where(b => b.BranchId == branch);
+
+        var rows = await query
+            .Select(b => new
+            {
+                b.Id,
+                b.ProductId,
+                ProductName = b.Product.ProductName,
+                b.BatchNo,
+                ExpiryDate = b.ExpiryDate!.Value,
+                b.Qty,
+                Value = b.Qty * b.PurchaseRate,
+            })
+            .OrderBy(b => b.ExpiryDate)
+            .ToListAsync();
+
+        var dto = new DashboardExpiryDto { Enabled = true };
+        foreach (var r in rows)
+        {
+            var days = (int)(r.ExpiryDate.Date - today).TotalDays;
+            if (days < 0) { dto.ExpiredCount++; dto.ExpiredValue += r.Value; }
+            if (days >= 0 && days <= 30) { dto.Within30Count++; dto.Within30Value += r.Value; }
+            if (days >= 0 && days <= 60) { dto.Within60Count++; dto.Within60Value += r.Value; }
+            if (days >= 0 && days <= 90) { dto.Within90Count++; dto.Within90Value += r.Value; }
+        }
+
+        dto.Items = rows.Take(8).Select(r => new DashboardExpiryItemDto
+        {
+            BatchId = r.Id,
+            ProductId = r.ProductId,
+            ProductName = r.ProductName,
+            BatchNo = r.BatchNo,
+            ExpiryDate = r.ExpiryDate,
+            Quantity = r.Qty,
+            Value = r.Value,
+            DaysLeft = (int)(r.ExpiryDate.Date - today).TotalDays,
+        }).ToList();
+        return dto;
     }
 
     private async Task<DashboardStockDto> BuildStockDataAsync(int businessId, int branchId)

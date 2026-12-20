@@ -1,4 +1,4 @@
-using POSSystem.Application.Accounting.DTOs;
+﻿using POSSystem.Application.Accounting.DTOs;
 using POSSystem.Application.Accounting.Interfaces;
 using POSSystem.Application.Accounting.Services;
 using POSSystem.Application.CashFlow.DTOs;
@@ -101,7 +101,8 @@ public class CashFlowService : ICashFlowService
         if (dto.Amount <= 0)
             throw new InvalidOperationException("Amount must be greater than zero.");
 
-        if (dto.TransactionType is not (CashFlowTransactionType.CashIn or CashFlowTransactionType.CashOut))
+        if (dto.TransactionType is not (CashFlowTransactionType.CashIn or CashFlowTransactionType.CashOut
+                or CashFlowTransactionType.OwnerWithdrawal))
             throw new InvalidOperationException($"Manual GL posting is not supported for {dto.TransactionType}.");
 
         var voucherNo = await _codeGenerator.GenerateAsync(CodeModuleNames.JournalVoucher, dto.BranchId);
@@ -136,7 +137,13 @@ public class CashFlowService : ICashFlowService
         {
             case CashFlowTransactionType.CashIn:
                 entries.Add(_accounting.CreateEntry(cashAccountId, dto.BranchId, dto.Amount, 0, groupId, voucher.Id, description));
-                entries.Add(_accounting.CreateEntry(accounts.Sales, dto.BranchId, 0, dto.Amount, groupId, voucher.Id, description));
+                // Manual cash-in is owner funds / float, not revenue: credit Owner Capital, never Sales.
+                entries.Add(_accounting.CreateEntry(accounts.OwnerCapital, dto.BranchId, 0, dto.Amount, groupId, voucher.Id, description));
+                break;
+            case CashFlowTransactionType.OwnerWithdrawal:
+                // Owner draws money out: equity (Drawings), not an expense, so profit is unaffected.
+                entries.Add(_accounting.CreateEntry(accounts.Drawings, dto.BranchId, dto.Amount, 0, groupId, voucher.Id, description));
+                entries.Add(_accounting.CreateEntry(cashAccountId, dto.BranchId, 0, dto.Amount, groupId, voucher.Id, description));
                 break;
             case CashFlowTransactionType.CashOut:
                 entries.Add(_accounting.CreateEntry(accounts.GeneralExpense, dto.BranchId, dto.Amount, 0, groupId, voucher.Id, description));

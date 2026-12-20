@@ -109,6 +109,8 @@ public enum CashFlowTransactionType
     OpeningBalance  = 6,
     ClosingBalance  = 7,
     Reversal        = 8,
+    /// <summary>Owner takes money out of the business (Dr Drawings, Cr Cash/Bank). Not an expense.</summary>
+    OwnerWithdrawal = 9,
 }
 
 public enum CashFlowPaymentMethod

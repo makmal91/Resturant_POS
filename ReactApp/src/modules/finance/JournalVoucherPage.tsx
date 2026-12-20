@@ -24,11 +24,13 @@ const formatDate = (value: string) => {
 const TYPE_LABELS: Record<JournalVoucherType, string> = {
   CashIn: 'Cash In',
   CashOut: 'Cash Out',
+  OwnerWithdrawal: 'Owner Withdrawal',
 };
 
 const TYPE_VARIANT: Record<JournalVoucherType, 'success' | 'warning'> = {
   CashIn: 'success',
   CashOut: 'warning',
+  OwnerWithdrawal: 'warning',
 };
 
 export default function JournalVoucherPage() {
@@ -225,6 +227,7 @@ export default function JournalVoucherPage() {
               <option value="">All types</option>
               <option value="CashIn">Cash In</option>
               <option value="CashOut">Cash Out</option>
+              <option value="OwnerWithdrawal">Owner Withdrawal</option>
             </select>
           </div>
         </div>

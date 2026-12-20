@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using POSSystem.Application.Accounting.Interfaces;
 using POSSystem.Application.CashFlow.DTOs;
 using POSSystem.Application.CashFlow.Interfaces;
@@ -58,6 +58,58 @@ public class CashFlowRepository : ICashFlowRepository
 
         var opening = register?.OpeningCash ?? 0;
         var expected = opening + gl.NetMovement;
+        var cashSales = gl.CashSales;
+        var cardSales = gl.CardSales;
+        var expenses = gl.Expenses;
+        var cashIn = gl.CashIn;
+        var cashOut = gl.CashOut;
+        var actualClosing = register?.ActualCash;
+        var difference = register?.Difference;
+        var isRegistered = register != null;
+        var isClosed = register?.IsClosed ?? false;
+
+        // When the day has register sessions, report them (cash drawer only, same basis as the
+        // register dashboard and close preview) instead of the whole-day GL, which also includes
+        // bank movements and cash movements made outside the drawer sessions.
+        var nextDay = dateOnly.AddDays(1);
+        var sessions = await _db.RegisterSessions.AsNoTracking()
+            .Where(s => !s.IsDeleted && s.BusinessId == businessId && s.BranchId == branchId)
+            .Where(s => !s.IsClosed || (s.OpenedAt >= dateOnly && s.OpenedAt < nextDay) || s.SessionDate == dateOnly)
+            .Join(_db.PosRegisters.AsNoTracking(), s => s.PosRegisterId, r => r.Id,
+                (s, r) => new
+                {
+                    s.OpeningBalance, s.OpenedAt, s.ClosedAt, s.IsClosed, s.PhysicalCash, s.Difference,
+                    r.LinkedCashAccountId
+                })
+            .OrderBy(s => s.OpenedAt)
+            .ToListAsync();
+
+        if (sessions.Count > 0)
+        {
+            var until = DateTime.UtcNow.AddSeconds(1);
+            decimal net = 0;
+            cashSales = cardSales = expenses = cashIn = cashOut = 0;
+            foreach (var s in sessions)
+            {
+                var sg = await _glReporting.GetGlCashAccountSessionSummaryAsync(
+                    s.LinkedCashAccountId, branchId, s.OpenedAt, s.IsClosed ? (s.ClosedAt ?? until) : until);
+                cashSales += sg.CashSales;
+                expenses += sg.Expenses;
+                cashIn += sg.CashIn;
+                cashOut += sg.CashOut;
+                // Each session opens from the previous physical count, so the day's expected cash
+                // is the last session's opening plus its own movement.
+                net = s.OpeningBalance + sg.NetMovement;
+            }
+
+            opening = sessions[0].OpeningBalance;
+            expected = net;
+            isRegistered = true;
+            isClosed = sessions.All(s => s.IsClosed);
+            var last = sessions[^1];
+            actualClosing = last.IsClosed ? last.PhysicalCash : null;
+            difference = last.IsClosed ? last.Difference : null;
+        }
 
         return new DailyCashSummaryDto
         {
@@ -65,17 +117,17 @@ public class CashFlowRepository : ICashFlowRepository
             BranchName = branchName,
             Date = dateOnly,
             OpeningCash = opening,
-            TotalCashSales = gl.CashSales,
-            TotalCardSales = gl.CardSales,
-            TotalExpensesCash = gl.Expenses,
-            TotalCashIn = gl.CashIn,
-            TotalCashOut = gl.CashOut,
+            TotalCashSales = cashSales,
+            TotalCardSales = cardSales,
+            TotalExpensesCash = expenses,
+            TotalCashIn = cashIn,
+            TotalCashOut = cashOut,
             TotalBankTransfers = 0,
             ExpectedClosingCash = expected,
-            ActualClosingCash = register?.ActualCash,
-            Difference = register?.Difference,
-            IsRegistered = register != null,
-            IsClosed = register?.IsClosed ?? false,
+            ActualClosingCash = actualClosing,
+            Difference = difference,
+            IsRegistered = isRegistered,
+            IsClosed = isClosed,
         };
     }
 

@@ -544,6 +544,30 @@ public class ReportRepository : IReportRepository
             })
             .ToListAsync();
 
+        // The GL (what was actually posted at the batch/purchase cost) is the source of truth for COGS,
+        // and it is what the dashboard shows. Product.CostPrice is only the current cost, so use it
+        // as a fallback when no COGS postings exist.
+        var cogsAccountId = await _db.GlAccounts.AsNoTracking()
+            .Where(a => !a.IsDeleted && a.IsActive && a.Name == GlAccountDefaults.CostOfGoodsSold)
+            .Select(a => (int?)a.Id)
+            .FirstOrDefaultAsync();
+        if (cogsAccountId.HasValue)
+        {
+            var glCogsQuery = _db.GlTransactions.AsNoTracking()
+                .Where(t => t.IsActive && t.AccountId == cogsAccountId.Value
+                            && t.Date >= from && t.Date < toExclusive);
+            if (filter.BranchId > 0)
+                glCogsQuery = glCogsQuery.Where(t => t.BranchId == filter.BranchId);
+
+            var glCogs = await glCogsQuery
+                .GroupBy(t => t.Date.Date)
+                .Select(g => new { Date = g.Key, CostOfGoodsSold = g.Sum(x => x.DebitAmount - x.CreditAmount) })
+                .ToListAsync();
+
+            if (glCogs.Count > 0)
+                cogsByDay = glCogs;
+        }
+
         var expenseQuery = _db.Expenses
             .AsNoTracking()
             .Where(e => e.BusinessId == filter.BusinessId
