@@ -26,6 +26,7 @@ public static class PermissionModuleResolver
         ["Invoices"] = PermissionModules.Sales,
         ["User Roles"] = PermissionModules.Roles,
         ["expensecategories"] = PermissionModules.ExpenseCategories,
+        ["taxrates"] = PermissionModules.TaxRates,
         ["codeseq"] = PermissionModules.CodeSequences,
         ["settings"] = PermissionModules.SystemSettings,
     };

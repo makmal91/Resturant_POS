@@ -18,6 +18,7 @@ public class MastersController : ControllerBase
     {
         "size",
         "color",
+        "tax-rate",
         "expense-category",
         "country",
         "city",
@@ -28,6 +29,7 @@ public class MastersController : ControllerBase
     {
         "size",
         "color",
+        "tax-rate",
         "expense-category",
     };
 
@@ -125,6 +127,7 @@ public class MastersController : ControllerBase
             {
                 "size" => await CreateSizeAsync(biz, branch, name, dto),
                 "color" => await CreateColorAsync(biz, branch, name, dto),
+                "tax-rate" => await CreateTaxRateAsync(biz, branch, name, dto),
                 "expense-category" => await CreateExpenseCategoryAsync(biz, branch, name, dto),
                 _ => null,
             };
@@ -181,6 +184,7 @@ public class MastersController : ControllerBase
             {
                 "size" => await UpdateSizeAsync(id, biz, branch, name, dto),
                 "color" => await UpdateColorAsync(id, biz, branch, name, dto),
+                "tax-rate" => await UpdateTaxRateAsync(id, biz, branch, name, dto),
                 "expense-category" => await UpdateExpenseCategoryAsync(id, biz, branch, name, dto),
                 _ => null,
             };
@@ -238,6 +242,7 @@ public class MastersController : ControllerBase
             {
                 "size" => await DeleteSizeAsync(id, biz, branch),
                 "color" => await DeleteColorAsync(id, biz, branch),
+                "tax-rate" => await DeleteTaxRateAsync(id, biz, branch),
                 "expense-category" => await DeleteExpenseCategoryAsync(id, biz, branch),
                 _ => false,
             };
@@ -267,6 +272,7 @@ public class MastersController : ControllerBase
         {
             "size" => await QuerySizesAsync(businessId, branchId, forManagement, includeInactive),
             "color" => await QueryColorsAsync(businessId, branchId, forManagement, includeInactive),
+            "tax-rate" => await QueryTaxRatesAsync(businessId, branchId, forManagement, includeInactive),
             "expense-category" => await QueryExpenseCategoriesAsync(businessId, branchId, forManagement, includeInactive),
             "country" => await QueryCountriesAsync(forManagement, includeInactive),
             "city" => await QueryCitiesAsync(countryId, forManagement, includeInactive),
@@ -316,6 +322,95 @@ public class MastersController : ControllerBase
             .Select(c => new MasterManageItemResponse(
                 c.Id, c.Name, c.HexCode, null, 0, c.IsActive, null))
             .ToListAsync();
+    }
+
+    private async Task<List<MasterManageItemResponse>> QueryTaxRatesAsync(
+        int? businessId, int? branchId, bool forManagement, bool includeInactive)
+    {
+        var biz = this.ResolveBusinessId(businessId);
+        var branch = this.ResolveBranchId(branchId);
+        if (branch <= 0)
+            return [];
+
+        var query = _db.TaxRates.AsNoTracking()
+            .Where(t => t.BusinessId == biz && t.BranchId == branch && !t.IsDeleted);
+
+        if (!forManagement || !includeInactive)
+            query = query.Where(t => t.IsActive);
+
+        return await query
+            .OrderBy(t => t.Rate)
+            .ThenBy(t => t.Name)
+            .Select(t => new MasterManageItemResponse(
+                t.Id, t.Name, null, t.Description, 0, t.IsActive, null, t.Rate))
+            .ToListAsync();
+    }
+
+    private async Task<MasterManageItemResponse> CreateTaxRateAsync(int biz, int branch, string name, SaveMasterRequest dto)
+    {
+        ValidateTaxRate(dto.Rate);
+        if (await _db.TaxRates.AnyAsync(t =>
+                t.BusinessId == biz && t.BranchId == branch && t.Name == name && !t.IsDeleted))
+            throw new InvalidOperationException($"Tax rate '{name}' already exists.");
+
+        var entity = new TaxRate
+        {
+            BusinessId = biz,
+            BranchId = branch,
+            Name = name,
+            Rate = dto.Rate,
+            Description = string.IsNullOrWhiteSpace(dto.Description) ? null : dto.Description.Trim(),
+            IsActive = dto.IsActive,
+        };
+
+        _db.TaxRates.Add(entity);
+        await _db.SaveChangesAsync();
+        return new MasterManageItemResponse(entity.Id, entity.Name, null, entity.Description, 0, entity.IsActive, null, entity.Rate);
+    }
+
+    private async Task<MasterManageItemResponse?> UpdateTaxRateAsync(int id, int biz, int branch, string name, SaveMasterRequest dto)
+    {
+        ValidateTaxRate(dto.Rate);
+        var entity = await _db.TaxRates.FirstOrDefaultAsync(t =>
+            t.Id == id && t.BusinessId == biz && t.BranchId == branch && !t.IsDeleted);
+        if (entity == null)
+            return null;
+
+        if (await _db.TaxRates.AnyAsync(t =>
+                t.Id != id && t.BusinessId == biz && t.BranchId == branch && t.Name == name && !t.IsDeleted))
+            throw new InvalidOperationException($"Tax rate '{name}' already exists.");
+
+        entity.Name = name;
+        entity.Rate = dto.Rate;
+        entity.Description = string.IsNullOrWhiteSpace(dto.Description) ? null : dto.Description.Trim();
+        entity.IsActive = dto.IsActive;
+        entity.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return new MasterManageItemResponse(entity.Id, entity.Name, null, entity.Description, 0, entity.IsActive, null, entity.Rate);
+    }
+
+    private async Task<bool> DeleteTaxRateAsync(int id, int biz, int branch)
+    {
+        var entity = await _db.TaxRates.FirstOrDefaultAsync(t =>
+            t.Id == id && t.BusinessId == biz && t.BranchId == branch && !t.IsDeleted);
+        if (entity == null)
+            return false;
+
+        var inUse = await _db.Products.IgnoreQueryFilters().AnyAsync(p =>
+            p.TaxRateId == id && p.BusinessId == biz && !p.IsDeleted);
+        if (inUse)
+            throw new InvalidOperationException("Cannot delete this tax rate because products are using it. Mark it inactive instead.");
+
+        entity.IsDeleted = true;
+        entity.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return true;
+    }
+
+    private static void ValidateTaxRate(decimal rate)
+    {
+        if (rate < 0 || rate > 100)
+            throw new InvalidOperationException("Tax rate must be between 0 and 100.");
     }
 
     private async Task<List<MasterManageItemResponse>> QueryExpenseCategoriesAsync(
@@ -708,7 +803,15 @@ public record MasterManageItemResponse(
     string? Description,
     int SortOrder,
     bool IsActive,
-    int? CountryId);
+    int? CountryId,
+    decimal? Rate)
+{
+    public MasterManageItemResponse(
+        int id, string name, string? hexCode, string? description, int sortOrder, bool isActive, int? countryId)
+        : this(id, name, hexCode, description, sortOrder, isActive, countryId, null)
+    {
+    }
+}
 
 public class SaveMasterRequest
 {
@@ -719,6 +822,7 @@ public class SaveMasterRequest
     public string? Code { get; set; }
     public string? Description { get; set; }
     public string? HexCode { get; set; }
+    public decimal Rate { get; set; }
     public int SortOrder { get; set; }
     public bool IsActive { get; set; } = true;
 }

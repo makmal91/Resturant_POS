@@ -37,6 +37,7 @@ public static class PermissionModules
     public const string Barcodes = "Barcodes";
     public const string Sizes = "Sizes";
     public const string Colors = "Colors";
+    public const string TaxRates = "Tax Rates";
     public const string ExpenseCategories = "Expense Categories";
     public const string Countries = "Countries";
     public const string Cities = "Cities";
@@ -73,6 +74,7 @@ public static class PermissionModules
         Units,
         Sizes,
         Colors,
+        TaxRates,
         Variants,
         Barcodes,
         ExpenseCategories,

@@ -24,6 +24,8 @@ public class SalesRepository : ISalesRepository
                 .ThenInclude(p => p.Variants)
             .Include(b => b.Product)
                 .ThenInclude(p => p.Barcodes)
+            .Include(b => b.Product)
+                .ThenInclude(p => p.TaxRate)
             .Where(b => b.BarcodeValue == barcode
                 && !b.IsDeleted
                 && !b.Product.IsDeleted
@@ -44,6 +46,7 @@ public class SalesRepository : ISalesRepository
             .Include(p => p.Barcodes)
             .Include(p => p.Category)
             .Include(p => p.Brand)
+            .Include(p => p.TaxRate)
             .Where(p => !p.IsDeleted
                 && p.Status
                 && p.BusinessId == businessId

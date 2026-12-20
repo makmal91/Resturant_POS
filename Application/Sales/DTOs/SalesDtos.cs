@@ -36,6 +36,8 @@ public class PosProductLookupDto
     public bool HasExpiry { get; set; }
     public bool HasRecipe { get; set; }
     public bool? IsKitchenItem { get; set; }
+    /// <summary>Item-wise tax % from the product's tax rate (0 when tax is disabled).</summary>
+    public decimal TaxPercent { get; set; }
 }
 
 public class PosProductUnitDto
@@ -94,6 +96,8 @@ public class PosSearchGroupDto
     public bool HasExpiry { get; set; }
     public bool HasRecipe { get; set; }
     public bool? IsKitchenItem { get; set; }
+    /// <summary>Item-wise tax % from the product's tax rate (0 when tax is disabled).</summary>
+    public decimal TaxPercent { get; set; }
 }
 
 public class PosSearchVariantRowDto

@@ -594,6 +594,7 @@ public static class PermissionModuleSeeder
         new("Cities", PermissionModules.Cities, "Settings", 5, "/settings/cities", "cities"),
         new("Sizes", PermissionModules.Sizes, "Settings", 6, "/settings/sizes", "sizes"),
         new("Colors", PermissionModules.Colors, "Settings", 7, "/settings/colors", "colors"),
+        new("Tax Rates", PermissionModules.TaxRates, "Settings", 8, "/settings/tax-rates", "taxrates"),
     ];
 
     public static async Task SeedDefaultModulesAsync(POSDbContext context, ILogger logger)

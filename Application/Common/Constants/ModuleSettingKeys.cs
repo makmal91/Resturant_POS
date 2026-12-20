@@ -69,5 +69,9 @@ public static class ModuleSettingKeys
         public const string EnablePackages = "EnablePackages";
         /// <summary>When true, the Packing screen (raw materials -> packed product stock) is available.</summary>
         public const string EnablePacking = "EnablePacking";
+        /// <summary>When true, product tax rates are applied to sales (item-wise). Off = no tax anywhere.</summary>
+        public const string EnableTax = "EnableTax";
+        /// <summary>When true, selling prices already include tax (tax is extracted, not added).</summary>
+        public const string TaxInclusive = "TaxInclusive";
     }
 }

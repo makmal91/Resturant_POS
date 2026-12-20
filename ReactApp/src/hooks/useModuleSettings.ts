@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getApiErrorMessage } from '../services/api';
 import { setKotPrintConfig } from '../modules/kitchen/kotPrintConfig';
+import { setTaxConfig } from '../modules/pos/taxConfig';
 import {
   isSettingEnabled,
   moduleSettingService,
@@ -26,6 +27,12 @@ export function useModuleSettings(moduleKey: string, branchId?: number | null) {
       setSettings(data);
       if (moduleKey === 'restaurant') {
         setKotPrintConfig({ splitBySection: isSettingEnabled(data, 'KotSplitBySection') });
+      }
+      if (moduleKey === 'product') {
+        setTaxConfig({
+          enabled: isSettingEnabled(data, 'EnableTax'),
+          inclusive: isSettingEnabled(data, 'EnableTax') && isSettingEnabled(data, 'TaxInclusive'),
+        });
       }
     } catch (err) {
       setSettings({});

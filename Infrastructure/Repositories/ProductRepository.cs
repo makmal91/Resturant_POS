@@ -105,6 +105,7 @@ public class ProductRepository : IProductRepository
             .Include(p => p.Company)
             .Include(p => p.Generic)
             .Include(p => p.KitchenSection)
+            .Include(p => p.TaxRate)
             .Include(p => p.ProductTypeDefinition)
             .Include(p => p.Branch)
             .Include(p => p.Units.Where(u => !u.IsDeleted))

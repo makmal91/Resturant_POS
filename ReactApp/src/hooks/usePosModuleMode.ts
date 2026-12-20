@@ -25,6 +25,8 @@ export interface PosModuleMode {
 export function usePosModuleMode(branchId?: number | null): PosModuleMode {
   const restaurant = useModuleSettings('restaurant', branchId);
   const medical = useModuleSettings('medical', branchId);
+  // Loading the product settings also syncs the tax config (EnableTax / TaxInclusive) used by the cart maths.
+  useModuleSettings('product', branchId);
 
   const isRestaurantMode = restaurant.getBool('IsRestaurantEnabled');
   const isMedicalMode = medical.getBool('IsMedicalEnabled');

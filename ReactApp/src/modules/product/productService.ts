@@ -73,6 +73,7 @@ export interface ProductPayload {
   categoryId: number;
   subCategoryId?: number | null;
   brandId?: number | null;
+  taxRateId?: number | null;
   description?: string;
   status: boolean;
   costPrice: number;
@@ -126,6 +127,7 @@ export interface ProductListItem {
   subCategoryName: string;
   brandId?: number | null;
   brandName: string;
+  taxRateId?: number | null;
   sellingPrice: number;
   status: boolean;
   hasImage: boolean;
@@ -286,6 +288,7 @@ const normalizePayload = (data: ProductPayload, branchId: number) => ({
   categoryId: Number(data.categoryId ?? 0),
   subCategoryId: data.subCategoryId ? Number(data.subCategoryId) : null,
   brandId: data.brandId ? Number(data.brandId) : null,
+  taxRateId: data.taxRateId ? Number(data.taxRateId) : null,
   description: data.description ?? '',
   status: data.status,
   costPrice: Number(data.costPrice ?? 0),

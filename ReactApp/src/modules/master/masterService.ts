@@ -9,6 +9,8 @@ export interface MasterManageItem {
   sortOrder?: number;
   isActive: boolean;
   countryId?: number | null;
+  /** Tax rate percentage (tax-rate master only). */
+  rate?: number | null;
 }
 
 export interface SaveMasterPayload {
@@ -17,6 +19,7 @@ export interface SaveMasterPayload {
   description?: string;
   hexCode?: string;
   sortOrder?: number;
+  rate?: number;
   isActive: boolean;
   branchId?: number;
   countryId?: number;
@@ -55,6 +58,7 @@ export const masterService = {
       sortOrder: Number(row.sortOrder ?? 0),
       isActive: Boolean(row.isActive ?? true),
       countryId: row.countryId != null ? Number(row.countryId) : null,
+      rate: row.rate != null ? Number(row.rate) : null,
     })).filter((row) => row.id > 0);
   },
 

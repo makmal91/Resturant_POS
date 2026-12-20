@@ -24,6 +24,7 @@ import { medicineMasterService } from '../medicine/medicineMasterService';
 import { inlineMasterApi } from './inlineMasterApi';
 import SmartDropdown, { type SmartDropdownOption } from '../../components/forms/SmartDropdown';
 import apiClient from '../../services/api';
+import { masterService, type MasterManageItem } from '../master/masterService';
 
 export interface ProductOption {
   id: number;
@@ -200,6 +201,20 @@ const ProductForm: React.FC<ProductFormProps> = ({
     effectiveBranchId > 0 ? effectiveBranchId : undefined
   );
   const packingEnabled = getProductSetting('EnablePacking');
+  const taxEnabled = getProductSetting('EnableTax');
+  const [taxRates, setTaxRates] = useState<MasterManageItem[]>([]);
+  useEffect(() => {
+    if (!taxEnabled || effectiveBranchId <= 0) {
+      setTaxRates([]);
+      return;
+    }
+    let cancelled = false;
+    masterService
+      .listForManagement('tax-rate', effectiveBranchId, { includeInactive: false })
+      .then((rows) => { if (!cancelled) setTaxRates(rows); })
+      .catch(() => { if (!cancelled) setTaxRates([]); });
+    return () => { cancelled = true; };
+  }, [taxEnabled, effectiveBranchId]);
   const { getBool: getMedicalSetting, settings: medicalSettings, loading: medicalSettingsLoading } = useModuleSettings(
     'medical',
     effectiveBranchId > 0 ? effectiveBranchId : undefined
@@ -268,6 +283,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
     categoryId: 0,
     subCategoryId: null,
     brandId: null,
+    taxRateId: null,
     description: '',
     status: true,
     costPrice: 0,
@@ -570,6 +586,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
         categoryId: initialData.categoryId,
         subCategoryId: initialData.subCategoryId ?? null,
         brandId: initialData.brandId ?? null,
+        taxRateId: initialData.taxRateId ?? null,
         description: initialData.description,
         status: initialData.status,
         costPrice: initialData.costPrice,
@@ -629,6 +646,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
         categoryId: categories[0]?.id ?? 0,
         subCategoryId: null,
         brandId: null,
+        taxRateId: null,
         description: '',
         status: true,
         costPrice: 0,
@@ -1227,6 +1245,10 @@ const ProductForm: React.FC<ProductFormProps> = ({
         brandId: brandEnabled
           ? (formData.brandId ? Number(formData.brandId) : null)
           : (initialData?.brandId ?? formData.brandId ?? null),
+        // Keep the saved tax rate when tax is switched off (the field is only hidden).
+        taxRateId: taxEnabled
+          ? (formData.taxRateId ? Number(formData.taxRateId) : null)
+          : (initialData?.taxRateId ?? formData.taxRateId ?? null),
         // Never wipe medical masters on save when settings are loading or the feature UI is hidden.
         companyId: (() => {
           const current = formData.companyId ? Number(formData.companyId) : null;
@@ -1573,6 +1595,23 @@ const ProductForm: React.FC<ProductFormProps> = ({
                     return created;
                   }}
                 />
+              </div>
+            )}
+            {taxEnabled && (
+              <div>
+                <label className="mb-1 block text-sm font-medium text-gray-700">Tax Rate</label>
+                <select
+                  value={formData.taxRateId ?? ''}
+                  onChange={(event) =>
+                    setFormData((prev) => ({ ...prev, taxRateId: event.target.value ? Number(event.target.value) : null }))
+                  }
+                  className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:outline-none"
+                >
+                  <option value="">No tax</option>
+                  {taxRates.map((rate) => (
+                    <option key={rate.id} value={rate.id}>{`${rate.name} (${Number(rate.rate ?? 0)}%)`}</option>
+                  ))}
+                </select>
               </div>
             )}
             <div>

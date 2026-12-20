@@ -16,6 +16,8 @@ export interface BranchMasterPageConfig {
   showSortOrder?: boolean;
   showHexCode?: boolean;
   showDescription?: boolean;
+  /** Show a percentage field (tax rates). */
+  showRate?: boolean;
 }
 
 const emptyForm = (): SaveMasterPayload => ({
@@ -23,6 +25,7 @@ const emptyForm = (): SaveMasterPayload => ({
   description: '',
   hexCode: '',
   sortOrder: 0,
+  rate: 0,
   isActive: true,
   branchId: 0,
 });
@@ -36,6 +39,7 @@ const BranchMasterPage: React.FC<BranchMasterPageConfig> = ({
   showSortOrder = false,
   showHexCode = false,
   showDescription = false,
+  showRate = false,
 }) => {
   const { selectedBranchId, canWriteInView, getWriteBlockMessage } = useBranchWriteAccess();
   const { canCreate, canEdit, canDelete } = usePermission(permissionModule);
@@ -110,6 +114,7 @@ const BranchMasterPage: React.FC<BranchMasterPageConfig> = ({
       description: item.description ?? '',
       hexCode: item.hexCode ?? '',
       sortOrder: item.sortOrder ?? 0,
+      rate: item.rate ?? 0,
       isActive: item.isActive,
       branchId,
     });
@@ -144,6 +149,13 @@ const BranchMasterPage: React.FC<BranchMasterPageConfig> = ({
       setError('Name is required.');
       return;
     }
+    if (showRate) {
+      const r = Number(formData.rate ?? 0);
+      if (!Number.isFinite(r) || r < 0 || r > 100) {
+        setError('Rate must be between 0 and 100.');
+        return;
+      }
+    }
 
     setSubmitting(true);
     setError('');
@@ -154,6 +166,7 @@ const BranchMasterPage: React.FC<BranchMasterPageConfig> = ({
         description: String(formData.description ?? '').trim(),
         hexCode: String(formData.hexCode ?? '').trim(),
         sortOrder: Number(formData.sortOrder ?? 0),
+        rate: Number(formData.rate ?? 0),
         branchId,
       };
 
@@ -177,6 +190,13 @@ const BranchMasterPage: React.FC<BranchMasterPageConfig> = ({
 
   const columns: Column<MasterManageItem>[] = [
     { key: 'name', header: 'Name', sortable: true },
+    ...(showRate
+      ? [{
+          key: 'rate' as keyof MasterManageItem,
+          header: 'Rate',
+          render: (value: unknown) => `${Number(value ?? 0)}%`,
+        }]
+      : []),
     ...(showSortOrder
       ? [{
           key: 'sortOrder' as keyof MasterManageItem,
@@ -297,6 +317,19 @@ const BranchMasterPage: React.FC<BranchMasterPageConfig> = ({
                 onChange={(e) => setFormData((prev) => ({ ...prev, name: e.target.value }))}
                 required
               />
+              {showRate && (
+                <FormInput
+                  label="Rate (%)"
+                  name="rate"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  max="100"
+                  value={Number(formData.rate ?? 0)}
+                  onChange={(e) => setFormData((prev) => ({ ...prev, rate: Number(e.target.value || 0) }))}
+                  required
+                />
+              )}
               {showSortOrder && (
                 <FormInput
                   label="Sort Order"

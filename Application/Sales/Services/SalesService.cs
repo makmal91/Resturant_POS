@@ -7,6 +7,7 @@ using POSSystem.Application.Common.Interfaces;
 using POSSystem.Application.Kitchen.Interfaces;
 using POSSystem.Application.Medical.DTOs;
 using POSSystem.Application.Medical.Interfaces;
+using POSSystem.Application.ModuleSettings.Interfaces;
 using POSSystem.Application.Payments.Interfaces;
 using POSSystem.Application.Product.Interfaces;
 using POSSystem.Application.ProductRecipes.DTOs;
@@ -37,6 +38,7 @@ public class SalesService : ISalesService
     private readonly IKitchenOrderService _kitchenOrderService;
     private readonly ITableManagementService _tableManagementService;
     private readonly IProductRecipeRuntimeService _recipeRuntime;
+    private readonly IModuleSettingService _moduleSettings;
 
     public SalesService(
         ISalesRepository salesRepository,
@@ -53,7 +55,8 @@ public class SalesService : ISalesService
         IMedicalBatchService medicalBatchService,
         IKitchenOrderService kitchenOrderService,
         ITableManagementService tableManagementService,
-        IProductRecipeRuntimeService recipeRuntime)
+        IProductRecipeRuntimeService recipeRuntime,
+        IModuleSettingService moduleSettings)
     {
         _salesRepository = salesRepository;
         _stockLedgerRepository = stockLedgerRepository;
@@ -70,7 +73,22 @@ public class SalesService : ISalesService
         _kitchenOrderService = kitchenOrderService;
         _tableManagementService = tableManagementService;
         _recipeRuntime = recipeRuntime;
+        _moduleSettings = moduleSettings;
     }
+
+    private async Task<(bool Enabled, bool Inclusive)> GetTaxConfigAsync(int branchId)
+    {
+        var enabled = await _moduleSettings.GetBool(
+            ModuleSettingKeys.Product, ModuleSettingKeys.ProductSettings.EnableTax, branchId);
+        if (!enabled)
+            return (false, false);
+        var inclusive = await _moduleSettings.GetBool(
+            ModuleSettingKeys.Product, ModuleSettingKeys.ProductSettings.TaxInclusive, branchId);
+        return (true, inclusive);
+    }
+
+    private static decimal ActiveTaxPercent(ProductEntity product) =>
+        product.TaxRate is { IsDeleted: false, IsActive: true } t ? t.Rate : 0m;
 
     public async Task<PosProductLookupDto?> GetProductByBarcodeAsync(
         string barcode, int businessId, int branchId, int? warehouseId = null)
@@ -96,7 +114,8 @@ public class SalesService : ISalesService
             stock = packageStock.Value;
         }
 
-        return MapProductToLookup(product, matchedBarcode, barcode, stock);
+        var taxCfg = await GetTaxConfigAsync(branchId);
+        return MapProductToLookup(product, matchedBarcode, barcode, stock, taxCfg.Enabled);
     }
 
     /// <summary>
@@ -151,12 +170,13 @@ public class SalesService : ISalesService
         var products = await _salesRepository.SearchProductsAsync(query.Trim(), businessId, branchId, 20);
         var packagesEnabled = await _featurePermission.IsPackagesEnabledAsync();
         var lookups = new List<PosProductLookupDto>();
+        var taxCfgS = await GetTaxConfigAsync(branchId);
         foreach (var p in products)
         {
             if (!packagesEnabled &&
                 await GetPackageAvailableAsync(p, businessId, branchId, null) != null)
                 continue; // packages are switched off: not sellable at POS
-            lookups.Add(MapProductToLookup(p, null, string.Empty, 0));
+            lookups.Add(MapProductToLookup(p, null, string.Empty, 0, taxCfgS.Enabled));
         }
         return lookups;
     }
@@ -174,6 +194,7 @@ public class SalesService : ISalesService
         var stockMap = await _stockLedgerRepository.GetStockForProductsAsync(businessId, branchId, productIds, warehouseId);
 
         var packagesEnabled = await _featurePermission.IsPackagesEnabledAsync();
+        var taxCfgG = await GetTaxConfigAsync(branchId);
         var result = new List<PosSearchGroupDto>();
         foreach (var p in products)
         {
@@ -207,6 +228,7 @@ public class SalesService : ISalesService
                 HasExpiry = p.HasExpiry,
                 HasRecipe = p.HasRecipe,
                 IsKitchenItem = p.IsKitchenItem,
+                TaxPercent = taxCfgG.Enabled ? ActiveTaxPercent(p) : 0m,
                 Units = p.Units
                     .Where(u => !u.IsDeleted)
                     .Select(u => MapPosProductUnitDto(p, u))
@@ -359,7 +381,7 @@ public class SalesService : ISalesService
         }
 
         var invoiceNo = await GenerateInvoiceNoAsync(dto.BranchId);
-        var invoice = BuildInvoice(invoiceNo, dto, batchedItems);
+        var invoice = BuildInvoice(invoiceNo, dto, batchedItems, (await GetTaxConfigAsync(dto.BranchId)).Inclusive);
         invoice.Status = SaleInvoiceStatus.Completed;
 
         if (stockEnabled)
@@ -469,7 +491,7 @@ public class SalesService : ISalesService
                 dto.BusinessId, dto.BranchId, dto.WarehouseId, stockRequirements);
         }
 
-        var invoice = BuildInvoice(invoiceNo, createDto, resolvedItems);
+        var invoice = BuildInvoice(invoiceNo, createDto, resolvedItems, (await GetTaxConfigAsync(dto.BranchId)).Inclusive);
         invoice.Status = SaleInvoiceStatus.Held;
         invoice.HeldNote = dto.HeldNote;
 
@@ -511,7 +533,7 @@ public class SalesService : ISalesService
     private Task<string> GenerateInvoiceNoAsync(int branchId)
         => _codeGenerator.GenerateAsync(CodeModuleNames.SalesInvoice, branchId);
 
-    private static SaleInvoice BuildInvoice(string invoiceNo, CreateSaleInvoiceDto dto, List<ResolvedSaleLineItem> resolvedItems)
+    private static SaleInvoice BuildInvoice(string invoiceNo, CreateSaleInvoiceDto dto, List<ResolvedSaleLineItem> resolvedItems, bool taxInclusive)
     {
         var invoice = new SaleInvoice
         {
@@ -554,8 +576,7 @@ public class SalesService : ISalesService
 
             var grossLine = i.UnitPrice * i.Quantity;
             var netAfterDiscount = grossLine - lineDiscount;
-            var lineTax = i.TaxPercent > 0 ? netAfterDiscount * i.TaxPercent / 100 : 0;
-            var lineTotal = netAfterDiscount + lineTax;
+            var (lineTax, lineTotal) = SaleTaxCalculator.ForLine(netAfterDiscount, i.TaxPercent, taxInclusive);
 
             subTotal += grossLine;
             totalDiscount += lineDiscount;
@@ -590,7 +611,7 @@ public class SalesService : ISalesService
         invoice.SubTotal = subTotal;
         invoice.DiscountAmount = totalDiscount;
         invoice.TaxAmount = totalTax;
-        invoice.GrandTotal = subTotal - totalDiscount + totalTax;
+        invoice.GrandTotal = subTotal - totalDiscount + (taxInclusive ? 0m : totalTax);
         invoice.ReturnAmount = dto.IsCreditSale
             ? 0
             : dto.PaidAmount > invoice.GrandTotal
@@ -715,6 +736,7 @@ public class SalesService : ISalesService
         var unitEnabled = await _featurePermission.IsUnitEnabledAsync();
         var variantEnabled = await _featurePermission.IsVariantEnabledAsync();
         var batchTrackingEnabled = await _medicalBatchService.IsBatchTrackingEnabledAsync(branchId);
+        var taxEnabled = (await GetTaxConfigAsync(branchId)).Enabled;
         var productCache = new Dictionary<int, ProductEntity>();
         var batchSaleRateCache = new Dictionary<int, decimal>();
         var resolved = new List<ResolvedSaleLineItem>();
@@ -781,7 +803,7 @@ public class SalesService : ISalesService
                 unitPrice,
                 i.DiscountPercent,
                 i.DiscountAmount,
-                i.TaxPercent,
+                taxEnabled ? ActiveTaxPercent(product) : 0m, // server-side: client-sent tax is ignored
                 i.ItemNote,
                 i.ProductBatchId));
         }
@@ -828,7 +850,7 @@ public class SalesService : ISalesService
     }
 
     private PosProductLookupDto MapProductToLookup(
-        ProductEntity product, ProductBarcode? matchedBarcode, string barcodeValue, decimal stock)
+        ProductEntity product, ProductBarcode? matchedBarcode, string barcodeValue, decimal stock, bool taxEnabled = false)
     {
         var matchedVariant = matchedBarcode?.ProductVariantId.HasValue == true
             ? product.Variants.FirstOrDefault(v => v.Id == matchedBarcode.ProductVariantId)
@@ -882,6 +904,7 @@ public class SalesService : ISalesService
             HasExpiry = product.HasExpiry,
             HasRecipe = product.HasRecipe,
             IsKitchenItem = product.IsKitchenItem,
+            TaxPercent = taxEnabled ? ActiveTaxPercent(product) : 0m,
             AvailableUnits = product.Units
                 .Where(u => !u.IsDeleted)
                 .Select(u => MapPosProductUnitDto(product, u))
@@ -1277,6 +1300,7 @@ public class SalesService : ISalesService
 
         decimal subTotal = 0, totalDiscount = 0, totalTax = 0;
 
+        var taxInclusive = (await GetTaxConfigAsync(dto.BranchId)).Inclusive;
         foreach (var i in batchedItems)
         {
             var lineDiscount = i.DiscountAmount > 0
@@ -1285,8 +1309,7 @@ public class SalesService : ISalesService
 
             var grossLine = i.UnitPrice * i.Quantity;
             var netAfterDiscount = grossLine - lineDiscount;
-            var lineTax = i.TaxPercent > 0 ? netAfterDiscount * i.TaxPercent / 100 : 0;
-            var lineTotal = netAfterDiscount + lineTax;
+            var (lineTax, lineTotal) = SaleTaxCalculator.ForLine(netAfterDiscount, i.TaxPercent, taxInclusive);
 
             subTotal       += grossLine;
             totalDiscount  += lineDiscount;
@@ -1332,7 +1355,7 @@ public class SalesService : ISalesService
         invoice.SubTotal      = subTotal;
         invoice.DiscountAmount = totalDiscount;
         invoice.TaxAmount     = totalTax;
-        invoice.GrandTotal    = subTotal - totalDiscount + totalTax;
+        invoice.GrandTotal    = subTotal - totalDiscount + (taxInclusive ? 0m : totalTax);
 
         if (dto.IsCreditSale)
         {

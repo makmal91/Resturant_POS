@@ -18,6 +18,7 @@ export interface ExpenseCategoryDto {
 export type MasterType =
   | 'size'
   | 'color'
+  | 'tax-rate'
   | 'expense-category'
   | 'country'
   | 'city'
@@ -32,6 +33,7 @@ export interface MasterItemDto {
 const FALLBACK_MASTERS: Record<MasterType, string[]> = {
   size: ['S', 'M', 'L', 'XL', 'XXL'],
   color: ['Black', 'White', 'Blue', 'Red', 'Green'],
+  'tax-rate': [],
   'expense-category': ['Utilities', 'Rent', 'Salary', 'Supplies', 'Maintenance', 'Other'],
   country: [],
   city: [],

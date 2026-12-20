@@ -29,6 +29,7 @@ public class ProductListDto
     public string SubCategoryName { get; set; } = string.Empty;
     public int? BrandId { get; set; }
     public string BrandName { get; set; } = string.Empty;
+    public int? TaxRateId { get; set; }
     public decimal SellingPrice { get; set; }
     public bool Status { get; set; }
     public bool HasImage { get; set; }
@@ -107,6 +108,7 @@ public class CreateProductDto
     public int CategoryId { get; set; }
     public int? SubCategoryId { get; set; }
     public int? BrandId { get; set; }
+    public int? TaxRateId { get; set; }
     public string Description { get; set; } = string.Empty;
     public bool Status { get; set; } = true;
     public string ProductCode { get; set; } = string.Empty;

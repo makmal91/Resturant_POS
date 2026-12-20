@@ -82,6 +82,11 @@ public class ProductConfiguration : IEntityTypeConfiguration<Product>
             .HasForeignKey(p => p.SubCategoryId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.HasOne(p => p.TaxRate)
+            .WithMany()
+            .HasForeignKey(p => p.TaxRateId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasOne(p => p.Brand)
             .WithMany()
             .HasForeignKey(p => p.BrandId)

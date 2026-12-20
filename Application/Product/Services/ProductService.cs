@@ -83,6 +83,7 @@ public class ProductService : IProductService
             CategoryId = dto.CategoryId,
             SubCategoryId = dto.SubCategoryId > 0 ? dto.SubCategoryId : null,
             BrandId = dto.BrandId > 0 ? dto.BrandId : null,
+            TaxRateId = dto.TaxRateId > 0 ? dto.TaxRateId : null,
             CostPrice = Math.Max(0, dto.CostPrice),
             SellingPrice = Math.Max(0, dto.SellingPrice),
             WholesalePrice = Math.Max(0, dto.WholesalePrice),
@@ -163,6 +164,7 @@ public class ProductService : IProductService
         product.CategoryId = dto.CategoryId;
         product.SubCategoryId = dto.SubCategoryId > 0 ? dto.SubCategoryId : null;
         product.BrandId = dto.BrandId > 0 ? dto.BrandId : null;
+        product.TaxRateId = dto.TaxRateId > 0 ? dto.TaxRateId : null;
         product.CostPrice = Math.Max(0, dto.CostPrice);
         product.SellingPrice = Math.Max(0, dto.SellingPrice);
         product.WholesalePrice = Math.Max(0, dto.WholesalePrice);
@@ -918,6 +920,7 @@ public class ProductService : IProductService
             SubCategoryName = product.SubCategory?.Name ?? string.Empty,
             BrandId = product.BrandId,
             BrandName = product.Brand?.Name ?? string.Empty,
+            TaxRateId = product.TaxRateId,
             SellingPrice = product.SellingPrice,
             Status = product.Status,
             HasImage = product.Images.Any(i => !i.IsDeleted),
@@ -968,6 +971,7 @@ public class ProductService : IProductService
             SubCategoryName = product.SubCategory?.Name ?? string.Empty,
             BrandId = product.BrandId,
             BrandName = product.Brand?.Name ?? string.Empty,
+            TaxRateId = product.TaxRateId,
             Description = product.Description,
             CostPrice = product.CostPrice,
             SellingPrice = product.SellingPrice,

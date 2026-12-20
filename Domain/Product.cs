@@ -18,6 +18,9 @@ public class Product : BaseEntity
     public int CategoryId { get; set; }
     public int? SubCategoryId { get; set; }
     public int? BrandId { get; set; }
+    /// <summary>Optional sales-tax rate applied to this product when tax is enabled.</summary>
+    public int? TaxRateId { get; set; }
+    public virtual TaxRate? TaxRate { get; set; }
     public decimal CostPrice { get; set; }
     public decimal SellingPrice { get; set; }
     public decimal WholesalePrice { get; set; }

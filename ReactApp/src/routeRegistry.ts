@@ -50,6 +50,7 @@ import FinanceExpensesPage from './modules/finance/FinanceExpensesPage';
 import JournalVouchersPage from './modules/finance/JournalVouchersPage';
 import SizePage from './modules/master/SizePage';
 import ColorPage from './modules/master/ColorPage';
+import TaxRatePage from './modules/master/TaxRatePage';
 import ExpenseCategoryPage from './modules/master/ExpenseCategoryPage';
 import CountryPage from './modules/master/CountryPage';
 import CityPage from './modules/master/CityPage';
@@ -100,6 +101,7 @@ export const routeRegistry: RouteDefinition[] = [
   { path: '/suppliers', label: 'Suppliers', component: SupplierPage, module: 'Suppliers' },
   { path: '/units', label: 'Units', component: UnitPage, module: 'Units', feature: 'product.unit.enable' },
   { path: '/settings/sizes', label: 'Sizes', component: SizePage, module: 'Sizes', feature: 'product.variant.enable' },
+  { path: '/settings/tax-rates', label: 'Tax Rates', component: TaxRatePage, module: 'Tax Rates' },
   { path: '/settings/colors', label: 'Colors', component: ColorPage, module: 'Colors', feature: 'product.variant.enable' },
   { path: '/settings/countries', label: 'Countries', component: CountryPage, module: 'Countries' },
   { path: '/settings/cities', label: 'Cities', component: CityPage, module: 'Cities' },

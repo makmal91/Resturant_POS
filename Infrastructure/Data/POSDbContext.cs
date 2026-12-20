@@ -38,6 +38,7 @@ public class POSDbContext : DbContext
     public DbSet<MeasurementUnit> Units { get; set; } = null!;
     public DbSet<ProductSize> Sizes { get; set; } = null!;
     public DbSet<ProductColor> Colors { get; set; } = null!;
+    public DbSet<TaxRate> TaxRates { get; set; } = null!;
     public DbSet<Product> Products { get; set; } = null!;
     public DbSet<ProductUnit> ProductUnits { get; set; } = null!;
     public DbSet<ProductVariant> ProductVariants { get; set; } = null!;
@@ -114,6 +115,7 @@ public class POSDbContext : DbContext
         base.OnModelCreating(modelBuilder);
 
         // Apply all entity configurations
+        modelBuilder.ApplyConfiguration(new TaxRateConfiguration());
         modelBuilder.ApplyConfiguration(new BusinessConfiguration());
         modelBuilder.ApplyConfiguration(new CountryConfiguration());
         modelBuilder.ApplyConfiguration(new CityConfiguration());

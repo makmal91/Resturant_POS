@@ -70,8 +70,16 @@ export const resolveCashierName = (
   return fromSession || null;
 };
 
+/**
+ * Tax-inclusive invoices: the grand total equals subtotal - discount (the tax is already inside the prices).
+ * The invoice does not store the mode, so it is derived from the amounts.
+ */
+export const isTaxInclusiveInvoice = (invoice: SaleInvoiceDto): boolean =>
+  invoice.taxAmount > 0 &&
+  Math.abs(invoice.grandTotal - (invoice.subTotal - invoice.discountAmount)) < 0.01;
+
 export const computeRoundOff = (invoice: SaleInvoiceDto): number | null => {
-  const expected = invoice.subTotal - invoice.discountAmount + invoice.taxAmount;
+  const expected = invoice.subTotal - invoice.discountAmount + (isTaxInclusiveInvoice(invoice) ? 0 : invoice.taxAmount);
   const diff = Math.round((invoice.grandTotal - expected) * 100) / 100;
   return Math.abs(diff) >= 0.01 ? diff : null;
 };

@@ -235,6 +235,7 @@ public static class ApiPermissionMapper
         {
             "size" => PermissionModules.Sizes,
             "color" => PermissionModules.Colors,
+            "tax-rate" => PermissionModules.TaxRates,
             "expense-category" => PermissionModules.ExpenseCategories,
             "country" => PermissionModules.Countries,
             "city" => PermissionModules.Cities,

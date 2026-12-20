@@ -5,6 +5,7 @@ import {
   barcode39Text,
   barcodeFontSize,
   computeRoundOff,
+  isTaxInclusiveInvoice,
   formatReceiptCurrency,
   formatReceiptDateCompact,
   formatReceiptDateTime,
@@ -59,6 +60,9 @@ const ReceiptPrint: React.FC<ReceiptPrintProps> = ({
   const orderType = orderTypeMatch?.[1]?.trim() ?? '';
   const footerNote = orderTypeMatch ? '' : invoice.notes?.trim() ?? '';
   const totalQty = invoice.items.reduce((n, i) => n + (Number(i.quantity) || 0), 0);
+
+  // Inclusive invoices: the tax line is informational (already inside the prices).
+  const taxInclusive = isTaxInclusiveInvoice(invoice);
   const qtyLabel = (q: number) => (Number.isInteger(q) ? String(q) : formatReceiptAmount(q));
   const isMixed = invoice.paymentMethod === 'Mixed';
 
@@ -230,8 +234,8 @@ const ReceiptPrint: React.FC<ReceiptPrintProps> = ({
         )}
         {invoice.taxAmount > 0 && (
           <div className="receipt-total-row">
-            <span>Tax</span>
-            <span>+{formatReceiptCurrency(invoice.taxAmount, currency)}</span>
+            <span>{taxInclusive ? 'Incl. Tax' : 'Tax'}</span>
+            <span>{taxInclusive ? '' : '+'}{formatReceiptCurrency(invoice.taxAmount, currency)}</span>
           </div>
         )}
         {roundOff !== null && (

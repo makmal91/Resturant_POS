@@ -1,5 +1,6 @@
 import apiClient from '../../services/api';
 import { toBaseQuantity } from '../product/unitPricing';
+import { calcLineTax } from './taxConfig';
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
@@ -53,6 +54,8 @@ export interface PosProductLookup {
   hasExpiry?: boolean;
   hasRecipe?: boolean;
   isKitchenItem?: boolean | null;
+  /** Item-wise tax % from the product's tax rate (0 when tax is off). */
+  taxPercent?: number;
 }
 
 export interface PosCustomer {
@@ -96,6 +99,8 @@ export interface PosSearchGroup {
   hasExpiry?: boolean;
   hasRecipe?: boolean;
   isKitchenItem?: boolean | null;
+  /** Item-wise tax % from the product's tax rate (0 when tax is off). */
+  taxPercent?: number;
 }
 
 export interface SaleInvoiceItem {
@@ -313,8 +318,7 @@ export const computeLineTotal = (item: Pick<CartItem, 'quantity' | 'unitPrice' |
   const gross = item.quantity * item.unitPrice;
   const disc = item.discountAmount > 0 ? item.discountAmount : (gross * item.discountPercent) / 100;
   const net = gross - disc;
-  const tax = item.taxPercent > 0 ? (net * item.taxPercent) / 100 : 0;
-  return Math.round((net + tax) * 100) / 100;
+  return Math.round(calcLineTax(net, item.taxPercent).total * 100) / 100;
 };
 
 export const getCartBaseQty = (
@@ -581,7 +585,7 @@ export const lookupToCartItem = (
     isManualPriceOverride: false,
     discountPercent: lookup.isDiscountAllowed && lookup.discountType === 'Percentage' ? lookup.discountValue : 0,
     discountAmount: lookup.isDiscountAllowed && lookup.discountType === 'Fixed' ? lookup.discountValue : 0,
-    taxPercent: 0,
+    taxPercent: lookup.taxPercent ?? 0,
     lineTotal: 0,
     itemNote: null,
     availableUnits: lookup.availableUnits,
@@ -641,6 +645,7 @@ export const groupRowToLookup = (
     hasExpiry: Boolean(group.hasExpiry),
     hasRecipe: Boolean(group.hasRecipe),
     isKitchenItem: group.isKitchenItem ?? null,
+    taxPercent: group.taxPercent ?? 0,
     availableUnits: group.units,
     availableVariants: group.variants.map(v => ({
       variantId: v.variantId,

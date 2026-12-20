@@ -106,6 +106,7 @@ public static class DatabaseBootstrapper
             ("VariantMaster", VariantMasterDatabaseInitializer.EnsureSchemaAsync),
             ("Brand", BrandDatabaseInitializer.EnsureSchemaAsync),
             ("ProductManagement", ProductManagementDatabaseInitializer.EnsureSchemaAsync),
+            ("TaxRate", TaxRateDatabaseInitializer.EnsureSchemaAsync),
             ("OpeningStock", OpeningStockDatabaseInitializer.EnsureSchemaAsync),
             ("StockTransfer", StockTransferDatabaseInitializer.EnsureSchemaAsync),
             ("PurchaseWarehouse", PurchaseWarehouseInitializer.EnsureSchemaAsync),

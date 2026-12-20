@@ -54,6 +54,8 @@ const PRODUCT_TOGGLES: SettingToggleDef[] = [
   { key: 'EnableStockTracking', label: 'Enable Stock Tracking' },
   { key: 'EnablePackages', label: 'Enable Packages / Deals' },
   { key: 'EnablePacking', label: 'Enable Packing (raw materials to packed stock)' },
+  { key: 'EnableTax', label: 'Enable Tax (item-wise, from the product\'s Tax Rate)' },
+  { key: 'TaxInclusive', label: 'Prices include tax (tax is extracted from the price instead of added on top)' },
 ];
 
 const ModuleSettingsPage: React.FC = () => {
