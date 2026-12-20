@@ -1,4 +1,4 @@
-namespace POSSystem.Domain;
+﻿namespace POSSystem.Domain;
 
 public class StockTransferVoucher : BaseEntity
 {
@@ -27,6 +27,8 @@ public class StockTransferVoucherLine : BaseEntity
     public decimal ConversionFactor { get; set; } = 1;
     /// <summary>Quantity in base unit.</summary>
     public decimal Quantity { get; set; }
+    /// <summary>Batch moved by this line (medical batch+expiry products only).</summary>
+    public string? BatchNo { get; set; }
 
     public virtual StockTransferVoucher Voucher { get; set; } = null!;
     public virtual Product Product { get; set; } = null!;

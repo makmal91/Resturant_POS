@@ -1,4 +1,4 @@
-using POSSystem.Application.Accounting.Interfaces;
+﻿using POSSystem.Application.Accounting.Interfaces;
 using POSSystem.Application.Auth.Interfaces;
 using POSSystem.Application.Common.Constants;
 using POSSystem.Application.Common.DTOs;
@@ -339,6 +339,7 @@ public class SalesService : ISalesService
             dto.WarehouseId,
             resolvedItems.Select(i => new SaleBatchRequestLine
             {
+                KeepLinePrice = dto.PricingType == PricingType.Wholesale,
                 ProductId = i.ProductId,
                 VariantId = i.VariantId,
                 ProductName = i.ProductName,
@@ -771,7 +772,8 @@ public class SalesService : ISalesService
             var unitPrice = _unitPricingService.GetEffectiveSellingPrice(product, unit, variant, pricingType);
 
             // Medical: prefer batch SaleRate (per base × unit factor) when batch+expiry product flags apply.
-            if (batchTrackingEnabled
+            if (pricingType != PricingType.Wholesale
+                && batchTrackingEnabled
                 && product.HasBatch
                 && product.HasExpiry
                 && i.ProductBatchId is int batchId
@@ -1266,6 +1268,7 @@ public class SalesService : ISalesService
             dto.WarehouseId,
             resolvedItems.Select(i => new SaleBatchRequestLine
             {
+                KeepLinePrice = dto.PricingType == PricingType.Wholesale,
                 ProductId = i.ProductId,
                 VariantId = i.VariantId,
                 ProductName = i.ProductName,

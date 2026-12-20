@@ -1,4 +1,4 @@
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Http.Features;
 using POSSystem.API.Extensions;
 using POSSystem.API.Hubs;
@@ -96,6 +96,11 @@ using (var scope = app.Services.CreateScope())
     var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("DatabaseInitializer");
     await DatabaseBootstrapper.InitializeAsync(db, configuration, logger, args);
 
+    var runMaintenance = DatabaseBootstrapOptions.FromConfiguration(configuration, args).RunMaintenanceOnStartup;
+    if (!runMaintenance)
+        logger.LogInformation("GL backfill and opening-stock cleanup skipped. Set Database:RunMaintenanceOnStartup=true or pass --run-maintenance.");
+
+    if (runMaintenance)
     try
     {
         var backfill = scope.ServiceProvider.GetRequiredService<GlBackfillService>();
@@ -107,6 +112,7 @@ using (var scope = app.Services.CreateScope())
         logger.LogWarning(ex, "GL journal backfill skipped or partially applied.");
     }
 
+    if (runMaintenance)
     try
     {
         var openingCleanup = scope.ServiceProvider.GetRequiredService<OpeningStockDuplicateCleanupService>();

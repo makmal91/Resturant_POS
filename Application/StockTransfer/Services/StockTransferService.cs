@@ -1,8 +1,9 @@
-using POSSystem.Application.Auth.Interfaces;
+﻿using POSSystem.Application.Auth.Interfaces;
 using POSSystem.Application.Common.Constants;
 using POSSystem.Application.Common.DTOs;
 using POSSystem.Application.Common.Helpers;
 using POSSystem.Application.Common.Interfaces;
+using POSSystem.Application.Medical.Interfaces;
 using POSSystem.Application.Product.Interfaces;
 using POSSystem.Application.Stock.Interfaces;
 using POSSystem.Application.StockTransfer.DTOs;
@@ -20,6 +21,7 @@ public class StockTransferService : IStockTransferService
     private readonly ILowStockAlertService _lowStockAlertService;
     private readonly ICodeGeneratorService _codeGenerator;
     private readonly IFeaturePermissionService _featurePermission;
+    private readonly IMedicalBatchService _medicalBatchService;
 
     public StockTransferService(
         IStockTransferRepository repository,
@@ -27,8 +29,10 @@ public class StockTransferService : IStockTransferService
         IStockLedgerRepository stockLedgerRepository,
         ILowStockAlertService lowStockAlertService,
         ICodeGeneratorService codeGenerator,
-        IFeaturePermissionService featurePermission)
+        IFeaturePermissionService featurePermission,
+        IMedicalBatchService medicalBatchService)
     {
+        _medicalBatchService = medicalBatchService;
         _repository = repository;
         _productRepository = productRepository;
         _stockLedgerRepository = stockLedgerRepository;
@@ -88,6 +92,7 @@ public class StockTransferService : IStockTransferService
             await _repository.SaveChangesAsync();
 
             var stockChanges = await PostTransferLinesAsync(voucher, lines, dto);
+            await MoveBatchesAsync(lines, dto.FromWarehouseId, dto.ToWarehouseId, dto.BusinessId, dto.BranchId);
             await _stockLedgerRepository.SaveChangesAsync();
 
             created = voucher;
@@ -113,6 +118,7 @@ public class StockTransferService : IStockTransferService
             var activeLines = entity.Lines.Where(l => !l.IsDeleted).ToList();
             var stockChanges = await ReverseTransferLinesAsync(entity, activeLines, dto.BusinessId, dto.BranchId,
                 $"Edit — {entity.TransferNo}");
+            await MoveBatchesAsync(activeLines, entity.ToWarehouseId, entity.FromWarehouseId, dto.BusinessId, dto.BranchId);
 
             foreach (var line in activeLines)
             {
@@ -145,6 +151,7 @@ public class StockTransferService : IStockTransferService
             await _repository.SaveChangesAsync();
 
             stockChanges.AddRange(await PostTransferLinesAsync(entity, newLines, writeDto));
+            await MoveBatchesAsync(newLines, dto.FromWarehouseId, dto.ToWarehouseId, dto.BusinessId, dto.BranchId);
             await _stockLedgerRepository.SaveChangesAsync();
 
             await _lowStockAlertService.EvaluateAfterStockChangeAsync(dto.BusinessId, dto.BranchId, stockChanges);
@@ -175,6 +182,7 @@ public class StockTransferService : IStockTransferService
                 dto.BusinessId,
                 dto.BranchId,
                 $"Reverse — {entity.TransferNo}{reasonSuffix}");
+            await MoveBatchesAsync(activeLines, entity.ToWarehouseId, entity.FromWarehouseId, dto.BusinessId, dto.BranchId);
 
             entity.IsReversed = true;
             entity.ReversedAt = DateTime.UtcNow;
@@ -297,12 +305,92 @@ public class StockTransferService : IStockTransferService
                 UnitQuantity = item.Quantity,
                 ConversionFactor = conversionFactor,
                 Quantity = baseQty,
+                BatchNo = string.IsNullOrWhiteSpace(item.BatchNo) ? null : item.BatchNo.Trim(),
                 BusinessId = dto.BusinessId,
                 BranchId = dto.BranchId,
             });
         }
 
-        return lines;
+        return await AllocateBatchesAsync(lines, productCache, dto);
+    }
+
+    /// <summary>
+    /// Batch+expiry products: pick the batch for each line (given batch, else FEFO across non-expired
+    /// batches, splitting the line if needed). Other products are untouched.
+    /// </summary>
+    private async Task<List<StockTransferVoucherLine>> AllocateBatchesAsync(
+        List<StockTransferVoucherLine> lines,
+        Dictionary<int, Domain.Product> productCache,
+        CreateStockTransferVoucherDto dto)
+    {
+        var result = new List<StockTransferVoucherLine>();
+        var remaining = new Dictionary<int, decimal>();
+        var trackingOn = await _medicalBatchService.IsBatchTrackingEnabledAsync(dto.BranchId);
+
+        foreach (var line in lines)
+        {
+            var product = productCache[line.ProductId];
+            if (!trackingOn || !product.HasBatch || !product.HasExpiry)
+            {
+                line.BatchNo = null;
+                result.Add(line);
+                continue;
+            }
+
+            var batches = (await _medicalBatchService.ListAvailableAsync(
+                    dto.BusinessId, dto.BranchId, line.ProductId, line.VariantId, dto.FromWarehouseId, includeExpired: false))
+                .OrderBy(b => b.ExpiryDate ?? DateTime.MaxValue)
+                .ThenBy(b => b.BatchNo)
+                .ToList();
+
+            var need = line.Quantity;
+            var factor = line.ConversionFactor <= 0 ? 1m : line.ConversionFactor;
+
+            if (!string.IsNullOrWhiteSpace(line.BatchNo))
+                batches = batches.Where(b => string.Equals(b.BatchNo, line.BatchNo, StringComparison.OrdinalIgnoreCase)).ToList();
+
+            var totalLeft = batches.Sum(b => remaining.GetValueOrDefault(b.Id, b.Qty));
+            if (totalLeft < need)
+                throw new InvalidOperationException(
+                    $"Insufficient non-expired batch stock for '{product.ProductName}' in the source warehouse. Available: {totalLeft:0.####}, requested: {need:0.####}.");
+
+            foreach (var batch in batches)
+            {
+                if (need <= 0) break;
+                var left = remaining.GetValueOrDefault(batch.Id, batch.Qty);
+                var take = Math.Min(left, need);
+                if (take <= 0) continue;
+                remaining[batch.Id] = left - take;
+                need -= take;
+
+                result.Add(new StockTransferVoucherLine
+                {
+                    ProductId = line.ProductId,
+                    VariantId = line.VariantId,
+                    UnitId = line.UnitId,
+                    UnitQuantity = Math.Round(take / factor, 4, MidpointRounding.AwayFromZero),
+                    ConversionFactor = line.ConversionFactor,
+                    Quantity = take,
+                    BatchNo = batch.BatchNo,
+                    BusinessId = line.BusinessId,
+                    BranchId = line.BranchId
+                });
+            }
+        }
+
+        return result;
+    }
+
+    private async Task MoveBatchesAsync(
+        IReadOnlyList<StockTransferVoucherLine> lines, int fromWarehouseId, int toWarehouseId, int businessId, int branchId)
+    {
+        var moves = lines
+            .Where(l => !string.IsNullOrWhiteSpace(l.BatchNo) && l.Quantity > 0)
+            .Select(l => (BatchNo: l.BatchNo!, l.ProductId, l.VariantId, QtyInBase: l.Quantity))
+            .ToList();
+
+        if (moves.Count > 0)
+            await _medicalBatchService.MoveBatchStockAsync(businessId, branchId, fromWarehouseId, toWarehouseId, moves);
     }
 
     private async Task<List<StockChangeItem>> PostTransferLinesAsync(
@@ -510,7 +598,8 @@ public class StockTransferService : IStockTransferService
                     UnitQuantity = l.UnitQuantity,
                     ConversionFactor = l.ConversionFactor,
                     Quantity = l.Quantity,
-                    BaseUnitName = l.Product?.BaseUnit?.UnitName ?? string.Empty
+                    BaseUnitName = l.Product?.BaseUnit?.UnitName ?? string.Empty,
+                    BatchNo = l.BatchNo
                 })
                 .ToList()
         };

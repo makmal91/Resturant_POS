@@ -1,10 +1,11 @@
-using Microsoft.Extensions.Options;
+﻿using Microsoft.Extensions.Options;
 using POSSystem.Application.Accounting.Interfaces;
 using POSSystem.Application.Auth.Interfaces;
 using POSSystem.Application.Common.Constants;
 using POSSystem.Application.Common.DTOs;
 using POSSystem.Application.Common.Helpers;
 using POSSystem.Application.Common.Interfaces;
+using POSSystem.Application.Medical.Interfaces;
 using POSSystem.Application.Product.Interfaces;
 using POSSystem.Application.Stock.Interfaces;
 using POSSystem.Application.StockAdjustment.DTOs;
@@ -26,6 +27,7 @@ public class StockAdjustmentService : IStockAdjustmentService
     private readonly IAccountingIntegrationService _accountingIntegration;
     private readonly IFeaturePermissionService _featurePermission;
     private readonly StockAdjustmentOptions _options;
+    private readonly IMedicalBatchService _medicalBatchService;
 
     public StockAdjustmentService(
         IStockAdjustmentRepository repository,
@@ -36,8 +38,10 @@ public class StockAdjustmentService : IStockAdjustmentService
         ICodeGeneratorService codeGenerator,
         IAccountingIntegrationService accountingIntegration,
         IFeaturePermissionService featurePermission,
-        IOptions<StockAdjustmentOptions> options)
+        IOptions<StockAdjustmentOptions> options,
+        IMedicalBatchService medicalBatchService)
     {
+        _medicalBatchService = medicalBatchService;
         _repository = repository;
         _productRepository = productRepository;
         _stockLedgerRepository = stockLedgerRepository;
@@ -120,6 +124,7 @@ public class StockAdjustmentService : IStockAdjustmentService
             await _repository.SaveChangesAsync();
 
             var stockChanges = await PostStockAsync(adjustment, lines, dto.WarehouseId, dto.BusinessId, dto.BranchId);
+            await ApplyBatchDeltasAsync(lines, dto.WarehouseId, dto.BusinessId, dto.BranchId, reverse: false);
             await _stockLedgerRepository.SaveChangesAsync();
 
             if (_options.EnableStockAdjustmentAccounting)
@@ -154,6 +159,8 @@ public class StockAdjustmentService : IStockAdjustmentService
             }
 
             var stockChanges = await ReverseStockAsync(entity, dto.BusinessId, dto.BranchId, $"Edit — {entity.AdjustmentNo}");
+            await ApplyBatchDeltasAsync(
+                entity.Lines.Where(l => !l.IsDeleted).ToList(), entity.WarehouseId, dto.BusinessId, dto.BranchId, reverse: true);
 
             foreach (var line in entity.Lines.Where(l => !l.IsDeleted))
             {
@@ -191,6 +198,7 @@ public class StockAdjustmentService : IStockAdjustmentService
             await _repository.SaveChangesAsync();
 
             stockChanges.AddRange(await PostStockAsync(entity, newLines, dto.WarehouseId, dto.BusinessId, dto.BranchId));
+            await ApplyBatchDeltasAsync(newLines, dto.WarehouseId, dto.BusinessId, dto.BranchId, reverse: false);
             await _stockLedgerRepository.SaveChangesAsync();
 
             if (_options.EnableStockAdjustmentAccounting)
@@ -278,6 +286,9 @@ public class StockAdjustmentService : IStockAdjustmentService
 
             var stockChanges = await ReverseStockAsync(
                 entity, businessId, branchId, $"{(markDeleted ? "Delete" : "Reverse")} — {entity.AdjustmentNo}{reasonSuffix}");
+
+            await ApplyBatchDeltasAsync(
+                entity.Lines.Where(l => !l.IsDeleted).ToList(), entity.WarehouseId, businessId, branchId, reverse: true);
 
             entity.IsReversed = true;
             entity.ReversedAt = DateTime.UtcNow;
@@ -387,12 +398,128 @@ public class StockAdjustmentService : IStockAdjustmentService
                 BaseQuantity = baseQty,
                 CostPrice = costPrice,
                 TotalCost = totalCost,
+                BatchNo = string.IsNullOrWhiteSpace(item.BatchNo) ? null : item.BatchNo.Trim(),
                 BusinessId = businessId,
                 BranchId = branchId,
             });
         }
 
-        return lines;
+        return await AllocateBatchesAsync(lines, productCache, dto.WarehouseId, businessId, branchId);
+    }
+
+
+    private async Task<bool> IsBatchManagedAsync(Domain.Product product, int branchId) =>
+        product.HasBatch && product.HasExpiry && await _medicalBatchService.IsBatchTrackingEnabledAsync(branchId);
+
+    /// <summary>
+    /// For batch+expiry products: picks the batch for every line. Decrease without a batch is split
+    /// FEFO across batches (expired ones included, so write-offs work); increase without a batch goes
+    /// to the latest-expiry batch. Other products are left untouched.
+    /// </summary>
+    private async Task<List<StockAdjustmentLine>> AllocateBatchesAsync(
+        List<StockAdjustmentLine> lines,
+        Dictionary<int, Domain.Product> productCache,
+        int warehouseId,
+        int businessId,
+        int branchId)
+    {
+        var result = new List<StockAdjustmentLine>();
+        var remaining = new Dictionary<int, decimal>(); // batchId -> qty left within this request
+
+        foreach (var line in lines)
+        {
+            var product = productCache[line.ProductId];
+            if (!await IsBatchManagedAsync(product, branchId))
+            {
+                line.BatchNo = null;
+                result.Add(line);
+                continue;
+            }
+
+            var batches = (await _medicalBatchService.ListAvailableAsync(
+                    businessId, branchId, line.ProductId, line.VariantId, warehouseId, includeExpired: true))
+                .OrderBy(b => b.ExpiryDate ?? DateTime.MaxValue)
+                .ThenBy(b => b.BatchNo)
+                .ToList();
+
+            if (line.BaseQuantity > 0)
+            {
+                if (string.IsNullOrWhiteSpace(line.BatchNo))
+                {
+                    var target = batches.LastOrDefault()
+                        ?? throw new InvalidOperationException(
+                            $"'{product.ProductName}' has no batch in this warehouse. Enter a Batch No for the increase.");
+                    line.BatchNo = target.BatchNo;
+                }
+                result.Add(line);
+                continue;
+            }
+
+            var need = Math.Abs(line.BaseQuantity);
+
+            if (!string.IsNullOrWhiteSpace(line.BatchNo))
+            {
+                var chosen = batches.FirstOrDefault(b =>
+                        string.Equals(b.BatchNo, line.BatchNo, StringComparison.OrdinalIgnoreCase))
+                    ?? throw new InvalidOperationException(
+                        $"Batch '{line.BatchNo}' was not found for '{product.ProductName}'.");
+                var left = remaining.GetValueOrDefault(chosen.Id, chosen.Qty);
+                if (left < need)
+                    throw new InvalidOperationException(
+                        $"Batch '{chosen.BatchNo}' of '{product.ProductName}' has only {left:0.####} available (needed {need:0.####}).");
+                remaining[chosen.Id] = left - need;
+                line.BatchNo = chosen.BatchNo;
+                result.Add(line);
+                continue;
+            }
+
+            var totalLeft = batches.Sum(b => remaining.GetValueOrDefault(b.Id, b.Qty));
+            if (totalLeft < need)
+                throw new InvalidOperationException(
+                    $"Insufficient batch stock for '{product.ProductName}'. Available in batches: {totalLeft:0.####}, needed: {need:0.####}.");
+
+            var factor = line.ConversionFactor <= 0 ? 1m : line.ConversionFactor;
+            foreach (var batch in batches)
+            {
+                if (need <= 0) break;
+                var left = remaining.GetValueOrDefault(batch.Id, batch.Qty);
+                var take = Math.Min(left, need);
+                if (take <= 0) continue;
+                remaining[batch.Id] = left - take;
+                need -= take;
+
+                var unitQty = Math.Round(take / factor, 4, MidpointRounding.AwayFromZero);
+                result.Add(new StockAdjustmentLine
+                {
+                    ProductId = line.ProductId,
+                    VariantId = line.VariantId,
+                    UnitId = line.UnitId,
+                    UnitQuantity = -unitQty,
+                    ConversionFactor = line.ConversionFactor,
+                    BaseQuantity = -take,
+                    CostPrice = line.CostPrice,
+                    TotalCost = Math.Round(unitQty * line.CostPrice, 2, MidpointRounding.AwayFromZero),
+                    BatchNo = batch.BatchNo,
+                    BusinessId = line.BusinessId,
+                    BranchId = line.BranchId
+                });
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Moves ProductBatch.Qty by each line's signed base quantity (or the opposite when reversing).</summary>
+    private async Task ApplyBatchDeltasAsync(
+        IReadOnlyList<StockAdjustmentLine> lines, int warehouseId, int businessId, int branchId, bool reverse)
+    {
+        var deltas = lines
+            .Where(l => !string.IsNullOrWhiteSpace(l.BatchNo) && l.BaseQuantity != 0)
+            .Select(l => (BatchNo: l.BatchNo!, l.ProductId, l.VariantId, QtyDeltaInBase: reverse ? -l.BaseQuantity : l.BaseQuantity))
+            .ToList();
+
+        if (deltas.Count > 0)
+            await _medicalBatchService.AdjustStockAsync(businessId, branchId, warehouseId, deltas);
     }
 
     private async Task ValidateStockAsync(
@@ -643,7 +770,8 @@ public class StockAdjustmentService : IStockAdjustmentService
                     ConversionFactor = l.ConversionFactor,
                     BaseQuantity = l.BaseQuantity,
                     CostPrice = l.CostPrice,
-                    TotalCost = l.TotalCost
+                    TotalCost = l.TotalCost,
+                    BatchNo = l.BatchNo
                 }).ToList()
         };
 

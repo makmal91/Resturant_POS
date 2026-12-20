@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Data.SqlClient;
@@ -32,6 +32,7 @@ public static class DatabaseBootstrapper
         {
             try
             {
+                await MarkLegacyDatabaseAsBaselinedAsync(context, logger);
                 logger.LogInformation("Applying database migrations...");
                 await context.Database.MigrateAsync();
                 logger.LogInformation("Database migrations applied.");
@@ -60,6 +61,7 @@ public static class DatabaseBootstrapper
 
         if (options.ApplySchemaPatchesOnStartup)
         {
+            await EnsureCreatedByDefaultsAsync(context, logger);
             await RunSchemaPatchesAsync(context, logger);
         }
         else
@@ -92,6 +94,85 @@ public static class DatabaseBootstrapper
 
     public static Task RunSchemaPatchesAsync(POSDbContext context, ILogger logger) =>
         ApplySchemaPatchesAsync(context, logger);
+
+    /// <summary>
+    /// Databases created before the migration history was reset already contain the full schema
+    /// (old migrations + runtime patches). Record the baseline migration as applied so MigrateAsync
+    /// does not try to re-create existing tables. Brand-new databases are left untouched.
+    /// </summary>
+    private static async Task MarkLegacyDatabaseAsBaselinedAsync(POSDbContext context, ILogger logger)
+    {
+        var allMigrations = context.Database.GetMigrations().ToList();
+        if (allMigrations.Count == 0)
+            return;
+
+        var applied = (await context.Database.GetAppliedMigrationsAsync()).ToHashSet();
+        var baseline = allMigrations[0];
+        if (applied.Contains(baseline) || applied.Count == 0)
+        {
+            // Fresh database (nothing applied) -> normal migrate; already baselined -> nothing to do.
+            var hasCoreTable = await TableExistsAsync(context, "Businesses");
+            if (applied.Count > 0 || !hasCoreTable)
+                return;
+        }
+
+        // Legacy database: history rows from removed migrations, or tables created by patches only.
+        await context.Database.ExecuteSqlRawAsync(@"
+            IF OBJECT_ID(N'[dbo].[__EFMigrationsHistory]') IS NULL
+                CREATE TABLE [dbo].[__EFMigrationsHistory] (
+                    [MigrationId] NVARCHAR(150) NOT NULL,
+                    [ProductVersion] NVARCHAR(32) NOT NULL,
+                    CONSTRAINT [PK___EFMigrationsHistory] PRIMARY KEY ([MigrationId]));");
+        await context.Database.ExecuteSqlRawAsync(
+            "DELETE FROM [dbo].[__EFMigrationsHistory] WHERE [MigrationId] NOT IN (" +
+            string.Join(",", allMigrations.Select(m => "N'" + m.Replace("'", "''") + "'")) + ")");
+        await context.Database.ExecuteSqlRawAsync(
+            "IF NOT EXISTS (SELECT 1 FROM [dbo].[__EFMigrationsHistory] WHERE [MigrationId] = {0}) " +
+            "INSERT INTO [dbo].[__EFMigrationsHistory] ([MigrationId],[ProductVersion]) VALUES ({0}, N'8.0.0')",
+            baseline);
+        logger.LogInformation("Existing database baselined at migration {Migration}.", baseline);
+    }
+
+    /// <summary>
+    /// Raw-SQL seeds and patches insert rows without CreatedBy. Give every NOT NULL CreatedBy column
+    /// a default (the seeded admin user) so those inserts work on a database built from scratch.
+    /// </summary>
+    private static async Task EnsureCreatedByDefaultsAsync(POSDbContext context, ILogger logger)
+    {
+        try
+        {
+            await context.Database.ExecuteSqlRawAsync($@"
+                DECLARE @sql NVARCHAR(MAX) = N'';
+                SELECT @sql += N'ALTER TABLE ' + QUOTENAME(s.name) + N'.' + QUOTENAME(t.name) +
+                               N' ADD CONSTRAINT ' + QUOTENAME(N'DF_' + t.name + N'_CreatedBy') +
+                               N' DEFAULT ({SeedDefaults.SeedUserId}) FOR [CreatedBy];' + CHAR(10)
+                FROM sys.columns c
+                JOIN sys.tables t ON t.object_id = c.object_id
+                JOIN sys.schemas s ON s.schema_id = t.schema_id
+                WHERE c.name = N'CreatedBy' AND c.is_nullable = 0 AND c.default_object_id = 0
+                  AND t.name <> N'__EFMigrationsHistory';
+                IF LEN(@sql) > 0 EXEC sp_executesql @sql;");
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not apply CreatedBy defaults.");
+        }
+    }
+
+    private static async Task<bool> TableExistsAsync(POSDbContext context, string table)
+    {
+        var conn = context.Database.GetDbConnection();
+        var wasClosed = conn.State != System.Data.ConnectionState.Open;
+        if (wasClosed) await conn.OpenAsync();
+        try
+        {
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT CASE WHEN OBJECT_ID(@t, N'U') IS NULL THEN 0 ELSE 1 END";
+            var p = cmd.CreateParameter(); p.ParameterName = "@t"; p.Value = "dbo." + table; cmd.Parameters.Add(p);
+            return Convert.ToInt32(await cmd.ExecuteScalarAsync()) == 1;
+        }
+        finally { if (wasClosed) await conn.CloseAsync(); }
+    }
 
     private static async Task ApplySchemaPatchesAsync(POSDbContext context, ILogger logger)
     {

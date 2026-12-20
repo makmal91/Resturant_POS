@@ -327,7 +327,7 @@ public class POSDbContext : DbContext
         {
             Id = 1,
             FullName = "Muhammad Akmal",
-            Username = "makmal",
+            Username = SeedDefaults.AdminUsername,
             PasswordHash = SeedDefaults.AdminPasswordHash,
             Phone = "+923432998052",
             Email = "info@infoakhsoft.com",

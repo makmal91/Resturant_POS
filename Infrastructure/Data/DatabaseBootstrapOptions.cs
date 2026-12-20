@@ -1,4 +1,4 @@
-using Microsoft.Extensions.Configuration;
+﻿using Microsoft.Extensions.Configuration;
 
 namespace POSSystem.Infrastructure.Data;
 
@@ -31,6 +31,12 @@ public sealed record DatabaseBootstrapOptions
     /// </summary>
     public bool RunSeedOnStartup { get; init; }
 
+    /// <summary>
+    /// When false (default), the GL journal backfill and opening-stock duplicate cleanup do not run on startup.
+    /// Set true (or pass --run-maintenance) for a one-off repair run.
+    /// </summary>
+    public bool RunMaintenanceOnStartup { get; init; }
+
     public static DatabaseBootstrapOptions FromConfiguration(IConfiguration configuration, string[]? commandLineArgs = null)
     {
         var options = configuration.GetSection(SectionName).Get<DatabaseBootstrapOptions>()
@@ -46,6 +52,9 @@ public sealed record DatabaseBootstrapOptions
 
             if (HasFlag(commandLineArgs, "--apply-schema-patches"))
                 options = options with { ApplySchemaPatchesOnStartup = true };
+
+            if (HasFlag(commandLineArgs, "--run-maintenance"))
+                options = options with { RunMaintenanceOnStartup = true };
 
             if (HasFlag(commandLineArgs, "--seed-database"))
                 options = options with { RunSeedOnStartup = true };

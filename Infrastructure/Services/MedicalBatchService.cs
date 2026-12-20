@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using POSSystem.Application.Common.Constants;
 using POSSystem.Application.Medical.DTOs;
 using POSSystem.Application.Medical.Interfaces;
@@ -142,6 +142,61 @@ public class MedicalBatchService : IMedicalBatchService
                 if (existing.Qty < 0)
                     existing.Qty = 0;
                 existing.UpdatedAt = DateTime.UtcNow;
+            }
+        }
+
+        await _context.SaveChangesAsync();
+    }
+
+    public async Task MoveBatchStockAsync(
+        int businessId,
+        int branchId,
+        int fromWarehouseId,
+        int toWarehouseId,
+        IReadOnlyList<(string BatchNo, int ProductId, int? VariantId, decimal QtyInBase)> moves)
+    {
+        if (!await IsBatchTrackingEnabledAsync(branchId))
+            return;
+
+        foreach (var m in moves)
+        {
+            if (string.IsNullOrWhiteSpace(m.BatchNo) || m.QtyInBase <= 0)
+                continue;
+
+            var source = await FindBatchAsync(
+                businessId, branchId, fromWarehouseId, m.ProductId, m.VariantId, m.BatchNo.Trim())
+                ?? throw new InvalidOperationException($"Batch '{m.BatchNo}' was not found in the source warehouse.");
+
+            if (source.Qty < m.QtyInBase)
+                throw new InvalidOperationException(
+                    $"Batch '{source.BatchNo}' has only {source.Qty:0.####} in the source warehouse (needed {m.QtyInBase:0.####}).");
+
+            source.Qty -= m.QtyInBase;
+            source.UpdatedAt = DateTime.UtcNow;
+
+            var target = await FindBatchAsync(
+                businessId, branchId, toWarehouseId, m.ProductId, m.VariantId, source.BatchNo);
+            if (target == null)
+            {
+                _context.ProductBatches.Add(new ProductBatch
+                {
+                    ProductId = source.ProductId,
+                    VariantId = source.VariantId,
+                    WarehouseId = toWarehouseId,
+                    BatchNo = source.BatchNo,
+                    ExpiryDate = source.ExpiryDate,
+                    PurchaseRate = source.PurchaseRate,
+                    SaleRate = source.SaleRate,
+                    Qty = m.QtyInBase,
+                    BusinessId = businessId,
+                    BranchId = branchId,
+                    CreatedAt = DateTime.UtcNow
+                });
+            }
+            else
+            {
+                target.Qty += m.QtyInBase;
+                target.UpdatedAt = DateTime.UtcNow;
             }
         }
 
@@ -339,7 +394,7 @@ public class MedicalBatchService : IMedicalBatchService
             {
                 var (batch, baseQty) = portions[i];
                 var isLast = i == portions.Count - 1;
-                var qty = Math.Round(baseQty * factor, 4, MidpointRounding.AwayFromZero);
+                var qty = Math.Round(baseQty / factor, 4, MidpointRounding.AwayFromZero); // unit quantity = base quantity / factor
                 var share = line.BaseQuantity <= 0 ? 0 : baseQty / line.BaseQuantity;
                 var discount = isLast
                     ? discountLeft
@@ -348,6 +403,7 @@ public class MedicalBatchService : IMedicalBatchService
 
                 var part = new SaleBatchRequestLine
                 {
+                    KeepLinePrice = line.KeepLinePrice,
                     ProductId = line.ProductId,
                     VariantId = line.VariantId,
                     ProductName = line.ProductName,
@@ -461,7 +517,7 @@ public class MedicalBatchService : IMedicalBatchService
 
         // Medical batch-rate pricing: SaleRate is per base unit → scale by selling-unit factor.
         var unitPrice = line.UnitPrice;
-        if (useBatchRate && batch.SaleRate > 0)
+        if (useBatchRate && !line.KeepLinePrice && batch.SaleRate > 0)
         {
             var factor = line.ConversionFactor > 0 ? line.ConversionFactor : 1m;
             unitPrice = batch.SaleRate * factor;

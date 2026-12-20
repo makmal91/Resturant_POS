@@ -1,4 +1,4 @@
-using POSSystem.Application.Medical.DTOs;
+﻿using POSSystem.Application.Medical.DTOs;
 using POSSystem.Domain;
 
 namespace POSSystem.Application.Medical.Interfaces;
@@ -18,6 +18,16 @@ public interface IMedicalBatchService
         int branchId,
         int warehouseId,
         IReadOnlyList<(string BatchNo, int ProductId, int? VariantId, decimal QtyDeltaInBase)> adjustments);
+
+    /// <summary>
+    /// Moves batch quantity between warehouses (same BatchNo; destination batch copies expiry and rates).
+    /// </summary>
+    Task MoveBatchStockAsync(
+        int businessId,
+        int branchId,
+        int fromWarehouseId,
+        int toWarehouseId,
+        IReadOnlyList<(string BatchNo, int ProductId, int? VariantId, decimal QtyInBase)> moves);
 
     Task RestoreSaleBatchesAsync(IEnumerable<SaleInvoiceItem> items);
 

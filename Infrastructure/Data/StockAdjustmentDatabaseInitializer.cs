@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using POSSystem.Application.Common.Constants;
 using POSSystem.Domain;
@@ -87,6 +87,9 @@ public static class StockAdjustmentDatabaseInitializer
                     CONSTRAINT [FK_StockAdjustmentDetails_Unit] FOREIGN KEY ([UnitId]) REFERENCES [dbo].[ProductUnits]([Id])
                 );
             END
+
+            IF COL_LENGTH(N'[dbo].[StockAdjustmentDetails]', N'BatchNo') IS NULL
+                ALTER TABLE [dbo].[StockAdjustmentDetails] ADD [BatchNo] NVARCHAR(100) NULL;
             """);
 
         await SeedDefaultAdjustmentTypesAsync(context, logger);

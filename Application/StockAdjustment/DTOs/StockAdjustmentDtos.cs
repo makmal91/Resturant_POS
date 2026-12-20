@@ -1,4 +1,4 @@
-namespace POSSystem.Application.StockAdjustment.DTOs;
+﻿namespace POSSystem.Application.StockAdjustment.DTOs;
 
 public class StockAdjustmentLineWriteDto
 {
@@ -8,6 +8,11 @@ public class StockAdjustmentLineWriteDto
     /// <summary>Signed quantity in selected unit (+ increase, − decrease).</summary>
     public decimal Quantity { get; set; }
     public decimal CostPrice { get; set; }
+    /// <summary>
+    /// Optional batch for batch+expiry products. Decrease without a batch consumes FEFO
+    /// (earliest expiry first); increase without a batch goes to the latest batch.
+    /// </summary>
+    public string? BatchNo { get; set; }
 }
 
 public class CreateStockAdjustmentDto
@@ -74,6 +79,7 @@ public class StockAdjustmentLineDto
     public decimal BaseQuantity { get; set; }
     public decimal CostPrice { get; set; }
     public decimal TotalCost { get; set; }
+    public string? BatchNo { get; set; }
 }
 
 public class StockAdjustmentDto

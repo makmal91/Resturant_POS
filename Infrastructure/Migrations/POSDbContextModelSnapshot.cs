@@ -240,7 +240,7 @@ namespace POSSystem.Infrastructure.Migrations
                             ClosingTime = new TimeSpan(0, 22, 0, 0, 0),
                             Code = "MAIN",
                             CountryId = 3,
-                            CreatedAt = new DateTime(2026, 12, 15, 15, 0, 37, 411, DateTimeKind.Utc).AddTicks(685),
+                            CreatedAt = new DateTime(2026, 12, 20, 5, 18, 38, 585, DateTimeKind.Utc).AddTicks(4909),
                             CreatedBy = 1,
                             Email = "info@akhsoft.com",
                             IsActive = true,
@@ -420,7 +420,7 @@ namespace POSSystem.Infrastructure.Migrations
                         {
                             Id = 1,
                             Address = "123 Main Street",
-                            CreatedAt = new DateTime(2026, 12, 15, 15, 0, 37, 410, DateTimeKind.Utc).AddTicks(9793),
+                            CreatedAt = new DateTime(2026, 12, 20, 5, 18, 38, 585, DateTimeKind.Utc).AddTicks(4182),
                             CreatedBy = 1,
                             Currency = "PKR",
                             Email = "info@akhsoft.com",
@@ -2807,6 +2807,71 @@ namespace POSSystem.Infrastructure.Migrations
                     b.ToTable("OrderItems");
                 });
 
+            modelBuilder.Entity("POSSystem.Domain.PackingEntry", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BranchId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BusinessId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("CancelledAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsCancelled")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("PackingDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PackingNo")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<string>("Remarks")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<decimal>("TotalCost")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("UnitCost")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<int>("WarehouseId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("WarehouseId");
+
+                    b.HasIndex("BusinessId", "BranchId", "PackingNo")
+                        .HasDatabaseName("IX_PackingEntries_No");
+
+                    b.ToTable("PackingEntries", (string)null);
+                });
+
             modelBuilder.Entity("POSSystem.Domain.Payment", b =>
                 {
                     b.Property<int>("Id")
@@ -3185,6 +3250,9 @@ namespace POSSystem.Infrastructure.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<bool>("MakeByPacking")
+                        .HasColumnType("bit");
+
                     b.Property<decimal>("OpeningStock")
                         .ValueGeneratedOnAdd()
                         .HasPrecision(18, 4)
@@ -3229,6 +3297,12 @@ namespace POSSystem.Infrastructure.Migrations
                     b.Property<int?>("SubCategoryId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("TaxRateId")
+                        .HasColumnType("int");
+
+                    b.Property<bool?>("TrackStock")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 
@@ -3269,6 +3343,8 @@ namespace POSSystem.Infrastructure.Migrations
                     b.HasIndex("ProductTypeId");
 
                     b.HasIndex("SubCategoryId");
+
+                    b.HasIndex("TaxRateId");
 
                     b.HasIndex("BusinessId", "BranchId")
                         .HasDatabaseName("idx_products_business_branch");
@@ -3338,11 +3414,6 @@ namespace POSSystem.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("BarcodeValue")
-                        .IsUnique()
-                        .HasDatabaseName("idx_productbarcode_value")
-                        .HasFilter("[IsDeleted] = 0");
-
                     b.HasIndex("BranchId")
                         .HasDatabaseName("idx_productbarcodes_branchid");
 
@@ -3357,6 +3428,11 @@ namespace POSSystem.Infrastructure.Migrations
 
                     b.HasIndex("BusinessId", "BranchId")
                         .HasDatabaseName("idx_productbarcodes_business_branch");
+
+                    b.HasIndex("BusinessId", "BranchId", "BarcodeValue")
+                        .IsUnique()
+                        .HasDatabaseName("idx_productbarcode_value")
+                        .HasFilter("[IsDeleted] = 0");
 
                     b.ToTable("ProductBarcodes");
                 });
@@ -3573,6 +3649,42 @@ namespace POSSystem.Infrastructure.Migrations
                         .HasDatabaseName("idx_productimage_product_primary");
 
                     b.ToTable("ProductImages");
+                });
+
+            modelBuilder.Entity("POSSystem.Domain.ProductPackageItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BranchId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BusinessId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ComponentProductId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PackageProductId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ComponentProductId");
+
+                    b.HasIndex("PackageProductId");
+
+                    b.HasIndex("BusinessId", "BranchId", "PackageProductId")
+                        .HasDatabaseName("IX_ProductPackageItems_Package");
+
+                    b.ToTable("ProductPackageItems", (string)null);
                 });
 
             modelBuilder.Entity("POSSystem.Domain.ProductRecipe", b =>
@@ -4939,6 +5051,9 @@ namespace POSSystem.Infrastructure.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("decimal(18,4)");
 
+                    b.Property<string>("BatchNo")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<int>("BranchId")
                         .HasColumnType("int");
 
@@ -5299,6 +5414,9 @@ namespace POSSystem.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("BatchNo")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<int>("BranchId")
                         .HasColumnType("int");
@@ -5772,6 +5890,70 @@ namespace POSSystem.Infrastructure.Migrations
                     b.ToTable("TableOrderItems", (string)null);
                 });
 
+            modelBuilder.Entity("POSSystem.Domain.TaxRate", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BranchId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BusinessId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<int>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<decimal>("Rate")
+                        .HasColumnType("decimal(9,4)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BranchId")
+                        .HasDatabaseName("idx_taxrates_branchid");
+
+                    b.HasIndex("BusinessId")
+                        .HasDatabaseName("idx_taxrates_businessid");
+
+                    b.HasIndex("BusinessId", "BranchId")
+                        .HasDatabaseName("idx_taxrates_business_branch");
+
+                    b.ToTable("TaxRates", (string)null);
+                });
+
             modelBuilder.Entity("POSSystem.Domain.User", b =>
                 {
                     b.Property<int>("Id")
@@ -5888,7 +6070,7 @@ namespace POSSystem.Infrastructure.Migrations
                             Salary = 0m,
                             ShiftType = 4,
                             Status = 0,
-                            Username = "makmal"
+                            Username = "admin"
                         });
                 });
 
@@ -6521,6 +6703,25 @@ namespace POSSystem.Infrastructure.Migrations
                     b.Navigation("Order");
                 });
 
+            modelBuilder.Entity("POSSystem.Domain.PackingEntry", b =>
+                {
+                    b.HasOne("POSSystem.Domain.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("POSSystem.Domain.Warehouse", "Warehouse")
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Product");
+
+                    b.Navigation("Warehouse");
+                });
+
             modelBuilder.Entity("POSSystem.Domain.Payment", b =>
                 {
                     b.HasOne("POSSystem.Domain.Branch", "Branch")
@@ -6643,6 +6844,11 @@ namespace POSSystem.Infrastructure.Migrations
                         .HasForeignKey("SubCategoryId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("POSSystem.Domain.TaxRate", "TaxRate")
+                        .WithMany()
+                        .HasForeignKey("TaxRateId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("BaseUnit");
 
                     b.Navigation("Branch");
@@ -6660,6 +6866,8 @@ namespace POSSystem.Infrastructure.Migrations
                     b.Navigation("ProductTypeDefinition");
 
                     b.Navigation("SubCategory");
+
+                    b.Navigation("TaxRate");
                 });
 
             modelBuilder.Entity("POSSystem.Domain.ProductBarcode", b =>
@@ -6733,6 +6941,25 @@ namespace POSSystem.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("POSSystem.Domain.ProductPackageItem", b =>
+                {
+                    b.HasOne("POSSystem.Domain.Product", "ComponentProduct")
+                        .WithMany()
+                        .HasForeignKey("ComponentProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("POSSystem.Domain.Product", "PackageProduct")
+                        .WithMany()
+                        .HasForeignKey("PackageProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ComponentProduct");
+
+                    b.Navigation("PackageProduct");
                 });
 
             modelBuilder.Entity("POSSystem.Domain.ProductRecipe", b =>
@@ -7342,6 +7569,17 @@ namespace POSSystem.Infrastructure.Migrations
                     b.Navigation("Unit");
 
                     b.Navigation("Variant");
+                });
+
+            modelBuilder.Entity("POSSystem.Domain.TaxRate", b =>
+                {
+                    b.HasOne("POSSystem.Domain.Branch", "Branch")
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Branch");
                 });
 
             modelBuilder.Entity("POSSystem.Domain.User", b =>

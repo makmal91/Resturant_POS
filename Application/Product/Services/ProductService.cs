@@ -1,4 +1,4 @@
-using POSSystem.Application.Auth.Interfaces;
+﻿using POSSystem.Application.Auth.Interfaces;
 using POSSystem.Application.Common.DTOs;
 using POSSystem.Application.Common.Constants;
 using POSSystem.Application.Common.Helpers;
@@ -685,10 +685,13 @@ public class ProductService : IProductService
             StringComparer.OrdinalIgnoreCase);
         var masterById = masterUnits.ToDictionary(u => u.Id);
 
-        product.Units.Clear();
+        // Keep existing ProductUnit rows (same Id) so history that references them (stock ledger,
+        // purchase/sale items, batches) is not orphaned on every product edit.
+        var existingUnits = product.Units.Where(u => !u.IsDeleted).ToList();
+        var keptUnitIds = new HashSet<int>();
         foreach (var unit in units)
         {
-            var unitName = unit.UnitName.Trim();
+            var unitName = (unit.UnitName ?? string.Empty).Trim();
             if (string.IsNullOrWhiteSpace(unitName) && (!unit.UnitId.HasValue || unit.UnitId.Value <= 0))
                 throw new InvalidOperationException("UnitName or UnitId is required for every product unit.");
 
@@ -705,22 +708,33 @@ public class ProductService : IProductService
 
             UnitConversionHelper.ValidateConversionFactor(unit.IsBaseUnit, conversionFactor, masterUnit.Name.Trim());
 
-            product.Units.Add(new ProductUnit
+            var target = unit.Id is int existingId && existingId > 0 && !keptUnitIds.Contains(existingId)
+                ? existingUnits.FirstOrDefault(u => u.Id == existingId)
+                : null;
+            if (target is null)
             {
-                BusinessId = businessId,
-                BranchId = branchId,
-                UnitId = masterUnit.Id,
-                UnitName = masterUnit.Name.Trim(),
-                ConversionFactor = conversionFactor,
-                IsBaseUnit = unit.IsBaseUnit,
-                IsDefaultSaleUnit = unit.IsDefaultSaleUnit,
-                // Prices are fully manual per unit; stored exactly as entered (no auto-calculation).
-                IsPriceOverridden = true,
-                CostPrice = unit.CostPrice,
-                SellingPrice = unit.SellingPrice,
-                WholesalePrice = unit.WholesalePrice
-            });
+                target = new ProductUnit { BusinessId = businessId, BranchId = branchId };
+                product.Units.Add(target);
+            }
+            else
+            {
+                keptUnitIds.Add(target.Id);
+            }
+
+            target.UnitId = masterUnit.Id;
+            target.UnitName = masterUnit.Name.Trim();
+            target.ConversionFactor = conversionFactor;
+            target.IsBaseUnit = unit.IsBaseUnit;
+            target.IsDefaultSaleUnit = unit.IsDefaultSaleUnit;
+            // Prices are fully manual per unit; stored exactly as entered (no auto-calculation).
+            target.IsPriceOverridden = true;
+            target.CostPrice = unit.CostPrice;
+            target.SellingPrice = unit.SellingPrice;
+            target.WholesalePrice = unit.WholesalePrice;
         }
+
+        foreach (var stale in existingUnits.Where(u => !keptUnitIds.Contains(u.Id)))
+            product.Units.Remove(stale);
 
         // Guarantee exactly one default sale unit even if the request omitted/duplicated the flag.
         NormalizeDefaultSaleUnit(product);

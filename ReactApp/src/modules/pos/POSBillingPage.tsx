@@ -274,7 +274,7 @@ const POSBillingPage: React.FC = () => {
   const { user, selectedBranchId } = useAuth();
   const branchId: number = selectedBranchId ?? (user as { branchId?: number })?.branchId ?? 1;
   const businessId: number = (user as { businessId?: number })?.businessId ?? 1;
-  const { unitFeatureEnabled, variantFeatureEnabled, stockFeatureEnabled } =
+  const { variantFeatureEnabled, stockFeatureEnabled } =
     useProductFeatureSettings(
       selectedBranchId && selectedBranchId > 0 ? selectedBranchId : branchId
     );
@@ -939,8 +939,8 @@ const POSBillingPage: React.FC = () => {
       <div className="flex flex-col h-screen overflow-hidden bg-gray-50">
 
         {/* ══ Slim top bar ══ */}
-        <div className="flex items-center justify-between px-4 py-2 bg-white border-b border-gray-200 flex-shrink-0">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2 bg-white border-b border-gray-200 flex-shrink-0">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
             <Link to="/" className="flex items-center gap-1.5 text-gray-400 hover:text-gray-700 transition text-sm">
               ← Back
             </Link>
@@ -979,10 +979,10 @@ const POSBillingPage: React.FC = () => {
         </div>
 
         {/* ══ Main split: LEFT 70% + RIGHT 30% ══ */}
-        <div className="flex flex-1 overflow-hidden">
+        <div className="flex flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
 
-        {/* ══ LEFT: Cart (70%) ══ */}
-        <div className="flex flex-col bg-white border-r border-gray-200" style={{ flex: '0 0 70%', minWidth: 0 }}>
+        {/* ══ LEFT: Cart (70% on desktop, stacked on tablet/mobile) ══ */}
+        <div className="flex flex-col bg-white border-b border-gray-200 lg:border-b-0 lg:border-r w-full lg:w-[70%] lg:flex-none min-w-0 min-h-[45vh] lg:min-h-0">
 
           {/* Error / info banners */}
           {error && (
@@ -1005,7 +1005,7 @@ const POSBillingPage: React.FC = () => {
           )}
 
           {/* Cart table */}
-          <div className="flex-1 overflow-y-auto">
+          <div className="flex-1 overflow-auto">
             {cart.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-full text-gray-400">
                 <div className="w-20 h-20 bg-gray-100 rounded-full flex items-center justify-center text-4xl mb-4">🛒</div>
@@ -1014,7 +1014,7 @@ const POSBillingPage: React.FC = () => {
                 <p className="text-xs mt-3 text-gray-300 bg-gray-100 px-3 py-1.5 rounded-full">Press F2 to focus barcode input</p>
               </div>
             ) : (
-              <table className="w-full text-sm">
+              <table className="w-full min-w-[640px] text-sm">
                 <thead className="sticky top-0 z-10 bg-gray-50 border-b border-gray-200">
                   <tr className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
                     <th className="text-left px-4 py-2.5 w-8">#</th>
@@ -1049,8 +1049,8 @@ const POSBillingPage: React.FC = () => {
           </div>
 
           {/* Footer totals */}
-          <div className="border-t border-gray-200 bg-gray-50 px-5 py-3">
-            <div className="flex items-center justify-end gap-6 text-sm">
+          <div className="border-t border-gray-200 bg-gray-50 px-3 sm:px-5 py-3">
+            <div className="flex flex-wrap items-center justify-end gap-x-6 gap-y-1 text-sm">
               <span className="text-gray-500">Subtotal: <span className="font-semibold text-gray-800">{fmt(subTotal)}</span></span>
               {totalItemDiscount > 0 && <span className="text-red-500">Item Disc: <span className="font-semibold">−{fmt(totalItemDiscount)}</span></span>}
               {billDiscount > 0 && <span className="text-orange-500">Bill Disc<span className="ml-1 text-orange-400">({discountMode === 'percent' ? `${discountRaw}%` : `${billDiscountPercent.toFixed(1)}%`})</span>: <span className="font-semibold">−{fmt(billDiscount)}</span></span>}
@@ -1064,7 +1064,7 @@ const POSBillingPage: React.FC = () => {
         </div>
 
         {/* ══ RIGHT: Controls (30%) — top-to-bottom, actions pinned at bottom ══ */}
-        <div className="flex flex-col bg-white overflow-hidden" style={{ flex: '0 0 30%', alignItems: 'stretch' }}>
+        <div className="flex flex-col bg-white w-full lg:w-[30%] lg:flex-none lg:overflow-hidden min-w-0" style={{ alignItems: 'stretch' }}>
 
           {/* ── Barcode scanner ── */}
           <div className="px-4 pt-3 pb-2 border-b border-gray-100">

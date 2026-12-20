@@ -1,4 +1,4 @@
-namespace POSSystem.Domain;
+﻿namespace POSSystem.Domain;
 
 public class StockAdjustment : BaseEntity
 {
@@ -31,6 +31,8 @@ public class StockAdjustmentLine : BaseEntity
     public decimal BaseQuantity { get; set; }
     public decimal CostPrice { get; set; }
     public decimal TotalCost { get; set; }
+    /// <summary>Batch affected by this line (medical batch+expiry products only).</summary>
+    public string? BatchNo { get; set; }
 
     public virtual StockAdjustment StockAdjustment { get; set; } = null!;
     public virtual Product Product { get; set; } = null!;

@@ -1,4 +1,4 @@
-namespace POSSystem.Application.StockTransfer.DTOs;
+﻿namespace POSSystem.Application.StockTransfer.DTOs;
 
 public class StockTransferLineWriteDto
 {
@@ -6,6 +6,8 @@ public class StockTransferLineWriteDto
     public int? VariantId { get; set; }
     public int UnitId { get; set; }
     public decimal Quantity { get; set; }
+    /// <summary>Optional batch for batch+expiry products; otherwise stock moves FEFO (earliest expiry first).</summary>
+    public string? BatchNo { get; set; }
 }
 
 public class CreateStockTransferVoucherDto
@@ -52,6 +54,7 @@ public class StockTransferLineDto
     public decimal ConversionFactor { get; set; }
     public decimal Quantity { get; set; }
     public string BaseUnitName { get; set; } = string.Empty;
+    public string? BatchNo { get; set; }
 }
 
 public class StockTransferVoucherDto

@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace POSSystem.Infrastructure.Data;
@@ -61,6 +61,11 @@ public static class StockTransferDatabaseInitializer
                     CONSTRAINT [FK_StockTransferVoucherLines_Products] FOREIGN KEY ([ProductId]) REFERENCES [dbo].[Products]([Id])
                 );
             END
+            """,
+            """
+            IF OBJECT_ID(N'[dbo].[StockTransferVoucherLines]', N'U') IS NOT NULL
+               AND COL_LENGTH(N'[dbo].[StockTransferVoucherLines]', N'BatchNo') IS NULL
+                ALTER TABLE [dbo].[StockTransferVoucherLines] ADD [BatchNo] NVARCHAR(100) NULL;
             """
         };
 

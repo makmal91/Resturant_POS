@@ -1,4 +1,4 @@
-namespace POSSystem.Application.Medical.DTOs;
+﻿namespace POSSystem.Application.Medical.DTOs;
 
 public class ProductBatchDto
 {
@@ -30,6 +30,8 @@ public class MedicalBatchInfoDto
 
 public class SaleBatchRequestLine
 {
+    /// <summary>When true (wholesale pricing) the line keeps its resolved price instead of the batch MRP rate.</summary>
+    public bool KeepLinePrice { get; set; }
     public int ProductId { get; set; }
     public int? VariantId { get; set; }
     public string ProductName { get; set; } = string.Empty;
