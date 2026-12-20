@@ -17,8 +17,12 @@ import {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
+// Money is shown in whole rupees (rounded); quantities keep up to 2 decimals.
 const fmt = (n: number) =>
-  new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
+  new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(Math.round(n));
+
+const fmtQty = (n: number) =>
+  new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(n);
 
 const fmtInt = (n: number) => new Intl.NumberFormat(undefined).format(n);
 
@@ -156,7 +160,7 @@ function HorizontalBarList({
   const max = Math.max(...items.map((d) => Number(d[valueKey] ?? 0)), 1);
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
       {items.map((item, i) => {
         const val = Number(item[valueKey] ?? 0);
         const pct = (val / max) * 100;
@@ -223,6 +227,8 @@ export default function AdminDashboardPage() {
   const [period, setPeriod] = useState<DashboardPeriodKey>('month');
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
+  const [topN, setTopN] = useState(10);
+  const [topCats, setTopCats] = useState(10);
 
   const load = useCallback(async (silent = false) => {
     if (!hasBranch) return;
@@ -237,6 +243,8 @@ export default function AdminDashboardPage() {
       const res = await dashboardService.getOverview(
         branchId,
         period === 'custom' ? { period, from: customFrom, to: customTo } : { period },
+        topN,
+        topCats,
       );
       setData(res.data);
       setLastUpdated(new Date());
@@ -245,7 +253,7 @@ export default function AdminDashboardPage() {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [branchId, hasBranch, period, customFrom, customTo]);
+  }, [branchId, hasBranch, period, customFrom, customTo, topN, topCats]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -579,7 +587,7 @@ export default function AdminDashboardPage() {
                       <td className="py-2 text-gray-600">{new Date(it.expiryDate).toLocaleDateString()}</td>
                       <td className="py-2 text-right text-gray-600">{fmtInt(it.quantity)}</td>
                       <td className={`py-2 text-right font-semibold ${it.daysLeft < 0 ? 'text-red-600' : it.daysLeft <= 30 ? 'text-orange-600' : 'text-amber-600'}`}>
-                        {it.daysLeft < 0 ? `Expired ${Math.abs(it.daysLeft)}d ago` : `${it.daysLeft} days`}
+                        {it.daysLeft < 0 ? `Expired ${Math.abs(it.daysLeft)}d ago` : `${it.daysLeft} days left`}
                       </td>
                     </tr>
                   ))}
@@ -609,7 +617,7 @@ export default function AdminDashboardPage() {
                 </div>
                 <div className="bg-gray-50 rounded-lg p-3 text-center">
                   <p className="text-xs text-gray-400">Total Qty</p>
-                  <p className="text-lg font-bold text-gray-800">{fmt(data.stock.totalQuantity)}</p>
+                  <p className="text-lg font-bold text-gray-800">{fmtQty(data.stock.totalQuantity)}</p>
                 </div>
                 <div className="bg-gray-50 rounded-lg p-3 text-center">
                   <p className="text-xs text-gray-400">Stock Value</p>
@@ -626,7 +634,7 @@ export default function AdminDashboardPage() {
                         <span className="text-gray-700 truncate mr-2">
                           {item.productName}{item.variantName ? ` (${item.variantName})` : ''}
                         </span>
-                        <span className="text-amber-600 font-medium flex-shrink-0">{fmt(item.quantity)}</span>
+                        <span className="text-amber-600 font-medium flex-shrink-0">{fmtQty(item.quantity)}</span>
                       </div>
                     ))}
                   </div>
@@ -652,7 +660,23 @@ export default function AdminDashboardPage() {
         </SectionCard>
         )}
 
-        <SectionCard title="Top Products">
+        <SectionCard
+          title={`Top Products by Sales (${periodLabel})`}
+          action={
+            <select
+              aria-label="Number of top products"
+              value={topN}
+              onChange={(e) => setTopN(Number(e.target.value))}
+              className="px-2 py-1 text-xs border border-gray-200 rounded-md bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-400"
+            >
+              <option value={5}>Top 5</option>
+              <option value={10}>Top 10</option>
+              <option value={20}>Top 20</option>
+              <option value={50}>Top 50</option>
+              <option value={100}>Top 100</option>
+            </select>
+          }
+        >
           <HorizontalBarList
             items={(data?.charts.topProducts ?? []).map((p) => ({
               productName: p.productName,
@@ -664,7 +688,23 @@ export default function AdminDashboardPage() {
           />
         </SectionCard>
 
-        <SectionCard title="Category Performance">
+        <SectionCard
+          title={`Category Performance by Sales (${periodLabel})`}
+          action={
+            <select
+              aria-label="Number of top categories"
+              value={topCats}
+              onChange={(e) => setTopCats(Number(e.target.value))}
+              className="px-2 py-1 text-xs border border-gray-200 rounded-md bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-400"
+            >
+              <option value={5}>Top 5</option>
+              <option value={10}>Top 10</option>
+              <option value={20}>Top 20</option>
+              <option value={50}>Top 50</option>
+              <option value={100}>Top 100</option>
+            </select>
+          }
+        >
           <HorizontalBarList
             items={(data?.charts.categoryPerformance ?? []).map((c) => ({
               categoryName: c.categoryName,

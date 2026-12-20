@@ -1,5 +1,5 @@
 import ReportAttractiveSummary, { type AttractiveSummaryCard } from './ReportAttractiveSummary';
-import { fmt, formatDate } from './reportFormatters';
+import { fmt, fmtRs, formatDate } from './reportFormatters';
 import type { AgingReportSummary, SalesSummaryDto } from './reportService';
 
 interface SummaryProps {
@@ -86,11 +86,22 @@ export function SalesAttractiveSummary({
 
 export function StockAttractiveSummary({
   productCount,
+  totalValue,
+  glBalance,
   asOnDate,
   warehouseLabel,
   loading = false,
-}: SummaryProps & { productCount: number; asOnDate: string; warehouseLabel: string }) {
+}: SummaryProps & {
+  productCount: number;
+  totalValue: number;
+  glBalance: number | null;
+  asOnDate: string;
+  warehouseLabel: string;
+}) {
   if (!loading && productCount <= 0) return null;
+
+  const diff = glBalance == null ? 0 : glBalance - totalValue;
+  const hasDiff = glBalance != null && Math.abs(diff) >= 0.5;
 
   const cards: AttractiveSummaryCard[] = [
     {
@@ -113,16 +124,30 @@ export function StockAttractiveSummary({
       iconWrapClass: 'bg-gradient-to-br from-emerald-100 to-emerald-50 text-emerald-600',
       valueClass: 'text-emerald-700',
     },
+    ...(glBalance != null
+      ? [{
+          key: 'books',
+          label: 'Inventory in books',
+          value: `Rs ${fmtRs(glBalance)}`,
+          sub: hasDiff
+            ? `Same as Dashboard Stock Value · ${diff > 0 ? '+' : '−'}${fmtRs(Math.abs(diff))} vs this list (sales profit booked on stock-out)`
+            : 'Same as Dashboard Stock Value · matches this list',
+          iconKey: 'cashflow' as const,
+          cardClass: 'border-sky-100 bg-gradient-to-br from-sky-50 via-white to-white',
+          iconWrapClass: 'bg-gradient-to-br from-sky-100 to-sky-50 text-sky-600',
+          valueClass: 'text-sky-700',
+        }]
+      : []),
   ];
 
   return (
     <ReportAttractiveSummary
       loading={loading}
-      columnsClassName="sm:grid-cols-2"
+      columnsClassName="sm:grid-cols-2 xl:grid-cols-3"
       hero={{
-        title: `Stock as on ${asOnDate}`,
-        value: String(productCount),
-        subtitle: `products with stock · ${warehouseLabel}. Quantities are in each product's own unit.`,
+        title: `Total stock value as on ${asOnDate}`,
+        value: `Rs ${fmtRs(totalValue)}`,
+        subtitle: `${productCount} products listed · ${warehouseLabel}. Quantities are in each product's own unit.`,
         badgeLabel: 'Products',
         badgeValue: String(productCount),
         badgeIconKey: 'stock',

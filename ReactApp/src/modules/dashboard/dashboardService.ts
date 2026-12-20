@@ -275,9 +275,11 @@ export const dashboardService = {
   getOverview: (
     branchId: number,
     range?: { period: DashboardPeriodKey; from?: string; to?: string },
+    topProducts?: number,
+    topCategories?: number,
   ) =>
     apiClient.get<DashboardOverviewDto>('/dashboard/overview', {
-      params: { branchId, period: range?.period, from: range?.from, to: range?.to },
+      params: { branchId, period: range?.period, from: range?.from, to: range?.to, topN: topProducts, topCategories },
       ...bh(branchId),
     }),
 

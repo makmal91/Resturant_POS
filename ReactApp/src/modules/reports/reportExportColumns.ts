@@ -108,8 +108,10 @@ export const productWiseSalesExportColumns: ReportExportColumn<ProductWiseSalesR
 ];
 
 export const stockExportColumns: ReportExportColumn<StockSummaryItem>[] = [
-  { key: 'productId', header: 'Product ID' },
+  { key: 'productCode', header: 'Code' },
   { key: 'productName', header: 'Product' },
+  { key: 'categoryName', header: 'Category' },
   { key: 'closingBalance', header: 'Stock in Hand', format: qty },
   { key: 'baseUnitName', header: 'Unit' },
+  { key: 'stockValue', header: 'Stock Value' },
 ];

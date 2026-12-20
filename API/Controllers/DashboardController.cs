@@ -268,8 +268,12 @@ public class DashboardController : ControllerBase
         [FromQuery] int? businessId,
         [FromQuery] string? period = null,
         [FromQuery] DateTime? from = null,
-        [FromQuery] DateTime? to = null)
+        [FromQuery] DateTime? to = null,
+        [FromQuery] int topN = 10,
+        [FromQuery] int topCategories = 10)
     {
+        topN = Math.Clamp(topN, 1, 100);
+        topCategories = Math.Clamp(topCategories, 1, 100);
         var biz    = this.ResolveBusinessId(businessId);
         var branch = this.ResolveBranchId(branchId);
 
@@ -685,7 +689,7 @@ public class DashboardController : ControllerBase
                 TotalAmount   = g.Sum(x => x.LineTotal),
             })
             .OrderByDescending(p => p.TotalAmount)
-            .Take(10)
+            .Take(topN)
             .ToListAsync();
 
         var categoryPerformance = await monthItemQuery
@@ -698,7 +702,7 @@ public class DashboardController : ControllerBase
                 TotalQuantity = g.Sum(x => x.Quantity),
             })
             .OrderByDescending(c => c.TotalSales)
-            .Take(10)
+            .Take(topCategories)
             .ToListAsync();
 
         // ─── Response ─────────────────────────────────────────────────────────────

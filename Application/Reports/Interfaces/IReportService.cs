@@ -20,7 +20,7 @@ public interface IReportService
     Task<ReportPagedResultDto<WaiterWiseSalesReportRowDto>> GetWaiterWiseSalesReportAsync(ReportFilterDto filter);
 
     // Medical (feature-flag gated in service)
-    Task<ReportPagedResultDto<ExpiryReportRowDto>> GetExpiryReportAsync(ReportFilterDto filter);
+    Task<ExpiryReportPagedResultDto> GetExpiryReportAsync(ReportFilterDto filter);
     Task<ReportPagedResultDto<BatchStockReportRowDto>> GetBatchStockReportAsync(ReportFilterDto filter);
     Task<ReportPagedResultDto<FastMovingMedicineReportRowDto>> GetFastMovingMedicinesReportAsync(ReportFilterDto filter);
 }

@@ -17,7 +17,7 @@ public interface IReportRepository
     Task<ReportPagedResultDto<TableWiseSalesReportRowDto>> GetTableWiseSalesReportAsync(ReportFilterDto filter);
     Task<ReportPagedResultDto<KitchenItemSalesReportRowDto>> GetKitchenItemSalesReportAsync(ReportFilterDto filter);
     Task<ReportPagedResultDto<WaiterWiseSalesReportRowDto>> GetWaiterWiseSalesReportAsync(ReportFilterDto filter);
-    Task<ReportPagedResultDto<ExpiryReportRowDto>> GetExpiryReportAsync(ReportFilterDto filter);
+    Task<ExpiryReportPagedResultDto> GetExpiryReportAsync(ReportFilterDto filter);
     Task<ReportPagedResultDto<BatchStockReportRowDto>> GetBatchStockReportAsync(ReportFilterDto filter);
     Task<ReportPagedResultDto<FastMovingMedicineReportRowDto>> GetFastMovingMedicinesReportAsync(ReportFilterDto filter);
 }

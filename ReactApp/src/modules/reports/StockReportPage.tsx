@@ -14,7 +14,7 @@ import {
 import { StockAttractiveSummary } from './reportAttractiveSummaries';
 import ReportPageShell from './ReportPageShell';
 import { stockExportColumns } from './reportExportColumns';
-import { fmtQty, monthStart, todayStr } from './reportFormatters';
+import { fmtQty, fmtRs, monthStart, todayStr } from './reportFormatters';
 import { reportService, type StockSummaryItem } from './reportService';
 import { useReportExport } from './useReportExport';
 import StockUnitBreakdownModal from './StockUnitBreakdownModal';
@@ -28,6 +28,7 @@ const StockReportPage: React.FC = () => {
   const [toDate, setToDate] = useState(todayStr);
   const [warehouseId, setWarehouseId] = useState<number | ''>('');
   const [warehouses, setWarehouses] = useState<WarehouseItem[]>([]);
+  const [stockStatus, setStockStatus] = useState<'all' | 'low' | 'out'>('all');
   const [rows, setRows] = useState<StockSummaryItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,6 +40,8 @@ const StockReportPage: React.FC = () => {
   const [totalRecords, setTotalRecords] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [detailRow, setDetailRow] = useState<StockSummaryItem | null>(null);
+  const [totalStockValue, setTotalStockValue] = useState(0);
+  const [glBalance, setGlBalance] = useState<number | null>(null);
 
   useEffect(() => {
     if (branchId <= 0) {
@@ -60,9 +63,10 @@ const StockReportPage: React.FC = () => {
       search: search.trim() || undefined,
       sortBy: sortColumn,
       sortDirection,
+      stockStatus,
     });
     return { data: res.data.items ?? [], totalRecords: res.data.totalRecords ?? 0 };
-  }, [branchId, fromDate, toDate, warehouseId, search, sortColumn, sortDirection]);
+  }, [branchId, fromDate, toDate, warehouseId, search, sortColumn, sortDirection, stockStatus]);
 
   const load = useCallback(async () => {
     if (branchId <= 0) return;
@@ -78,18 +82,21 @@ const StockReportPage: React.FC = () => {
         search: search.trim() || undefined,
         sortBy: sortColumn,
         sortDirection,
+        stockStatus,
       });
       const raw = res.data;
       setRows(Array.isArray(raw?.items) ? raw.items : []);
       setTotalRecords(raw?.totalRecords ?? 0);
       setTotalPages(raw?.totalPages ?? 0);
+      setTotalStockValue(raw?.totalStockValue ?? 0);
+      setGlBalance(raw?.glInventoryBalance ?? null);
     } catch (err) {
       setRows([]);
       setError(getApiErrorMessage(err, 'Failed to load stock report.'));
     } finally {
       setLoading(false);
     }
-  }, [branchId, fromDate, toDate, warehouseId, pageNumber, pageSize, search, sortColumn, sortDirection]);
+  }, [branchId, fromDate, toDate, warehouseId, pageNumber, pageSize, search, sortColumn, sortDirection, stockStatus]);
 
   const { exporting, onExport } = useReportExport(
     `stock-report-${fromDate}-${toDate}`,
@@ -105,11 +112,21 @@ const StockReportPage: React.FC = () => {
 
   useEffect(() => {
     setPageNumber(1);
-  }, [branchId, fromDate, toDate, warehouseId, pageSize]);
+  }, [branchId, fromDate, toDate, warehouseId, pageSize, stockStatus]);
 
   const columns: Column<StockSummaryItem>[] = useMemo(() => [
-    { key: 'productId', header: 'Product ID', sortable: true },
+    {
+      key: 'productId',
+      header: 'Code',
+      sortable: true,
+      render: (_v, row) => <span className="font-mono text-xs text-gray-600">{row.productCode || `#${row.productId}`}</span>,
+    },
     { key: 'productName', header: 'Product', sortable: true },
+    {
+      key: 'categoryName',
+      header: 'Category',
+      render: (_v, row) => <span className="text-sm text-gray-600">{row.categoryName || '—'}</span>,
+    },
     {
       key: 'closingBalance',
       header: 'Stock in Hand',
@@ -123,6 +140,15 @@ const StockReportPage: React.FC = () => {
           </span>
         );
       },
+    },
+    {
+      key: 'lowStockAlertLevel',
+      header: 'Alert Level',
+      render: (_v, row) => (
+        <span className="text-sm text-gray-600 tabular-nums">
+          {row.enableLowStockAlert && row.lowStockAlertLevel != null ? fmtQty(Number(row.lowStockAlertLevel)) : '—'}
+        </span>
+      ),
     },
     {
       key: 'baseUnitName',
@@ -139,6 +165,14 @@ const StockReportPage: React.FC = () => {
         const status = getStockStatus(q, row);
         return <Badge variant={stockStatusBadgeVariant(status)} size="sm" dot>{stockStatusLabel(status)}</Badge>;
       },
+    },
+    {
+      key: 'stockValue',
+      header: 'Stock Value',
+      sortable: true,
+      render: (_v, row) => (
+        <span className="font-semibold tabular-nums text-gray-800">{fmtRs(Number(row.stockValue ?? 0))}</span>
+      ),
     },
     {
       key: 'details',
@@ -175,6 +209,7 @@ const StockReportPage: React.FC = () => {
         onFromDateChange={setFromDate}
         onToDateChange={setToDate}
         extraFilters={(
+          <>
           <div>
             <label className="mb-1 block text-sm font-medium text-gray-700">Warehouse</label>
             <select
@@ -188,6 +223,19 @@ const StockReportPage: React.FC = () => {
               ))}
             </select>
           </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-gray-700">Stock Status</label>
+            <select
+              value={stockStatus}
+              onChange={(e) => setStockStatus(e.target.value as 'all' | 'low' | 'out')}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+            >
+              <option value="all">All items</option>
+              <option value="low">Low stock only</option>
+              <option value="out">Out of stock only</option>
+            </select>
+          </div>
+          </>
         )}
         error={error}
         loading={loading}
@@ -213,6 +261,8 @@ const StockReportPage: React.FC = () => {
           <StockAttractiveSummary
             loading={loading}
             productCount={totalRecords}
+            totalValue={totalStockValue}
+            glBalance={glBalance}
             asOnDate={toDate}
             warehouseLabel={
               warehouseId === ''

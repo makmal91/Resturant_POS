@@ -135,6 +135,19 @@ export interface ExpiryReportRow {
   warehouseId: number;
   warehouseName: string;
   saleRate: number;
+  purchaseRate: number;
+  costValue: number;
+}
+
+export interface ExpiryReportSummary {
+  expiredBatches: number;
+  expiredQty: number;
+  expiredValue: number;
+  nearExpiryBatches: number;
+  nearExpiryValue: number;
+  validBatches: number;
+  validValue: number;
+  totalValue: number;
 }
 
 export interface BatchStockReportRow {
@@ -336,7 +349,10 @@ export interface StockUnitBreakdownResponse {
 export interface StockSummaryItem {
   productId: number;
   productName: string;
+  productCode?: string;
+  categoryName?: string;
   closingBalance: number;
+  stockValue?: number;
   baseUnitName?: string;
   baseUnitId?: number | null;
   hasMultipleUnits?: boolean;
@@ -353,6 +369,9 @@ export interface StockSummaryResponse {
   fromDate: string;
   toDate: string;
   totalClosingBalance: number;
+  totalStockValue?: number;
+  /** Inventory balance in the books (dashboard Stock Value); null when a warehouse is selected. */
+  glInventoryBalance?: number | null;
 }
 
 export interface StockByUnitPivotColumn {
@@ -424,7 +443,7 @@ export const reportService = {
     }),
 
   getExpiryReport: (branchId: number, params: ReportQueryParams = {}) =>
-    apiClient.get<ReportPagedResponse<ExpiryReportRow>>('/reports/expiry', {
+    apiClient.get<ReportPagedResponse<ExpiryReportRow> & { summary?: ExpiryReportSummary }>('/reports/expiry', {
       params: reportParams(branchId, params),
       ...bh(branchId),
     }),
@@ -498,6 +517,7 @@ export const reportService = {
       search?: string;
       sortBy?: string;
       sortDirection?: 'asc' | 'desc';
+      stockStatus?: 'all' | 'low' | 'out';
     } = {},
   ) =>
     apiClient.get<StockSummaryResponse>('/reports/stock-summary', {

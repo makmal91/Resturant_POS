@@ -28,6 +28,8 @@ export interface ModuleFlaggedReportPageProps<T extends Record<string, unknown>>
   columns: Column<T>[];
   searchPlaceholder: string;
   emptyMessage: string;
+  /** Optional totals block, built from the `summary` the report endpoint returns. */
+  renderSummary?: (summary: any) => React.ReactNode; // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 
 export default function ModuleFlaggedReportPage<T extends Record<string, unknown>>({
@@ -43,6 +45,7 @@ export default function ModuleFlaggedReportPage<T extends Record<string, unknown
   columns,
   searchPlaceholder,
   emptyMessage,
+  renderSummary,
 }: ModuleFlaggedReportPageProps<T>) {
   const { selectedBranchId } = useBranchWriteAccess();
   const branchId = hasBranchContext(selectedBranchId) && selectedBranchId !== null ? selectedBranchId : 0;
@@ -96,6 +99,7 @@ export default function ModuleFlaggedReportPage<T extends Record<string, unknown
       rows={table.rows}
       searchPlaceholder={searchPlaceholder}
       emptyMessage={emptyMessage}
+      summary={renderSummary && table.summary ? renderSummary(table.summary) : undefined}
       pageNumber={table.pageNumber}
       pageSize={table.pageSize}
       totalRecords={table.totalRecords}

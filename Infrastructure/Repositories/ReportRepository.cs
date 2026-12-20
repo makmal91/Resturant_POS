@@ -1073,7 +1073,7 @@ public class ReportRepository : IReportRepository
         return await PaginateAsync(grouped, pageNumber, pageSize);
     }
 
-    public async Task<ReportPagedResultDto<ExpiryReportRowDto>> GetExpiryReportAsync(ReportFilterDto filter)
+    public async Task<ExpiryReportPagedResultDto> GetExpiryReportAsync(ReportFilterDto filter)
     {
         var (pageNumber, pageSize) = filter.Normalize();
         var (from, toExclusive) = filter.ResolveDateRange();
@@ -1105,6 +1105,7 @@ public class ReportRepository : IReportRepository
             b.WarehouseId,
             WarehouseName = b.Warehouse.Name,
             b.SaleRate,
+            b.PurchaseRate,
         });
 
         if (!string.IsNullOrWhiteSpace(filter.Search))
@@ -1115,6 +1116,23 @@ public class ReportRepository : IReportRepository
                 r.ProductCode.ToLower().Contains(term) ||
                 r.BatchNo.ToLower().Contains(term));
         }
+
+        // Totals cover every row of the filter (all pages), split by expiry status.
+        var nearLimit = today.AddDays(30);
+        var expiredRows = projected.Where(r => r.ExpiryDate < today);
+        var nearRows = projected.Where(r => r.ExpiryDate >= today && r.ExpiryDate <= nearLimit);
+        var validRows = projected.Where(r => r.ExpiryDate > nearLimit);
+        var summary = new ExpiryReportSummaryDto
+        {
+            ExpiredBatches = await expiredRows.CountAsync(),
+            ExpiredQty = await expiredRows.SumAsync(r => (decimal?)r.Qty) ?? 0m,
+            ExpiredValue = await expiredRows.SumAsync(r => (decimal?)(r.Qty * r.PurchaseRate)) ?? 0m,
+            NearExpiryBatches = await nearRows.CountAsync(),
+            NearExpiryValue = await nearRows.SumAsync(r => (decimal?)(r.Qty * r.PurchaseRate)) ?? 0m,
+            ValidBatches = await validRows.CountAsync(),
+            ValidValue = await validRows.SumAsync(r => (decimal?)(r.Qty * r.PurchaseRate)) ?? 0m,
+        };
+        summary.TotalValue = summary.ExpiredValue + summary.NearExpiryValue + summary.ValidValue;
 
         projected = (filter.SortColumn ?? "expiryDate").ToLowerInvariant() switch
         {
@@ -1157,10 +1175,21 @@ public class ReportRepository : IReportRepository
                 WarehouseId = b.WarehouseId,
                 WarehouseName = b.WarehouseName,
                 SaleRate = b.SaleRate,
+                PurchaseRate = b.PurchaseRate,
+                CostValue = Math.Round(b.Qty * b.PurchaseRate, 2),
             };
         }).ToList();
 
-        return ReportPagedResultDto<ExpiryReportRowDto>.Create(data, totalRecords, pageNumber, pageSize);
+        var paged = ReportPagedResultDto<ExpiryReportRowDto>.Create(data, totalRecords, pageNumber, pageSize);
+        return new ExpiryReportPagedResultDto
+        {
+            Data = paged.Data,
+            TotalRecords = paged.TotalRecords,
+            PageNumber = paged.PageNumber,
+            PageSize = paged.PageSize,
+            TotalPages = paged.TotalPages,
+            Summary = summary,
+        };
     }
 
     public async Task<ReportPagedResultDto<BatchStockReportRowDto>> GetBatchStockReportAsync(ReportFilterDto filter)

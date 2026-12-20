@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using POSSystem.API.Authorization;
 using POSSystem.API.Extensions;
 using POSSystem.Application.Common.Constants;
+using POSSystem.Application.Accounting.Interfaces;
 using POSSystem.Application.Common.Helpers;
 using POSSystem.Application.Reports.Interfaces;
 using POSSystem.Application.Reports.DTOs;
@@ -19,11 +20,13 @@ public class ReportsController : ControllerBase
 {
     private readonly POSDbContext _db;
     private readonly IReportService _reportService;
+    private readonly IGlReportingRepository _glReporting;
 
-    public ReportsController(POSDbContext db, IReportService reportService)
+    public ReportsController(POSDbContext db, IReportService reportService, IGlReportingRepository glReporting)
     {
         _db = db;
         _reportService = reportService;
+        _glReporting = glReporting;
     }
 
     // ─── Paginated Reports (server-side) ───────────────────────────────────────
@@ -343,10 +346,12 @@ public class ReportsController : ControllerBase
         [FromQuery] int pageSize = 50,
         [FromQuery] string? search = null,
         [FromQuery] string? sortBy = null,
-        [FromQuery] string? sortDirection = null)
+        [FromQuery] string? sortDirection = null,
+        [FromQuery] string? stockStatus = null)
     {
         var biz    = this.ResolveBusinessId(businessId);
         var branch = this.ResolveBranchId(branchId);
+        var statusFilter = (stockStatus ?? "all").Trim().ToLowerInvariant();
 
         var from = (fromDate ?? DateTime.UtcNow.Date.AddDays(-30)).Date;
         var to   = (toDate   ?? DateTime.UtcNow).Date.AddDays(1);
@@ -366,7 +371,7 @@ public class ReportsController : ControllerBase
         // Materialize then group in memory — nested GroupBy aggregates are unreliable in EF Core.
         var ledgerRows = await ledgerQuery
             .Where(e => e.Date < to)
-            .Select(e => new { e.ProductId, e.QuantityInBaseUnit })
+            .Select(e => new { e.ProductId, e.QuantityInBaseUnit, e.TotalAmount })
             .ToListAsync();
 
         var balances = ledgerRows
@@ -375,16 +380,33 @@ public class ReportsController : ControllerBase
             {
                 ProductId      = g.Key,
                 ClosingBalance = g.Sum(e => e.QuantityInBaseUnit),
+                // Value of what is on hand: stock-in amounts minus stock-out amounts (same rule the dashboard uses).
+                StockValue     = g.Sum(e => e.QuantityInBaseUnit >= 0 ? e.TotalAmount : -e.TotalAmount),
             })
             .Where(b => b.ClosingBalance != 0)
             .ToList();
+
+        // "Out of stock" must also list products whose balance is exactly zero (or that have no
+        // ledger rows at all), which the normal view leaves out.
+        if (statusFilter == "out")
+        {
+            var withBalance = balances.Select(b => b.ProductId).ToHashSet();
+            var zeroProducts = await _db.Products.AsNoTracking()
+                .Where(p => p.BusinessId == biz && !p.IsDeleted && p.Status
+                            && (branch <= 0 || p.BranchId == branch))
+                .Select(p => p.Id)
+                .ToListAsync();
+            balances.AddRange(zeroProducts
+                .Where(id => !withBalance.Contains(id))
+                .Select(id => new { ProductId = id, ClosingBalance = 0m, StockValue = 0m }));
+        }
 
         var productIds = balances.Select(b => b.ProductId).ToList();
 
         var productRows = productIds.Count > 0
             ? await _db.Products.AsNoTracking()
                 .Where(p => productIds.Contains(p.Id))
-                .Select(p => new { p.Id, p.ProductName, p.EnableLowStockAlert, p.LowStockAlertLevel, p.BaseUnitId })
+                .Select(p => new { p.Id, p.ProductName, p.ProductCode, CategoryName = p.Category.Name, p.EnableLowStockAlert, p.LowStockAlertLevel, p.BaseUnitId })
                 .ToListAsync()
             : [];
 
@@ -409,7 +431,10 @@ public class ReportsController : ControllerBase
             {
                 productId            = b.ProductId,
                 productName          = product?.ProductName ?? "Unknown",
+                productCode          = product?.ProductCode ?? string.Empty,
+                categoryName         = product?.CategoryName ?? string.Empty,
                 closingBalance       = b.ClosingBalance,
+                stockValue           = b.ClosingBalance > 0 ? Math.Round(b.StockValue, 2) : 0m,
                 baseUnitName         = baseUnit?.UnitName ?? string.Empty,
                 baseUnitId           = product?.BaseUnitId ?? baseUnit?.Id,
                 hasMultipleUnits     = (units?.Count ?? 0) > 1,
@@ -417,6 +442,17 @@ public class ReportsController : ControllerBase
                 lowStockAlertLevel   = product?.LowStockAlertLevel,
             };
         }).ToList();
+
+        if (statusFilter == "low")
+        {
+            // Same rule as the Status badge: alert on, level set, and 0 < qty <= level.
+            items = items.Where(i => i.enableLowStockAlert && i.lowStockAlertLevel.HasValue
+                                     && i.closingBalance > 0 && i.closingBalance <= i.lowStockAlertLevel.Value).ToList();
+        }
+        else if (statusFilter == "out")
+        {
+            items = items.Where(i => i.closingBalance <= 0).ToList();
+        }
 
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -430,6 +466,9 @@ public class ReportsController : ControllerBase
             "productid" or "id" => descending
                 ? items.OrderByDescending(i => i.productId).ToList()
                 : items.OrderBy(i => i.productId).ToList(),
+            "stockvalue" or "value" => descending
+                ? items.OrderByDescending(i => i.stockValue).ToList()
+                : items.OrderBy(i => i.stockValue).ToList(),
             "closingbalance" or "balance" or "quantity" or "qty" => descending
                 ? items.OrderByDescending(i => i.closingBalance).ToList()
                 : items.OrderBy(i => i.closingBalance).ToList(),
@@ -444,6 +483,18 @@ public class ReportsController : ControllerBase
         var totalRecords = items.Count;
         var paged = items.Skip((page - 1) * pageSize).Take(pageSize).ToList();
 
+        // Sum of the rows currently listed (all pages, after the status/search filters).
+        var totalStockValue = Math.Round(items.Sum(i => i.stockValue), 2);
+
+        // Inventory balance in the books (same figure as the dashboard Stock Value). The GL is not
+        // split by warehouse, so it is only returned when no warehouse is selected.
+        decimal? glInventory = null;
+        if (!(warehouseId.HasValue && warehouseId.Value > 0))
+        {
+            glInventory = Math.Round(await _glReporting.GetSubtreeBalanceAsync(
+                branch > 0 ? branch : (int?)null, GlAccountDefaults.Inventory, creditNormal: false, to.AddDays(-1)), 2);
+        }
+
         return Ok(new
         {
             items        = paged,
@@ -454,6 +505,8 @@ public class ReportsController : ControllerBase
             fromDate     = from,
             toDate       = to.AddDays(-1),
             totalClosingBalance = items.Sum(i => i.closingBalance),
+            totalStockValue,
+            glInventoryBalance = glInventory,
         });
     }
 

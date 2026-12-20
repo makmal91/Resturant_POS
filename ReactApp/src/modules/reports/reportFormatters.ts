@@ -1,6 +1,10 @@
 export const fmt = (n: number) =>
   new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
 
+/** Whole-rupee amount (rounded), for totals where paisa are just noise. */
+export const fmtRs = (n: number) =>
+  new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(Math.round(n));
+
 export const fmtQty = (n: number) => {
   const abs = Math.abs(n);
   const s = abs % 1 === 0 ? abs.toFixed(0) : abs.toFixed(4).replace(/\.?0+$/, '');

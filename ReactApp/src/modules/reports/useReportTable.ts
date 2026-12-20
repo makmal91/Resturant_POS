@@ -39,6 +39,7 @@ export function useReportTable<T>({
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>(defaultSortDirection);
   const [totalRecords, setTotalRecords] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
+  const [summary, setSummary] = useState<unknown>(null);
 
   const load = useCallback(async () => {
     if (!enabled || branchId <= 0) {
@@ -66,6 +67,7 @@ export function useReportTable<T>({
       setRows(Array.isArray(payload?.data) ? payload.data : []);
       setTotalRecords(payload?.totalRecords ?? 0);
       setTotalPages(payload?.totalPages ?? 0);
+      setSummary((payload as { summary?: unknown } | undefined)?.summary ?? null);
     } catch (err) {
       setRows([]);
       setTotalRecords(0);
@@ -126,6 +128,7 @@ export function useReportTable<T>({
     sortDirection,
     totalRecords,
     totalPages,
+    summary,
     setPageNumber,
     onSearchChange,
     onSortChange,

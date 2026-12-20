@@ -61,7 +61,7 @@ public class ReportService : IReportService
         return await _repository.GetWaiterWiseSalesReportAsync(filter);
     }
 
-    public async Task<ReportPagedResultDto<ExpiryReportRowDto>> GetExpiryReportAsync(ReportFilterDto filter)
+    public async Task<ExpiryReportPagedResultDto> GetExpiryReportAsync(ReportFilterDto filter)
     {
         await EnsureMedicalReportAsync(filter.BranchId > 0 ? filter.BranchId : null, requireExpiry: true);
         return await _repository.GetExpiryReportAsync(filter);

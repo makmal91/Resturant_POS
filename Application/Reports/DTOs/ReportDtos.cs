@@ -316,6 +316,26 @@ public class ExpiryReportRowDto
     public int WarehouseId { get; set; }
     public string WarehouseName { get; set; } = string.Empty;
     public decimal SaleRate { get; set; }
+    public decimal PurchaseRate { get; set; }
+    /// <summary>Qty x purchase rate: what the batch stock cost.</summary>
+    public decimal CostValue { get; set; }
+}
+
+public class ExpiryReportSummaryDto
+{
+    public int ExpiredBatches { get; set; }
+    public decimal ExpiredQty { get; set; }
+    public decimal ExpiredValue { get; set; }
+    public int NearExpiryBatches { get; set; }
+    public decimal NearExpiryValue { get; set; }
+    public int ValidBatches { get; set; }
+    public decimal ValidValue { get; set; }
+    public decimal TotalValue { get; set; }
+}
+
+public class ExpiryReportPagedResultDto : ReportPagedResultDto<ExpiryReportRowDto>
+{
+    public ExpiryReportSummaryDto Summary { get; set; } = new();
 }
 
 public class BatchStockReportRowDto

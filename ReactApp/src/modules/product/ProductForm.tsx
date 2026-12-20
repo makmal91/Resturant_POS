@@ -247,6 +247,17 @@ const ProductForm: React.FC<ProductFormProps> = ({
     Array<SmartDropdownOption & { categoryId: number }>
   >([]);
   const [brandOptions, setBrandOptions] = useState<SmartDropdownOption[]>([]);
+  // Units created from the Units tab (shown immediately, before the parent list refreshes).
+  const [createdUnits, setCreatedUnits] = useState<typeof unitOptions>([]);
+  const [showNewUnit, setShowNewUnit] = useState(false);
+  const [newUnitName, setNewUnitName] = useState('');
+  const [newUnitFactor, setNewUnitFactor] = useState(1);
+  const [newUnitBusy, setNewUnitBusy] = useState(false);
+  const [newUnitError, setNewUnitError] = useState('');
+  const allUnitOptions = useMemo(
+    () => [...unitOptions, ...createdUnits.filter((c) => !unitOptions.some((o) => o.id === c.id))],
+    [unitOptions, createdUnits],
+  );
   const [medicalInfoOpen, setMedicalInfoOpen] = useState(true);
   const [inventoryControlOpen, setInventoryControlOpen] = useState(true);
   const [productTypes, setProductTypes] = useState<ProductTypeDto[]>([]);
@@ -1151,7 +1162,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
       return;
     }
 
-    if (unitOptions.length > 0 && formData.units.some((unit) => !unitOptions.some((option) => option.name === unit.unitName))) {
+    if (allUnitOptions.length > 0 && formData.units.some((unit) => !allUnitOptions.some((option) => option.name === unit.unitName))) {
       showValidationError('Every unit must be selected from Unit Master.', 'units');
       return;
     }
@@ -1987,6 +1998,87 @@ const ProductForm: React.FC<ProductFormProps> = ({
               Pick one <span className="font-medium">Default Sale</span> unit to pre-select on the POS.
             </p>
           </div>
+          <div className="rounded-lg border border-dashed border-blue-200 bg-blue-50/50 p-3">
+            {!showNewUnit ? (
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-sm text-gray-600">Unit not in the list? Create it here, no need to leave this form.</p>
+                <button
+                  type="button"
+                  onClick={() => { setShowNewUnit(true); setNewUnitError(''); }}
+                  className="self-start rounded-md border border-blue-300 bg-white px-3 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-50 sm:self-auto"
+                >
+                  + New unit
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_9rem_auto] sm:items-end">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-gray-700">Unit name *</label>
+                    <input
+                      type="text"
+                      value={newUnitName}
+                      onChange={(event) => setNewUnitName(event.target.value)}
+                      placeholder="e.g. Ampoule, Box, Strip"
+                      className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-gray-700">Default factor</label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="any"
+                      value={newUnitFactor}
+                      onChange={(event) => setNewUnitFactor(Number(event.target.value || 0))}
+                      title="Base units in 1 of this unit (e.g. Box = 5)"
+                      className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-right tabular-nums focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={newUnitBusy}
+                      onClick={async () => {
+                        const name = newUnitName.trim();
+                        if (!name) { setNewUnitError('Enter a unit name.'); return; }
+                        if (newUnitFactor <= 0) { setNewUnitError('Factor must be greater than zero.'); return; }
+                        if (allUnitOptions.some((o) => o.name.trim().toLowerCase() === name.toLowerCase())) {
+                          setNewUnitError('This unit already exists. Pick it from the list.');
+                          return;
+                        }
+                        setNewUnitBusy(true);
+                        setNewUnitError('');
+                        try {
+                          const created = await inlineMasterApi.createUnit(effectiveBranchId, name, newUnitFactor);
+                          setCreatedUnits((prev) => [...prev, created]);
+                          void onMasterCreated?.();
+                          setNewUnitName('');
+                          setNewUnitFactor(1);
+                          setShowNewUnit(false);
+                        } catch (err) {
+                          setNewUnitError(getApiErrorMessage(err, 'Could not create the unit.'));
+                        } finally {
+                          setNewUnitBusy(false);
+                        }
+                      }}
+                      className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+                    >
+                      {newUnitBusy ? 'Saving…' : 'Save unit'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setShowNewUnit(false); setNewUnitError(''); }}
+                      className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+                {newUnitError && <p className="text-sm text-red-600">{newUnitError}</p>}
+              </div>
+            )}
+          </div>
           <DynamicSection
             title="Product Units"
             onAdd={() => setFormData((prev) => ({
@@ -2018,7 +2110,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
                           <select
                             value={unit.unitName}
                             onChange={(event) => {
-                              const selectedUnit = unitOptions.find((option) => option.name === event.target.value);
+                              const selectedUnit = allUnitOptions.find((option) => option.name === event.target.value);
                               updateUnit(index, {
                                 unitName: event.target.value,
                                 unitId: selectedUnit?.id ?? null,
@@ -2030,7 +2122,7 @@ const ProductForm: React.FC<ProductFormProps> = ({
                             className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-blue-500 focus:outline-none"
                           >
                             <option value="">Select unit</option>
-                            {unitOptions.map((option) => (
+                            {allUnitOptions.map((option) => (
                               <option key={option.id} value={option.name}>{option.name}</option>
                             ))}
                           </select>
