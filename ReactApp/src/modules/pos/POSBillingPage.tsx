@@ -239,7 +239,7 @@ const HeldBillsModal: React.FC<HeldBillsModalProps> = ({ bills, onResume, onCanc
           <h2 className="text-lg font-bold text-gray-800">Held Bills</h2>
           <p className="text-sm text-gray-500">{bills.length} bill{bills.length !== 1 ? 's' : ''} on hold</p>
         </div>
-        <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-gray-100 text-gray-500 text-xl transition">×</button>
+        <button title="Close" aria-label="Close" onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-gray-100 text-gray-500 text-xl transition">×</button>
       </div>
       <div className="overflow-y-auto flex-1 divide-y divide-gray-100">
         {bills.length === 0 ? (
@@ -459,12 +459,12 @@ const POSBillingPage: React.FC = () => {
   // ── Cart helpers ──
   const addToCart = useCallback(async (
     lookup: PosProductLookup,
-    opts?: { fromBarcode?: boolean },
+    opts?: { unitChosen?: boolean },
   ): Promise<{ success: boolean; error?: string }> => {
     const storageKey = lastUnitStorageKey(lookup.productId, lookup.matchedVariantId ?? null);
-    // A scanned barcode already says which unit it is (bottle vs carton), so it wins over the
-    // "last unit used" memory. Search/click keeps using the remembered unit.
-    const preferredUnitId = opts?.fromBarcode ? undefined : lastUnitByProductRef.current.get(storageKey);
+    // A scanned barcode or a clicked unit button already says which unit is meant (bottle vs
+    // carton), so it wins over the "last unit used" memory. A plain search click uses the memory.
+    const preferredUnitId = opts?.unitChosen ? undefined : lastUnitByProductRef.current.get(storageKey);
     let item = lookupToCartItem(lookup, pricingType, preferredUnitId);
     lastUnitByProductRef.current.set(storageKey, item.unitId);
 
@@ -533,9 +533,13 @@ const POSBillingPage: React.FC = () => {
     return { success: true };
   }, [pricingType, cart, stockFeatureEnabled, batchTrackingEnabled, warehouseId, effectiveBranchId, branchId]);
 
-  const tryAddFromSearch = useCallback((lookup: PosProductLookup, closeSearch: () => void) => {
+  const tryAddFromSearch = useCallback((
+    lookup: PosProductLookup,
+    closeSearch: () => void,
+    opts?: { unitChosen?: boolean },
+  ) => {
     void (async () => {
-      const result = await addToCart(lookup);
+      const result = await addToCart(lookup, opts);
       if (!result.success) {
         setSearchError(result.error ?? 'Cannot add this product.');
         setError(''); // keep stock messages in searchError / amber cart banner only
@@ -715,7 +719,7 @@ const POSBillingPage: React.FC = () => {
         effectiveBranchId > 0 ? effectiveBranchId : branchId,
         warehouseId ?? undefined,
       );
-      const result = await addToCartRef.current(res.data, { fromBarcode: true });
+      const result = await addToCartRef.current(res.data, { unitChosen: true });
       if (!result.success) {
         setBarcodeError(result.error ?? 'Cannot add this product.');
       } else {
@@ -999,13 +1003,13 @@ const POSBillingPage: React.FC = () => {
           {error && (
             <div className="mx-4 mt-3 px-4 py-2.5 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm flex items-start justify-between">
               <span className="whitespace-pre-line">{error}</span>
-              <button onClick={() => setError('')} className="text-red-400 hover:text-red-600 ml-3 text-lg leading-none shrink-0">×</button>
+              <button title="Dismiss" aria-label="Dismiss" onClick={() => setError('')} className="text-red-400 hover:text-red-600 ml-3 text-lg leading-none shrink-0">×</button>
             </div>
           )}
           {info && (
             <div className="mx-4 mt-3 px-4 py-2.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-sm flex items-start justify-between">
               <span className="whitespace-pre-line">{info}</span>
-              <button onClick={() => setInfo('')} className="text-emerald-500 hover:text-emerald-700 ml-3 text-lg leading-none shrink-0">×</button>
+              <button title="Dismiss" aria-label="Dismiss" onClick={() => setInfo('')} className="text-emerald-500 hover:text-emerald-700 ml-3 text-lg leading-none shrink-0">×</button>
             </div>
           )}
 
@@ -1171,7 +1175,7 @@ const POSBillingPage: React.FC = () => {
             {searchError && (
               <div className="mt-1 flex items-start gap-2">
                 <p className="flex-1 min-w-0 text-red-500 text-xs whitespace-pre-line break-words">⚠ {searchError}</p>
-                <button
+                <button title="Dismiss message"
                   type="button"
                   onClick={() => setSearchError('')}
                   aria-label="Dismiss message"
@@ -1253,6 +1257,7 @@ const POSBillingPage: React.FC = () => {
                                     wholesalePrice: u.wholesalePrice,
                                   },
                                   closeSearch,
+                                  { unitChosen: true },
                                 );
                               }}
                               className="px-2 py-0.5 rounded-md text-[11px] font-semibold border border-gray-200 bg-white text-gray-600 hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 transition"
@@ -1730,7 +1735,7 @@ const CartRow: React.FC<CartRowProps> = React.memo(({ item, idx, batchTracking, 
 
       <td className="px-4 py-3">
         <div className="flex items-center justify-center gap-1">
-          <button
+          <button title="Decrease quantity" aria-label="Decrease quantity"
             type="button"
             onClick={() => onUpdateQty(item.cartKey, item.quantity - 1)}
             className="w-7 h-7 flex items-center justify-center bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-md text-sm font-bold transition"
@@ -1758,7 +1763,7 @@ const CartRow: React.FC<CartRowProps> = React.memo(({ item, idx, batchTracking, 
               {item.quantity}
             </span>
           )}
-          <button
+          <button title="Increase quantity" aria-label="Increase quantity"
             type="button"
             onClick={() => onUpdateQty(item.cartKey, item.quantity + 1)}
             className="w-7 h-7 flex items-center justify-center bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-md text-sm font-bold transition"
@@ -1816,7 +1821,7 @@ const CartRow: React.FC<CartRowProps> = React.memo(({ item, idx, batchTracking, 
       <td className="px-4 py-3 text-right font-bold text-gray-800 text-sm tabular-nums">{fmt(item.lineTotal)}</td>
 
       <td className="px-2 py-3 text-right">
-        <button
+        <button title="Remove item" aria-label="Remove item"
           type="button"
           onClick={() => onRemove(item.cartKey)}
           className="opacity-0 group-hover:opacity-100 w-7 h-7 flex items-center justify-center text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition text-base"
@@ -1870,7 +1875,7 @@ const QuickAddCustomerModal: React.FC<QuickAddCustomerModalProps> = ({ branchId,
             <h3 className="font-bold text-gray-800">New Customer</h3>
             <p className="text-xs text-gray-400">Quick add from POS</p>
           </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-2xl leading-none">×</button>
+          <button title="Close" aria-label="Close" onClick={onClose} className="text-gray-400 hover:text-gray-600 text-2xl leading-none">×</button>
         </div>
         <form onSubmit={handleSubmit} className="px-5 py-4 space-y-4">
           {error && <p className="text-sm text-red-600 bg-red-50 border border-red-100 px-3 py-2 rounded-lg">{error}</p>}

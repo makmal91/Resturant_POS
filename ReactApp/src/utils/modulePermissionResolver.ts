@@ -73,6 +73,8 @@ const MODULE_ALIASES: Record<string, string> = {
   Orders: PERMISSION_MODULES.Orders,
   Sales: PERMISSION_MODULES.Sales,
   Purchases: PERMISSION_MODULES.Purchase,
+  'Purchase.Returns': PERMISSION_MODULES.Purchase,
+  'Sales.Returns': PERMISSION_MODULES.Sales,
   Invoices: PERMISSION_MODULES.Sales,
   'User Roles': PERMISSION_MODULES.Roles,
   expensecategories: PERMISSION_MODULES.ExpenseCategories,

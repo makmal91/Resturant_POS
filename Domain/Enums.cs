@@ -148,4 +148,6 @@ public enum GlTransactionType
     Reversal        = 8,
     OpeningStockVoucher = 9,
     StockAdjustmentVoucher = 10,
+    SaleReturn      = 11,
+    PurchaseReturn  = 12,
 }

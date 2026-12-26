@@ -574,14 +574,21 @@ public class DashboardController : ControllerBase
             })
             .ToListAsync();
 
-        var returnQuery = _db.SaleInvoices.AsNoTracking()
+        var returnQuery = _db.ReturnNotes.AsNoTracking()
             .Where(i => i.BusinessId == biz
-                     && i.Status == SaleInvoiceStatus.Returned
-                     && i.SaleDate >= periodFromUtc
-                     && i.SaleDate < periodToUtc);
+                     && i.Type == ReturnType.Sale
+                     && !i.IsDeleted
+                     && i.ReturnDate >= periodFromUtc
+                     && i.ReturnDate < periodToUtc);
         if (branch > 0)
             returnQuery = returnQuery.Where(i => i.BranchId == branch);
         var returnCount = await returnQuery.CountAsync();
+        var periodReturns = await returnQuery.SumAsync(r => (decimal?)r.TotalAmount) ?? 0m;
+        var todayReturns = await _db.ReturnNotes.AsNoTracking()
+            .Where(r => r.BusinessId == biz && (branch <= 0 || r.BranchId == branch)
+                     && r.Type == ReturnType.Sale && !r.IsDeleted
+                     && r.ReturnDate >= todayFromUtc && r.ReturnDate < todayToUtc)
+            .SumAsync(r => (decimal?)r.TotalAmount) ?? 0m;
 
         var monthInvoices = await monthSalesQuery
             .Select(i => new { i.GrandTotal, i.PaidAmount })
@@ -745,6 +752,8 @@ public class DashboardController : ControllerBase
                 TodaySales       = glTodaySales,
                 TodayInvoices    = todaySalesAgg?.Count ?? 0,
                 MonthlySales     = glMonthlySales,
+                TodayReturns     = todayReturns,
+                MonthlyReturns   = periodReturns,
                 MonthlyInvoices  = monthSalesAgg?.Count ?? 0,
                 GrossProfit      = glGrossProfit,
                 NetProfit        = glNetProfit,

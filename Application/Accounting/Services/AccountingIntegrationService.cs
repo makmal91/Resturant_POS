@@ -322,6 +322,60 @@ public class AccountingIntegrationService : IAccountingIntegrationService
         await _accounting.CreateDoubleEntryAsync(entries);
     }
 
+    public async Task PostReturnAsync(ReturnNote note, bool stockModuleEnabled, IReadOnlyCollection<SaleInvoiceItem> restocked)
+    {
+        var isSale = note.Type == ReturnType.Sale;
+        var type = isSale ? GlTransactionType.SaleReturn : GlTransactionType.PurchaseReturn;
+        var accounts = await _glAccounts.ResolvePostingAccountsAsync();
+        var groupId = Guid.NewGuid();
+        var entries = new List<AccountingTransactionDto>();
+        var description = $"{(isSale ? "Sale" : "Purchase")} Return — {note.ReturnNo}";
+        var branchId = note.BranchId;
+        var moneyAccount = ResolvePaymentAccount(accounts, note.RefundMethod);
+
+        void Line(int accountId, decimal debit, decimal credit, string text) =>
+            AddLine(entries, accountId, branchId, debit, credit, groupId, note.Id, text, type, note.ReturnDate, groupId);
+
+        if (isSale)
+        {
+            Line(accounts.Sales, note.TotalAmount, 0, description);
+            if (note.CreditAmount > 0)
+            {
+                if (!note.CustomerId.HasValue)
+                    throw new InvalidOperationException("This invoice has a balance but no customer.");
+                Line(await RequireCustomerAccountAsync(note.CustomerId.Value, note.BusinessId, branchId), 0, note.CreditAmount, description);
+            }
+            if (note.RefundAmount > 0)
+                Line(moneyAccount, 0, note.RefundAmount, description);
+
+            if (stockModuleEnabled && accounts.CostOfGoodsSold.HasValue && restocked.Count > 0)
+            {
+                var cost = await CalculateSaleCogsAsync(new SaleInvoice
+                {
+                    BusinessId = note.BusinessId,
+                    BranchId = branchId,
+                    Items = restocked.ToList()
+                });
+                if (cost > 0)
+                {
+                    Line(accounts.Inventory, cost, 0, $"{description} (COGS)");
+                    Line(accounts.CostOfGoodsSold.Value, 0, cost, $"{description} (COGS)");
+                }
+            }
+        }
+        else
+        {
+            if (note.CreditAmount > 0)
+                Line(await _glAccountService.EnsureSupplierPayableAccountLinkedAsync(
+                    note.SupplierId!.Value, note.BusinessId, branchId), note.CreditAmount, 0, description);
+            if (note.RefundAmount > 0)
+                Line(moneyAccount, note.RefundAmount, 0, description);
+            Line(stockModuleEnabled ? accounts.Inventory : accounts.GeneralExpense, 0, note.TotalAmount, description);
+        }
+
+        await _accounting.CreateDoubleEntryAsync(entries);
+    }
+
     public Task ReverseTransactionAsync(int referenceId, GlTransactionType transactionType, string? reason = null) =>
         _accounting.ReverseByReferenceAsync(referenceId, transactionType, reason);
 

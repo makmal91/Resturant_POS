@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using POSSystem.Application.Common.DTOs;
+using POSSystem.Application.Dashboard;
 using POSSystem.Application.Product.DTOs;
 using POSSystem.Application.Product.Interfaces;
 using POSSystem.Domain;
@@ -231,7 +232,21 @@ public class ProductRepository : IProductRepository
             .Select(p => new { p.Id, p.CostPrice })
             .ToListAsync();
 
-        return rows.ToDictionary(p => p.Id, p => p.CostPrice);
+        // Average cost from the stock ledger; the price on the product only until something is bought.
+        var movements = (await _context.StockLedgerEntries
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(e => ids.Contains(e.ProductId)
+                            && e.BusinessId == businessId
+                            && e.BranchId == branchId
+                            && !e.IsDeleted)
+                .OrderBy(e => e.Id)
+                .Select(e => new { e.ProductId, e.Type, e.QuantityInBaseUnit, e.TotalAmount })
+                .ToListAsync())
+            .ToLookup(e => e.ProductId,
+                e => new StockValuation.Movement(e.Type, e.QuantityInBaseUnit, e.TotalAmount));
+
+        return rows.ToDictionary(p => p.Id, p => StockValuation.UnitCost(movements[p.Id], p.CostPrice));
     }
 
     public async Task AddAsync(ProductEntity product)

@@ -37,6 +37,8 @@ public static class ApiPermissionMapper
         ["stock-adjustment"] = PermissionModules.StockAdjustment,
         ["Stock"] = PermissionModules.Stock,
         ["Sales"] = PermissionModules.Sales,
+        ["sale-returns"] = PermissionModules.Sales,
+        ["purchase-returns"] = PermissionModules.Purchase,
         ["Customers"] = PermissionModules.Customers,
         ["Expenses"] = PermissionModules.Expenses,
         ["expense-categories"] = PermissionModules.ExpenseCategories,

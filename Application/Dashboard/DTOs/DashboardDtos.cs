@@ -82,6 +82,10 @@ public class DashboardKpiDto
     public int TodayInvoices { get; set; }
     public decimal MonthlySales { get; set; }
     public int MonthlyInvoices { get; set; }
+    /// <summary>Sale returns already taken off <see cref="TodaySales"/>.</summary>
+    public decimal TodayReturns { get; set; }
+    /// <summary>Sale returns already taken off <see cref="MonthlySales"/>.</summary>
+    public decimal MonthlyReturns { get; set; }
     public decimal GrossProfit { get; set; }
     public decimal NetProfit { get; set; }
     public decimal StockValue { get; set; }

@@ -80,7 +80,7 @@ const ReceiptPrintModal: React.FC<ReceiptPrintModalProps> = ({
                 A4
               </button>
             </div>
-            <button
+            <button title="Close"
               type="button"
               onClick={onClose}
               className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 text-xl"

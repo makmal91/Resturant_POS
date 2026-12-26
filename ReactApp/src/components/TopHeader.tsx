@@ -48,7 +48,7 @@ const TopHeader: React.FC<TopHeaderProps> = ({ onMenuClick }) => {
   return (
     <header className="bg-white shadow-sm border-b border-gray-200 px-3 py-3 sm:px-6 sm:py-4">
       <div className="flex items-center justify-between gap-2 sm:gap-4">
-        <button
+        <button title="Open menu"
           type="button"
           onClick={onMenuClick}
           className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50 lg:hidden"

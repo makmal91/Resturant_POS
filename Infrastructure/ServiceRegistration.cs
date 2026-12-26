@@ -153,6 +153,7 @@ public static class ServiceRegistration
 
         // Reports
         services.AddScoped<IReportRepository, ReportRepository>();
+        services.AddScoped<POSSystem.Application.Returns.IReturnRepository, ReturnRepository>();
 
         // Centralized code generation
         services.AddScoped<ICodeGeneratorService, CodeGeneratorService>();

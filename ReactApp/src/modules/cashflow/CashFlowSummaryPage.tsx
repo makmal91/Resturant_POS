@@ -164,13 +164,13 @@ export default function CashFlowSummaryPage() {
 
       {/* Month navigation */}
       <div className="flex items-center gap-4">
-        <button onClick={prevMonth} className="p-2 rounded-lg border border-gray-200 hover:bg-gray-50 text-gray-600 text-lg transition-colors">
+        <button title="Previous month" aria-label="Previous month" onClick={prevMonth} className="p-2 rounded-lg border border-gray-200 hover:bg-gray-50 text-gray-600 text-lg transition-colors">
           ‹
         </button>
         <span className="text-lg font-semibold text-gray-700 min-w-[140px] text-center">
           {MONTHS[month - 1]} {year}
         </span>
-        <button
+        <button title="Next month" aria-label="Next month"
           onClick={nextMonth}
           disabled={year === now.getFullYear() && month === now.getMonth() + 1}
           className="p-2 rounded-lg border border-gray-200 hover:bg-gray-50 text-gray-600 text-lg disabled:opacity-40 transition-colors"

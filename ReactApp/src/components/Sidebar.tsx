@@ -15,6 +15,7 @@ import { useStockTrackingSettings } from '../hooks/useUnitVariantSettings'
 import { sidebarService, type SidebarTreeItem } from '../services/menuService'
 import { APP_NAME } from '../constants/appBranding'
 import MenuIcon from './MenuIcon'
+import { containsRoute, groupReports } from './reportMenu'
 
 // ---------------------------------------------------------------------------
 // Floating submenu panel (collapsed mode hover)
@@ -37,7 +38,7 @@ const FloatingSubmenu: React.FC<FloatingSubmenuProps> = ({
 }) => (
   <div
     style={{ top: topPx, left: 64 }}
-    className="fixed z-50 w-56 bg-gray-900 border border-gray-700/80 rounded-r-xl shadow-2xl overflow-hidden"
+    className="fixed z-50 w-56 max-h-[70vh] overflow-y-auto bg-gray-900 border border-gray-700/80 rounded-r-xl shadow-2xl"
     onMouseEnter={onMouseEnter}
     onMouseLeave={onMouseLeave}
   >
@@ -48,8 +49,16 @@ const FloatingSubmenu: React.FC<FloatingSubmenuProps> = ({
     </div>
 
     {item.children.length > 0
-      ? item.children.map((child) => {
-          if (!child.route) return null
+      ? item.children
+          .flatMap((child) => (child.children.length > 0 ? [child, ...child.children] : [child]))
+          .map((child) => {
+          if (!child.route) {
+            return (
+              <p key={child.id} className="px-4 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-widest text-gray-500">
+                {child.name}
+              </p>
+            )
+          }
           const isActive = currentPath === child.route
           return (
             <Link
@@ -86,6 +95,83 @@ const FloatingSubmenu: React.FC<FloatingSubmenuProps> = ({
   </div>
 )
 
+const ChildLink: React.FC<{ item: SidebarTreeItem; currentPath: string; nested?: boolean }> = ({
+  item,
+  currentPath,
+  nested,
+}) => {
+  if (!item.route) return null
+  const isActive = currentPath === item.route
+  return (
+    <li>
+      <Link
+        to={item.route}
+        className={`
+          group flex items-center gap-3 ${nested ? 'pl-12' : 'pl-8'} pr-3 py-2 mx-2 rounded-lg text-[13px]
+          transition-colors duration-150
+          ${isActive
+            ? 'bg-blue-600 text-white'
+            : 'text-gray-400 hover:bg-gray-800 hover:text-white'}
+        `}
+      >
+        <MenuIcon
+          icon={item.icon}
+          name={item.name}
+          className={`w-4 h-4 flex-shrink-0 ${isActive ? 'text-white' : 'text-gray-500 group-hover:text-gray-300'}`}
+        />
+        <span className="truncate">{item.name}</span>
+      </Link>
+    </li>
+  )
+}
+
+/** A second level inside a group, e.g. Reports > Accounts Reports. */
+const SubGroup: React.FC<{ item: SidebarTreeItem; currentPath: string }> = ({ item, currentPath }) => {
+  const isActive = containsRoute(item, currentPath)
+  const [open, setOpen] = useState(isActive)
+
+  useEffect(() => {
+    if (isActive) setOpen(true)
+  }, [isActive])
+
+  return (
+    <li>
+      {/* Same row as the other menu entries, with a chevron like the top-level groups. */}
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className={`group flex w-[calc(100%-1rem)] items-center gap-3 pl-8 pr-3 py-2 mx-2 rounded-lg text-[13px]
+          transition-colors duration-150
+          ${isActive ? 'text-blue-400' : 'text-gray-400 hover:bg-gray-800 hover:text-white'}`}
+      >
+        <MenuIcon
+          icon={item.icon}
+          name={item.name}
+          className={`w-4 h-4 flex-shrink-0 ${isActive ? 'text-blue-400' : 'text-gray-500 group-hover:text-gray-300'}`}
+        />
+        <span className="flex-1 truncate text-left">{item.name}</span>
+        <svg
+          className={`w-3.5 h-3.5 flex-shrink-0 text-gray-500 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth={2}
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+      {open && (
+        <ul>
+          {item.children.map((child) => (
+            <ChildLink key={child.id} item={child} currentPath={currentPath} nested />
+          ))}
+        </ul>
+      )}
+    </li>
+  )
+}
+
 // ---------------------------------------------------------------------------
 // Accordion menu group (expanded mode)
 // ---------------------------------------------------------------------------
@@ -100,7 +186,7 @@ const AccordionGroup: React.FC<AccordionGroupProps> = ({ item, currentPath }) =>
   const isDirectLink = !hasChildren && Boolean(item.route)
 
   const isChildActive = useMemo(
-    () => item.children.some((c) => c.route === currentPath),
+    () => item.children.some((c) => containsRoute(c, currentPath)),
     [item.children, currentPath]
   )
   const isSelfActive = Boolean(item.route) && item.route === currentPath
@@ -175,34 +261,17 @@ const AccordionGroup: React.FC<AccordionGroupProps> = ({ item, currentPath }) =>
       {/* Children — animated slide */}
       <div
         className="overflow-hidden transition-all duration-200 ease-in-out"
-        style={{ maxHeight: open ? `${item.children.length * 44}px` : '0px' }}
+        // Room for every row, including the rows of opened sub-groups.
+        style={{ maxHeight: open ? `${item.children.reduce((n, c) => n + 1 + c.children.length, 0) * 44}px` : '0px' }}
       >
         <ul className="pt-0.5 pb-1">
-              {item.children.map((child) => {
-                if (!child.route) return null
-                const isActive = currentPath === child.route
-                return (
-                  <li key={child.id}>
-                    <Link
-                      to={child.route}
-                      className={`
-                        group flex items-center gap-3 pl-8 pr-3 py-2 mx-2 rounded-lg text-[13px]
-                        transition-colors duration-150
-                        ${isActive
-                          ? 'bg-blue-600 text-white'
-                          : 'text-gray-400 hover:bg-gray-800 hover:text-white'}
-                      `}
-                    >
-                      <MenuIcon
-                        icon={child.icon}
-                        name={child.name}
-                        className={`w-4 h-4 flex-shrink-0 ${isActive ? 'text-white' : 'text-gray-500 group-hover:text-gray-300'}`}
-                      />
-                      <span className="truncate">{child.name}</span>
-                    </Link>
-                  </li>
+              {item.children.map((child) =>
+                child.children.length > 0 ? (
+                  <SubGroup key={child.id} item={child} currentPath={currentPath} />
+                ) : (
+                  <ChildLink key={child.id} item={child} currentPath={currentPath} />
                 )
-              })}
+              )}
         </ul>
       </div>
     </li>
@@ -360,7 +429,7 @@ const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onMobileClose }) 
         })
         .filter((item): item is SidebarTreeItem => item !== null)
 
-    return filterItems(sidebarTree)
+    return groupReports(filterItems(sidebarTree))
   }, [sidebarTree, stockFeatureEnabled, posMode.enableTableManagement, posMode.enableKitchenOrder])
 
   const activeSubmenuItem = useMemo(
@@ -410,7 +479,7 @@ const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onMobileClose }) 
             </div>
           )}
 
-          <button
+          <button title="Close menu"
             type="button"
             onClick={onMobileClose}
             className="ml-auto flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-800 hover:text-white lg:hidden"
@@ -420,7 +489,7 @@ const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onMobileClose }) 
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
-          <button
+          <button title={collapsed ? 'Expand' : 'Collapse'}
             onClick={() => setCollapsed((c) => !c)}
             className={`
               hidden lg:flex
@@ -461,7 +530,7 @@ const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onMobileClose }) 
             <ul className="space-y-0.5 px-2">
               {filteredSidebarTree.map((item) => {
                 const isActive =
-                  item.children.some((c) => c.route === location.pathname) ||
+                  item.children.some((c) => containsRoute(c, location.pathname)) ||
                   item.route === location.pathname
 
                 const cls = `

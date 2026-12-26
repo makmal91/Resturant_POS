@@ -457,7 +457,7 @@ const PackingPage: React.FC = () => {
                   {isViewing ? 'Details of this packing' : 'Choose what to pack and how many'}
                 </p>
               </div>
-              <button
+              <button title="Close panel"
                 type="button"
                 onClick={closeDrawer}
                 className="rounded-lg p-2 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600"
@@ -682,7 +682,7 @@ const PackingPage: React.FC = () => {
                                       </option>
                                     ))}
                                   </select>
-                                  <button
+                                  <button title="Remove material"
                                     type="button"
                                     onClick={() => setLines((prev) => prev.filter((_, i) => i !== index))}
                                     className="rounded-lg border border-red-200 py-2 text-sm text-red-600 sm:col-span-1"

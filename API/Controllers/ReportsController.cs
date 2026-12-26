@@ -1,3 +1,4 @@
+using POSSystem.Application.Dashboard;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -371,8 +372,20 @@ public class ReportsController : ControllerBase
         // Materialize then group in memory — nested GroupBy aggregates are unreliable in EF Core.
         var ledgerRows = await ledgerQuery
             .Where(e => e.Date < BusinessTime.StartUtc(to))
-            .Select(e => new { e.ProductId, e.QuantityInBaseUnit, e.TotalAmount })
+            .Select(e => new { e.ProductId, e.QuantityInBaseUnit })
             .ToListAsync();
+
+        // Cost is averaged over every warehouse, whatever the warehouse filter.
+        var costQuery = _db.StockLedgerEntries.AsNoTracking()
+            .Where(e => e.BusinessId == biz && !e.IsDeleted && e.Date < BusinessTime.StartUtc(to));
+        if (branch > 0)
+            costQuery = costQuery.Where(e => e.BranchId == branch);
+        var movements = (await costQuery
+                .OrderBy(e => e.Id)
+                .Select(e => new { e.ProductId, e.Type, e.QuantityInBaseUnit, e.TotalAmount })
+                .ToListAsync())
+            .ToLookup(e => e.ProductId,
+                e => new StockValuation.Movement(e.Type, e.QuantityInBaseUnit, e.TotalAmount));
 
         var balances = ledgerRows
             .GroupBy(e => e.ProductId)
@@ -380,8 +393,6 @@ public class ReportsController : ControllerBase
             {
                 ProductId      = g.Key,
                 ClosingBalance = g.Sum(e => e.QuantityInBaseUnit),
-                // Value of what is on hand: stock-in amounts minus stock-out amounts (same rule the dashboard uses).
-                StockValue     = g.Sum(e => e.QuantityInBaseUnit >= 0 ? e.TotalAmount : -e.TotalAmount),
             })
             .Where(b => b.ClosingBalance != 0)
             .ToList();
@@ -398,7 +409,7 @@ public class ReportsController : ControllerBase
                 .ToListAsync();
             balances.AddRange(zeroProducts
                 .Where(id => !withBalance.Contains(id))
-                .Select(id => new { ProductId = id, ClosingBalance = 0m, StockValue = 0m }));
+                .Select(id => new { ProductId = id, ClosingBalance = 0m }));
         }
 
         var productIds = balances.Select(b => b.ProductId).ToList();
@@ -406,7 +417,7 @@ public class ReportsController : ControllerBase
         var productRows = productIds.Count > 0
             ? await _db.Products.AsNoTracking()
                 .Where(p => productIds.Contains(p.Id))
-                .Select(p => new { p.Id, p.ProductName, p.ProductCode, CategoryName = p.Category.Name, p.EnableLowStockAlert, p.LowStockAlertLevel, p.BaseUnitId })
+                .Select(p => new { p.Id, p.ProductName, p.ProductCode, CategoryName = p.Category.Name, p.EnableLowStockAlert, p.LowStockAlertLevel, p.BaseUnitId, p.CostPrice })
                 .ToListAsync()
             : [];
 
@@ -434,7 +445,9 @@ public class ReportsController : ControllerBase
                 productCode          = product?.ProductCode ?? string.Empty,
                 categoryName         = product?.CategoryName ?? string.Empty,
                 closingBalance       = b.ClosingBalance,
-                stockValue           = b.ClosingBalance > 0 ? Math.Round(b.StockValue, 2) : 0m,
+                stockValue           = Math.Round(StockValuation.Value(
+                    b.ClosingBalance,
+                    StockValuation.UnitCost(movements[b.ProductId], product?.CostPrice ?? 0m)), 2),
                 baseUnitName         = baseUnit?.UnitName ?? string.Empty,
                 baseUnitId           = product?.BaseUnitId ?? baseUnit?.Id,
                 hasMultipleUnits     = (units?.Count ?? 0) > 1,

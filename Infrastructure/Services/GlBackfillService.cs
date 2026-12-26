@@ -109,7 +109,7 @@ public class GlBackfillService
         foreach (var payment in payments)
         {
             // POS at-sale tender is already booked by the sale journal; never post a receipt for it.
-            if (payment.Category == InvoicePaymentCategory.PosSale)
+            if (payment.Category is InvoicePaymentCategory.PosSale or InvoicePaymentCategory.ReturnCredit)
                 continue;
 
             var type = payment.Module == InvoicePaymentModule.Sale

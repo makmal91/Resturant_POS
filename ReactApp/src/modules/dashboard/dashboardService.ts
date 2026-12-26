@@ -9,6 +9,8 @@ export interface DashboardKpiDto {
   todayInvoices: number;
   monthlySales: number;
   monthlyInvoices: number;
+  todayReturns: number;
+  monthlyReturns: number;
   grossProfit: number;
   netProfit: number;
   stockValue: number;

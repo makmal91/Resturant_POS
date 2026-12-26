@@ -27,7 +27,9 @@ public enum InvoicePaymentCategory
     Adjustment = 3,
     // Cash/card tendered at POS sale time. The cash leg is already booked by the
     // sale journal (PostSaleAsync), so these payments must NOT create a GL receipt.
-    PosSale = 4
+    PosSale = 4,
+    // Value of returned goods taken off an invoice balance. No money moves; the return journal books it.
+    ReturnCredit = 5
 }
 
 public class InvoicePayment : BaseEntity

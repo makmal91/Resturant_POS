@@ -123,6 +123,7 @@ public static class ServiceRegistration
 
         // Register POS sales service
         services.AddScoped<ISalesService, SalesService>();
+        services.AddScoped<POSSystem.Application.Returns.IReturnService, POSSystem.Application.Returns.ReturnService>();
 
         // Register customer service
         services.AddScoped<ICustomerService, CustomerService>();

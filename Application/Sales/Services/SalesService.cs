@@ -41,6 +41,7 @@ public class SalesService : ISalesService
     private readonly IProductRecipeRuntimeService _recipeRuntime;
     private readonly IModuleSettingService _moduleSettings;
     private readonly ICustomerRepository _customerRepository;
+    private readonly POSSystem.Application.Returns.IReturnRepository _returnRepository;
 
     public SalesService(
         ISalesRepository salesRepository,
@@ -59,7 +60,8 @@ public class SalesService : ISalesService
         ITableManagementService tableManagementService,
         IProductRecipeRuntimeService recipeRuntime,
         IModuleSettingService moduleSettings,
-        ICustomerRepository customerRepository)
+        ICustomerRepository customerRepository,
+        POSSystem.Application.Returns.IReturnRepository returnRepository)
     {
         _salesRepository = salesRepository;
         _stockLedgerRepository = stockLedgerRepository;
@@ -78,6 +80,7 @@ public class SalesService : ISalesService
         _recipeRuntime = recipeRuntime;
         _moduleSettings = moduleSettings;
         _customerRepository = customerRepository;
+        _returnRepository = returnRepository;
     }
 
     private async Task<(bool Enabled, bool Inclusive)> GetTaxConfigAsync(int branchId)
@@ -1025,6 +1028,12 @@ public class SalesService : ISalesService
         }
     }
 
+    private async Task EnsureNoReturnsAsync(int invoiceId, int businessId, int branchId)
+    {
+        if (await _returnRepository.HasReturnsAsync(ReturnType.Sale, invoiceId, businessId, branchId))
+            throw new InvalidOperationException("Items from this invoice have been returned, so it can no longer be edited or voided.");
+    }
+
     private static void ValidateDiscountInput(List<CreateSaleInvoiceItemDto> items, decimal billDiscount)
     {
         if (billDiscount < 0 || items.Any(i => i.DiscountAmount < 0 || i.DiscountPercent < 0))
@@ -1216,6 +1225,8 @@ public class SalesService : ISalesService
                 throw new InvalidOperationException(
                     $"Only completed invoices can be voided. Current status: {invoice.Status}.");
 
+            await EnsureNoReturnsAsync(id, dto.BusinessId, dto.BranchId);
+
             await _accountingIntegration.ReverseTransactionAsync(
                 id, GlTransactionType.Sale, $"Void — {invoice.InvoiceNo}");
 
@@ -1325,6 +1336,7 @@ public class SalesService : ISalesService
 
             var invoice = await _salesRepository.GetByIdAsync(id, dto.BusinessId, dto.BranchId)
                 ?? throw new InvalidOperationException("Invoice not found.");
+            await EnsureNoReturnsAsync(id, dto.BusinessId, dto.BranchId);
 
             if (invoice.Status != SaleInvoiceStatus.Completed)
                 throw new InvalidOperationException(

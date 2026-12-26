@@ -543,6 +543,7 @@ public static class PermissionModuleSeeder
         // Purchase Management
         new("Purchases", PermissionModules.Purchase, "Purchase Management", 1, "/purchase", "Pu"),
         new("Suppliers", PermissionModules.Suppliers, "Purchase Management", 2, "/suppliers", "Su"),
+        new("Purchase Returns", "Purchase.Returns", "Purchase Management", 3, "/purchase-returns", "Pu"),
 
         // Sales Management
         new("POS", PermissionModules.PosBilling, "Sales Management", 1, "/pos", "POS"),
@@ -551,6 +552,7 @@ public static class PermissionModuleSeeder
         new("Sales", PermissionModules.Orders, "Sales Management", 4, "/orders", "S"),
         new("Customers", PermissionModules.Customers, "Sales Management", 5, "/customers", "Cu"),
         new("Invoices", PermissionModules.Sales, "Sales Management", 6, "/sales-invoices", "I"),
+        new("Sale Returns", "Sales.Returns", "Sales Management", 7, "/sale-returns", "I"),
 
         // Finance
         new("Expenses", PermissionModules.Expenses, "Finance", 1, "/finance/expenses", "Exp"),

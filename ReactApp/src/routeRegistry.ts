@@ -36,6 +36,7 @@ import StockAdjustmentPage from './modules/stock-adjustment/StockAdjustmentPage'
 import StockAdjustmentReportPage from './modules/stock-adjustment/StockAdjustmentReportPage';
 import StockLedgerPage from './modules/stock/StockLedgerPage';
 import SaleInvoicesPage from './modules/sales/SaleInvoicesPage';
+import { PurchaseReturnsPage, SaleReturnsPage } from './modules/returns/ReturnsPage';
 import CashFlowDashboardPage from './modules/cashflow/CashFlowDashboardPage';
 import CashLedgerPage from './modules/cashflow/CashLedgerPage';
 import CashFlowSummaryPage from './modules/cashflow/CashFlowSummaryPage';
@@ -110,6 +111,8 @@ export const routeRegistry: RouteDefinition[] = [
   { path: '/inventory', label: 'Inventory', component: InventoryList, module: 'Inventory' },
   { path: '/warehouses', label: 'Warehouses', component: WarehousePage, module: 'Warehouses', feature: 'product.stock.enable' },
   { path: '/purchase', label: 'Purchase', component: PurchasePage, module: 'Purchase' },
+  { path: '/sale-returns', label: 'Sale Return', component: SaleReturnsPage, module: 'Sales' },
+  { path: '/purchase-returns', label: 'Purchase Return', component: PurchaseReturnsPage, module: 'Purchase' },
   { path: '/opening-stock', label: 'Opening Stock', component: OpeningStockPage, module: 'Opening Stock', feature: 'product.stock.enable' },
   { path: '/stock-transfer', label: 'Stock Transfer', component: StockTransferPage, module: 'Stock Transfer', feature: 'product.stock.enable' },
   { path: '/stock-adjustment', label: 'Stock Adjustment', component: StockAdjustmentPage, module: 'Stock Adjustment', feature: 'product.stock.enable' },

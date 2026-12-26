@@ -114,7 +114,7 @@ const GroupCard: React.FC<GroupCardProps> = ({
   return (
     <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
       <div className="flex items-center gap-3 px-4 py-3 bg-gradient-to-r from-slate-50 to-white border-b border-gray-100">
-        <button
+        <button title="Expand or collapse" aria-label="Expand or collapse"
           type="button"
           onClick={onToggleExpand}
           className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-gray-100 text-gray-500"

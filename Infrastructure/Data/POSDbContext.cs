@@ -72,6 +72,8 @@ public class POSDbContext : DbContext
     public DbSet<StockAdjustment> StockAdjustments { get; set; } = null!;
     public DbSet<StockAdjustmentLine> StockAdjustmentLines { get; set; } = null!;
     public DbSet<PurchaseItem> PurchaseItems { get; set; } = null!;
+    public DbSet<ReturnNote> ReturnNotes { get; set; } = null!;
+    public DbSet<ReturnNoteItem> ReturnNoteItems { get; set; } = null!;
     public DbSet<StockLedger> StockLedgerEntries { get; set; } = null!;
     public DbSet<LowStockAlert> LowStockAlerts { get; set; } = null!;
     public DbSet<KitchenSection> KitchenSections { get; set; } = null!;
@@ -118,6 +120,8 @@ public class POSDbContext : DbContext
 
         // Apply all entity configurations
         modelBuilder.ApplyConfiguration(new TaxRateConfiguration());
+        modelBuilder.ApplyConfiguration(new ReturnNoteConfiguration());
+        modelBuilder.ApplyConfiguration(new ReturnNoteItemConfiguration());
         modelBuilder.ApplyConfiguration(new BusinessConfiguration());
         modelBuilder.ApplyConfiguration(new CountryConfiguration());
         modelBuilder.ApplyConfiguration(new CityConfiguration());

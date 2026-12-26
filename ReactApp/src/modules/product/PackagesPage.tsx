@@ -451,7 +451,7 @@ const PackagesPage: React.FC = () => {
                 </h2>
                 <p className="mt-0.5 text-sm text-gray-500">Fill in the details below</p>
               </div>
-              <button
+              <button title="Close panel"
                 type="button"
                 onClick={closeDrawer}
                 className="rounded-lg p-2 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600"
@@ -636,7 +636,7 @@ const PackagesPage: React.FC = () => {
                                   </option>
                                 ))}
                               </select>
-                              <button
+                              <button title="Remove line"
                                 type="button"
                                 onClick={() => setLines((prev) => prev.filter((_, i) => i !== index))}
                                 className="rounded-lg border border-red-200 py-2 text-sm text-red-600 sm:col-span-1"

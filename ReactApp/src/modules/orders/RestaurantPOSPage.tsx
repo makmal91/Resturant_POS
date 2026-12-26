@@ -819,7 +819,7 @@ const RestaurantPOSPage: React.FC = () => {
         {infoMessage && (
           <div className="flex-shrink-0 mx-4 mt-3 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-2 text-sm text-emerald-800 flex items-start justify-between gap-2">
             <span>{infoMessage}</span>
-            <button type="button" onClick={() => setInfoMessage('')} className="text-emerald-500 hover:text-emerald-700">×</button>
+            <button title="Dismiss" aria-label="Dismiss" type="button" onClick={() => setInfoMessage('')} className="text-emerald-500 hover:text-emerald-700">×</button>
           </div>
         )}
 
@@ -956,7 +956,7 @@ const RestaurantPOSPage: React.FC = () => {
                 <h2 className="text-base font-semibold text-gray-900">Held Orders</h2>
                 <p className="text-xs text-gray-500">{localHeldOrders.length} saved locally</p>
               </div>
-              <button
+              <button title="Close" aria-label="Close"
                 type="button"
                 onClick={() => setShowHeld(false)}
                 className="w-8 h-8 rounded-lg text-gray-500 hover:bg-gray-50"

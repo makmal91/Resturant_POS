@@ -227,7 +227,7 @@ const POS: React.FC = () => {
                       <div key={item.id} className="bg-white rounded-lg p-3 border border-gray-200">
                         <div className="flex justify-between items-start mb-2">
                           <h4 className="font-semibold text-sm text-gray-900 flex-1">{item.name}</h4>
-                          <button
+                          <button title="Remove item" aria-label="Remove item"
                             onClick={() => removeFromCart(item.id)}
                             className="text-red-600 hover:text-red-800 text-lg"
                           >
@@ -237,14 +237,14 @@ const POS: React.FC = () => {
                         <p className="text-xs text-gray-600 mb-2">${item.price.toFixed(2)}</p>
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-1">
-                            <button
+                            <button title="Decrease quantity" aria-label="Decrease quantity"
                               onClick={() => handleUpdateQuantity(item.id, item.quantity - 1)}
                               className="bg-gray-300 text-gray-700 w-6 h-6 rounded text-xs font-bold hover:bg-gray-400"
                             >
                               −
                             </button>
                             <span className="w-8 text-center font-semibold text-sm">{item.quantity}</span>
-                            <button
+                            <button title="Increase quantity" aria-label="Increase quantity"
                               onClick={() => handleUpdateQuantity(item.id, item.quantity + 1)}
                               className="bg-gray-300 text-gray-700 w-6 h-6 rounded text-xs font-bold hover:bg-gray-400"
                             >
@@ -309,7 +309,7 @@ const POS: React.FC = () => {
             <div className="bg-white rounded-lg shadow-xl max-w-md w-full">
               <div className="px-6 py-4 border-b border-gray-200 flex justify-between items-center">
                 <h2 className="text-xl font-semibold text-gray-900">{selectedItem.name}</h2>
-                <button
+                <button title="Close" aria-label="Close"
                   onClick={closeItemModal}
                   className="text-gray-400 hover:text-gray-600"
                 >
@@ -381,7 +381,7 @@ const POS: React.FC = () => {
                 <div>
                   <label className="block text-sm font-semibold text-gray-900 mb-2">Quantity</label>
                   <div className="flex items-center gap-2">
-                    <button
+                    <button title="Decrease quantity" aria-label="Decrease quantity"
                       onClick={() => setQuantity(Math.max(1, quantity - 1))}
                       className="bg-gray-200 text-gray-700 w-8 h-8 rounded font-bold hover:bg-gray-300"
                     >
@@ -394,7 +394,7 @@ const POS: React.FC = () => {
                       onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 1))}
                       className="w-16 text-center border border-gray-300 rounded py-2"
                     />
-                    <button
+                    <button title="Increase quantity" aria-label="Increase quantity"
                       onClick={() => setQuantity(quantity + 1)}
                       className="bg-gray-200 text-gray-700 w-8 h-8 rounded font-bold hover:bg-gray-300"
                     >

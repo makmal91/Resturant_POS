@@ -433,6 +433,10 @@ public static class TenantSeedDatabaseInitializer
         }
     }
 
+    /// <summary>
+    /// Gives a seed admin the default password only when it has no usable one (empty or a placeholder).
+    /// A password somebody set is never replaced: seeding also runs on every restart of a live server.
+    /// </summary>
     private static async Task EnsureAdminPasswordAsync(POSDbContext context, ILogger logger)
     {
         try
@@ -448,7 +452,8 @@ public static class TenantSeedDatabaseInitializer
                 if (admin is null)
                     continue;
 
-                if (BCrypt.Net.BCrypt.Verify(SeedDefaults.AdminPassword, admin.PasswordHash))
+                // Every BCrypt hash is 60 characters starting with "$2".
+                if (admin.PasswordHash is { Length: 60 } && admin.PasswordHash.StartsWith("$2", StringComparison.Ordinal))
                     continue;
 
                 await context.Database.ExecuteSqlInterpolatedAsync($"""
@@ -456,7 +461,7 @@ public static class TenantSeedDatabaseInitializer
                     WHERE [Id] = {admin.Id};
                     """);
 
-                logger.LogInformation("Updated password for seed user '{Username}'.", username);
+                logger.LogWarning("Seed user '{Username}' had no usable password; the default was set. Change it now.", username);
             }
         }
         catch (Exception ex)

@@ -62,7 +62,7 @@ const LedgerModal: React.FC<LedgerModalProps> = ({ invoiceNo, entries, onClose }
           <h2 className="text-lg font-bold text-gray-800">Stock Ledger History</h2>
           <p className="text-xs text-gray-500">Invoice: {invoiceNo}</p>
         </div>
-        <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-gray-100 text-gray-500 text-xl transition">×</button>
+        <button title="Close" aria-label="Close" onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-gray-100 text-gray-500 text-xl transition">×</button>
       </div>
 
       <div className="overflow-y-auto flex-1 p-5">

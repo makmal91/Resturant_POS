@@ -89,7 +89,7 @@ const StockUnitBreakdownModal: React.FC<StockUnitBreakdownModalProps> = ({
             </h2>
             <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">{productName}</p>
           </div>
-          <button
+          <button title="Close"
             type="button"
             onClick={onClose}
             className="rounded-lg p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800"

@@ -23,6 +23,8 @@ public static class PermissionModuleResolver
         ["Orders"] = PermissionModules.Orders,
         ["Sales"] = PermissionModules.Sales,
         ["Purchases"] = PermissionModules.Purchase,
+        ["Purchase.Returns"] = PermissionModules.Purchase,
+        ["Sales.Returns"] = PermissionModules.Sales,
         ["Invoices"] = PermissionModules.Sales,
         ["User Roles"] = PermissionModules.Roles,
         ["expensecategories"] = PermissionModules.ExpenseCategories,

@@ -256,7 +256,7 @@ const BarcodeLinkDialog: React.FC<BarcodeLinkDialogProps> = ({
               to an existing product or create a new one.
             </p>
           </div>
-          <button
+          <button title="Close"
             type="button"
             onClick={onClose}
             className="-mr-1 shrink-0 rounded-md p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-600"

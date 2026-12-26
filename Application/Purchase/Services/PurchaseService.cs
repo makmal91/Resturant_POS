@@ -30,6 +30,7 @@ public class PurchaseService : IPurchaseService
     private readonly IAccountingIntegrationService _accountingIntegration;
     private readonly IModuleSettingService _moduleSettings;
     private readonly IMedicalBatchService _medicalBatchService;
+    private readonly POSSystem.Application.Returns.IReturnRepository _returnRepository;
 
     public PurchaseService(
         IPurchaseRepository purchaseRepository,
@@ -41,8 +42,10 @@ public class PurchaseService : IPurchaseService
         IFeaturePermissionService featurePermission,
         IAccountingIntegrationService accountingIntegration,
         IModuleSettingService moduleSettings,
-        IMedicalBatchService medicalBatchService)
+        IMedicalBatchService medicalBatchService,
+        POSSystem.Application.Returns.IReturnRepository returnRepository)
     {
+        _returnRepository = returnRepository;
         _purchaseRepository = purchaseRepository;
         _productRepository = productRepository;
         _stockLedgerRepository = stockLedgerRepository;
@@ -133,6 +136,7 @@ public class PurchaseService : IPurchaseService
             if (await _purchaseRepository.InvoiceExistsAsync(dto.InvoiceNo, dto.BusinessId, dto.BranchId, id))
                 throw new InvalidOperationException($"Invoice number '{dto.InvoiceNo}' already exists.");
 
+            await EnsureNoReturnsAsync(id, dto.BusinessId, dto.BranchId);
             wasPosted = entity.Status == PurchaseStatus.Posted;
 
             if (wasPosted)
@@ -307,6 +311,12 @@ public class PurchaseService : IPurchaseService
 
         entity.IsDeleted = true;
         await _purchaseRepository.SaveChangesAsync();
+    }
+
+    private async Task EnsureNoReturnsAsync(int purchaseId, int businessId, int branchId)
+    {
+        if (await _returnRepository.HasReturnsAsync(ReturnType.Purchase, purchaseId, businessId, branchId))
+            throw new InvalidOperationException("Items from this purchase have been returned, so it can no longer be edited or voided.");
     }
 
     private static void ValidatePurchaseDto(int branchId, int supplierId, int warehouseId, List<CreatePurchaseItemDto> items)
@@ -557,6 +567,8 @@ public class PurchaseService : IPurchaseService
             if (entity.Status != PurchaseStatus.Posted)
                 throw new InvalidOperationException(
                     $"Only posted purchases can be voided. Current status: {entity.Status}.");
+
+            await EnsureNoReturnsAsync(id, dto.BusinessId, dto.BranchId);
 
             await _accountingIntegration.ReverseTransactionAsync(
                 id, GlTransactionType.Purchase, $"Void — {entity.InvoiceNo}");

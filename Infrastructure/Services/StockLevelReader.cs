@@ -31,9 +31,17 @@ public sealed class StockLevelReader : IStockLevelReader
                 g.Key.VariantId,
                 g.Key.WarehouseId,
                 Quantity = g.Sum(e => e.QuantityInBaseUnit),
-                StockValue = g.Sum(e => e.QuantityInBaseUnit >= 0 ? e.TotalAmount : -e.TotalAmount),
             })
             .ToListAsync(cancellationToken);
+
+        // Cost is averaged per product across warehouses: a transfer carries no purchase price of its own.
+        var movements = (await ledgerQuery
+                .Where(e => !e.IsDeleted)
+                .OrderBy(e => e.Id)
+                .Select(e => new { e.ProductId, e.Type, e.QuantityInBaseUnit, e.TotalAmount })
+                .ToListAsync(cancellationToken))
+            .ToLookup(e => e.ProductId,
+                e => new StockValuation.Movement(e.Type, e.QuantityInBaseUnit, e.TotalAmount));
 
         var productIds   = balances.Select(b => b.ProductId).Distinct().ToList();
         var variantIds   = balances.Where(b => b.VariantId.HasValue).Select(b => b.VariantId!.Value).Distinct().ToList();
@@ -71,9 +79,8 @@ public sealed class StockLevelReader : IStockLevelReader
             warehouseMap.TryGetValue(b.WarehouseId, out var whName);
 
             var costPrice = variant?.CostPriceOverride ?? product?.CostPrice ?? 0m;
-            var stockValue = b.Quantity > 0
-                ? (b.StockValue > 0 ? b.StockValue : b.Quantity * costPrice)
-                : 0m;
+            var stockValue = StockValuation.Value(
+                b.Quantity, StockValuation.UnitCost(movements[b.ProductId], costPrice));
 
             return new StockAlertItemDto
             {

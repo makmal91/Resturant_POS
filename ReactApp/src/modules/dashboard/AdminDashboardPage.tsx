@@ -44,6 +44,23 @@ const formatDateTime = (value: string) => {
 
 const REFRESH_MS = 60_000;
 
+/** Under a sales card: when something came back, show what was sold and what was returned. */
+const salesBreakdown = (net: number, returns: number, invoices: number) => (
+  <>
+    {returns > 0 && (
+      <span className="mb-1 block text-sm">
+        <span className="flex justify-between gap-2 text-gray-600">
+          Sales <b className="font-semibold">{fmt(net + returns)}</b>
+        </span>
+        <span className="flex justify-between gap-2 text-red-600">
+          Returns <b className="font-semibold">−{fmt(returns)}</b>
+        </span>
+      </span>
+    )}
+    {invoices} invoices
+  </>
+);
+
 // ─── Sub-components ─────────────────────────────────────────────────────────────
 
 function KpiCard({
@@ -55,7 +72,7 @@ function KpiCard({
 }: {
   label: string;
   value: string;
-  sub?: string;
+  sub?: React.ReactNode;
   iconKey: MenuIconKey;
   accent?: string;
 }) {
@@ -388,7 +405,7 @@ export default function AdminDashboardPage() {
                 <KpiCard
                   label="Sales"
                   value={fmt(kpis.monthlySales)}
-                  sub={`${kpis.monthlyInvoices} invoices`}
+                  sub={salesBreakdown(kpis.monthlySales, kpis.monthlyReturns, kpis.monthlyInvoices)}
                   iconKey="reports"
                   accent="text-blue-700"
                 />
@@ -412,7 +429,7 @@ export default function AdminDashboardPage() {
                 <KpiCard
                   label="Today's Sales"
                   value={fmt(kpis.todaySales)}
-                  sub={`${kpis.todayInvoices} invoices`}
+                  sub={salesBreakdown(kpis.todaySales, kpis.todayReturns, kpis.todayInvoices)}
                   iconKey="sales"
                   accent="text-emerald-700"
                 />

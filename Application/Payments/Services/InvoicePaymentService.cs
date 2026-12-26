@@ -215,6 +215,9 @@ public class PaymentService : IInvoicePaymentService
         if (original.IsReversed)
             throw new InvalidOperationException("This payment has already been reversed.");
 
+        if (original.Category == InvoicePaymentCategory.ReturnCredit)
+            throw new InvalidOperationException("This entry belongs to a return and cannot be changed.");
+
         if (await HasExistingReversalAsync(original.Id, dto.BusinessId, dto.BranchId))
             throw new InvalidOperationException("A reversal entry already exists for this payment.");
 
@@ -434,8 +437,38 @@ public class PaymentService : IInvoicePaymentService
         return plan;
     }
 
+    public async Task RecordReturnCreditAsync(ReturnNote note)
+    {
+        var isSale = note.Type == ReturnType.Sale;
+        await _repository.AddAsync(new InvoicePayment
+        {
+            Module = isSale ? InvoicePaymentModule.Sale : InvoicePaymentModule.Purchase,
+            SaleInvoiceId = isSale ? note.SourceId : null,
+            PurchaseId = isSale ? null : note.SourceId,
+            CustomerId = note.CustomerId,
+            SupplierId = note.SupplierId,
+            PaymentType = PartyPaymentType.Cash,
+            Category = InvoicePaymentCategory.ReturnCredit,
+            Amount = note.CreditAmount,
+            PaymentDate = note.ReturnDate,
+            ReferenceNo = note.ReturnNo.Length > 50 ? note.ReturnNo[..50] : note.ReturnNo,
+            Notes = $"{(isSale ? "Sale" : "Purchase")} return {note.ReturnNo} (no money moved)",
+            BusinessId = note.BusinessId,
+            BranchId = note.BranchId
+        });
+        await _repository.SaveChangesAsync();
+
+        if (isSale)
+            await SyncSaleInvoicePaidCacheAsync(note.SourceId, note.BusinessId, note.BranchId);
+        else
+            await SyncPurchasePaidCacheAsync(note.SourceId, note.BusinessId, note.BranchId);
+    }
+
     private static void EnsurePaymentEditable(InvoicePayment payment)
     {
+        if (payment.Category == InvoicePaymentCategory.ReturnCredit)
+            throw new InvalidOperationException("This entry belongs to a return and cannot be changed.");
+
         if (payment.IsDeleted)
             throw new InvalidOperationException("Payment not found.");
 

@@ -382,9 +382,16 @@ public class StockAdjustmentService : IStockAdjustmentService
                 ? UnitConversionHelper.ToBaseQuantity(Math.Abs(signedUnitQty), conversionFactor) * Math.Sign(signedUnitQty)
                 : signedUnitQty;
 
+            // Stock going out leaves at its average cost; only stock coming in takes a typed price.
             var costPrice = item.CostPrice > 0
                 ? item.CostPrice
                 : ResolveUnitCostPrice(product, unit, variant);
+            if (signedUnitQty < 0)
+            {
+                var averageCosts = await _productRepository.GetCostPricesByIdsAsync(businessId, branchId, new[] { product.Id });
+                if (averageCosts.TryGetValue(product.Id, out var averageCost) && averageCost > 0)
+                    costPrice = Math.Round(averageCost * conversionFactor, 4, MidpointRounding.AwayFromZero);
+            }
 
             var totalCost = Math.Round(Math.Abs(signedUnitQty) * costPrice, 2, MidpointRounding.AwayFromZero);
 

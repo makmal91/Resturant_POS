@@ -52,6 +52,8 @@ public static class NavigationMenuSeeder
         new("Reports", "/reports", "Rp", "Reports", "Operations", 6),
         new("Orders", "/orders", "O", "Orders", "Operations", 7),
         new("Table Management", "/tables", "Tbl", "POS Billing", "Operations", 8),
+        new("Sale Return", "/sale-returns", "I", "Sales", "Operations", 9),
+        new("Purchase Return", "/purchase-returns", "Pu", "Purchase", "Operations", 10),
         new("Expenses", "/finance/expenses", "Exp", "Expenses", "Accounts", 1),
         new("Expense Categories", "/expenses/categories", "expensecategories", "Expense Categories", "Accounts", 2),
         new("Cash Dashboard", "/cashflow", "CF", "Cash Flow", "Accounts", 3),

@@ -386,7 +386,7 @@ namespace POSSystem.Infrastructure.Migrations
                             ClosingTime = new TimeSpan(0, 22, 0, 0, 0),
                             Code = "MAIN",
                             CountryId = 3,
-                            CreatedAt = new DateTime(2026, 12, 25, 18, 0, 46, 481, DateTimeKind.Utc).AddTicks(3351),
+                            CreatedAt = new DateTime(2026, 12, 26, 9, 16, 48, 318, DateTimeKind.Utc).AddTicks(9089),
                             CreatedBy = 1,
                             Email = "info@akhsoft.com",
                             IsActive = true,
@@ -566,7 +566,7 @@ namespace POSSystem.Infrastructure.Migrations
                         {
                             Id = 1,
                             Address = "123 Main Street",
-                            CreatedAt = new DateTime(2026, 12, 25, 18, 0, 46, 481, DateTimeKind.Utc).AddTicks(2916),
+                            CreatedAt = new DateTime(2026, 12, 26, 9, 16, 48, 318, DateTimeKind.Utc).AddTicks(7821),
                             CreatedBy = 1,
                             Currency = "PKR",
                             Email = "info@akhsoft.com",
@@ -4612,6 +4612,204 @@ namespace POSSystem.Infrastructure.Migrations
                     b.ToTable("RegisterSessions", (string)null);
                 });
 
+            modelBuilder.Entity("POSSystem.Domain.ReturnNote", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BranchId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BusinessId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<int>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CreatedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<decimal>("CreditAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int?>("CustomerId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("PartyName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<decimal>("RefundAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("RefundMethod")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("Restocked")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("ReturnDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ReturnNo")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<int>("SourceId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SourceNo")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int?>("SupplierId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("WarehouseId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BranchId")
+                        .HasDatabaseName("idx_returnnotes_branchid");
+
+                    b.HasIndex("BusinessId")
+                        .HasDatabaseName("idx_returnnotes_businessid");
+
+                    b.HasIndex("BusinessId", "BranchId")
+                        .HasDatabaseName("idx_returnnotes_business_branch");
+
+                    b.HasIndex("BusinessId", "BranchId", "ReturnNo")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.HasIndex("BusinessId", "BranchId", "Type", "ReturnDate");
+
+                    b.HasIndex("BusinessId", "BranchId", "Type", "SourceId");
+
+                    b.ToTable("ReturnNotes", (string)null);
+                });
+
+            modelBuilder.Entity("POSSystem.Domain.ReturnNoteItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("BaseQuantity")
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<string>("BatchNo")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("BranchId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BusinessId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<int>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ProductName")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<decimal>("Quantity")
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<int>("ReturnNoteId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SourceItemId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UnitId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UnitName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("VariantId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BranchId")
+                        .HasDatabaseName("idx_returnnoteitems_branchid");
+
+                    b.HasIndex("BusinessId")
+                        .HasDatabaseName("idx_returnnoteitems_businessid");
+
+                    b.HasIndex("ReturnNoteId");
+
+                    b.HasIndex("BusinessId", "BranchId")
+                        .HasDatabaseName("idx_returnnoteitems_business_branch");
+
+                    b.ToTable("ReturnNoteItems", (string)null);
+                });
+
             modelBuilder.Entity("POSSystem.Domain.Role", b =>
                 {
                     b.Property<int>("Id")
@@ -7292,6 +7490,17 @@ namespace POSSystem.Infrastructure.Migrations
                     b.Navigation("PosRegister");
                 });
 
+            modelBuilder.Entity("POSSystem.Domain.ReturnNoteItem", b =>
+                {
+                    b.HasOne("POSSystem.Domain.ReturnNote", "ReturnNote")
+                        .WithMany("Items")
+                        .HasForeignKey("ReturnNoteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ReturnNote");
+                });
+
             modelBuilder.Entity("POSSystem.Domain.RoleFormPermission", b =>
                 {
                     b.HasOne("POSSystem.Domain.ModuleForm", "Form")
@@ -7909,6 +8118,11 @@ namespace POSSystem.Infrastructure.Migrations
                     b.Navigation("Items");
 
                     b.Navigation("Payments");
+                });
+
+            modelBuilder.Entity("POSSystem.Domain.ReturnNote", b =>
+                {
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("POSSystem.Domain.Role", b =>

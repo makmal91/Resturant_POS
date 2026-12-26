@@ -815,7 +815,7 @@ const StockAdjustmentForm: React.FC<StockAdjustmentFormProps> = ({
   const minGridWidth = isViewMode ? '1000px' : '920px';
 
   return (
-    <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-col overflow-y-auto md:overflow-visible">
+    <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-col overflow-y-auto">
       <div className="shrink-0 space-y-4 border-b border-gray-100 px-4 py-4 sm:px-6 md:space-y-5 md:py-5">
         <p className="text-sm text-gray-500">
           Record stock gains or losses. Decreases are saved as negative quantities and converted to base units.
@@ -916,7 +916,7 @@ const StockAdjustmentForm: React.FC<StockAdjustmentFormProps> = ({
         </div>
       </div>
 
-      <div className="flex shrink-0 flex-col px-4 py-4 sm:px-6 md:min-h-0 md:flex-1 md:shrink md:overflow-hidden">
+      <div className="flex shrink-0 flex-col px-4 py-4 sm:px-6 md:flex-1">
         <div className="mb-3 flex shrink-0 items-center justify-between">
           <div>
             <h3 className="text-sm font-semibold text-gray-800">Adjustment Lines</h3>
@@ -954,7 +954,7 @@ const StockAdjustmentForm: React.FC<StockAdjustmentFormProps> = ({
           </div>
         )}
 
-        <div className="flex min-h-[260px] flex-1 flex-col overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm md:min-h-0">
+        <div className="flex min-h-[260px] flex-1 flex-col overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
           <div className={lineTableScrollWrapClass}>
             <div style={{ minWidth: minGridWidth }}>
               <div

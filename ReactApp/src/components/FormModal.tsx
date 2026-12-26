@@ -1811,7 +1811,7 @@ const FormModal: React.FC = () => {
                   : 'Fill in the details below'}
             </p>
           </div>
-          <button
+          <button title="Close panel"
             type="button"
             onClick={closeForm}
             className="rounded-lg p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"

@@ -642,6 +642,8 @@ public class ReportRepository : IReportRepository
         adjustmentByDay ??= await GetStockAdjustmentByDayAsync(filter, from, toExclusive);
         MergeStockAdjustmentsIntoProfitLossRows(rows, adjustmentByDay);
 
+        await SubtractSaleReturnsAsync(rows, filter, from, toExclusive);
+
         // Cash count differences are not Expense records; a shortage adds to expenses, an excess reduces them.
         MergeStockAdjustmentsIntoProfitLossRows(rows, await GetCashAdjustmentByDayAsync(filter, from, toExclusive));
 
@@ -679,6 +681,31 @@ public class ReportRepository : IReportRepository
                 g => (
                     Gain: g.Where(x => x.BaseQuantity > 0).Sum(x => x.TotalCost),
                     Loss: g.Where(x => x.BaseQuantity < 0).Sum(x => x.TotalCost)));
+    }
+
+    private async Task SubtractSaleReturnsAsync(
+        List<ProfitLossRowDto> rows, ReportFilterDto filter, DateTime from, DateTime toExclusive)
+    {
+        var query = _db.ReturnNotes.AsNoTracking()
+            .Where(n => n.BusinessId == filter.BusinessId && !n.IsDeleted && n.Type == ReturnType.Sale
+                        && n.ReturnDate >= from && n.ReturnDate < toExclusive);
+        if (filter.BranchId > 0)
+            query = query.Where(n => n.BranchId == filter.BranchId);
+
+        var days = await query
+            .GroupBy(n => n.ReturnDate.AddMinutes(BusinessTime.OffsetMinutes).Date)
+            .Select(g => new { Date = g.Key, Value = g.Sum(x => x.TotalAmount) })
+            .ToListAsync();
+
+        foreach (var day in days)
+        {
+            var row = rows.FirstOrDefault(r => r.Date == day.Date);
+            if (row == null)
+                rows.Add(row = new ProfitLossRowDto { Date = day.Date });
+            row.Revenue -= day.Value;
+            row.GrossProfit -= day.Value;
+            row.NetProfit -= day.Value;
+        }
     }
 
     private async Task<Dictionary<DateTime, (decimal Gain, decimal Loss)>> GetCashAdjustmentByDayAsync(

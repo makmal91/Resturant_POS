@@ -250,7 +250,7 @@ const OrderScreen: React.FC<OrderScreenProps> = ({
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
-                        <button
+                        <button title="Decrease quantity" aria-label="Decrease quantity"
                           onClick={() => updateItemQuantity(index, item.quantity - 1)}
                           className="bg-red-500 text-white px-2 py-1 rounded text-sm hover:bg-red-600"
                         >
@@ -265,7 +265,7 @@ const OrderScreen: React.FC<OrderScreenProps> = ({
                           className="w-12 px-2 py-1 border border-gray-300 rounded text-center"
                           min="1"
                         />
-                        <button
+                        <button title="Increase quantity" aria-label="Increase quantity"
                           onClick={() => updateItemQuantity(index, item.quantity + 1)}
                           className="bg-green-500 text-white px-2 py-1 rounded text-sm hover:bg-green-600"
                         >

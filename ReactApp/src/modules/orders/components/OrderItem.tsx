@@ -99,7 +99,7 @@ const OrderItem: React.FC<OrderItemProps> = React.memo(
       </div>
 
       <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-        <button
+        <button title="Decrease quantity"
           type="button"
           onClick={onDecrease}
           className={`min-w-[44px] min-h-[44px] rounded-lg border border-gray-200 bg-white text-gray-700 font-semibold text-lg ${POS_INTERACTION.button}`}
@@ -110,7 +110,7 @@ const OrderItem: React.FC<OrderItemProps> = React.memo(
         <span className="min-w-[44px] text-center font-bold text-gray-900 tabular-nums">
           {item.quantity}
         </span>
-        <button
+        <button title="Increase quantity"
           type="button"
           onClick={onIncrease}
           className={`min-w-[44px] min-h-[44px] rounded-lg border border-gray-200 bg-white text-gray-700 font-semibold text-lg ${POS_INTERACTION.button}`}
@@ -118,7 +118,7 @@ const OrderItem: React.FC<OrderItemProps> = React.memo(
         >
           +
         </button>
-        <button
+        <button title="Remove item"
           type="button"
           onClick={onRemove}
           className={`ml-auto min-w-[44px] min-h-[44px] rounded-lg border border-red-200 bg-white text-red-600 text-sm font-medium ${POS_INTERACTION.button}`}

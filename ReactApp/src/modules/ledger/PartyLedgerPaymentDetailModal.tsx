@@ -46,7 +46,7 @@ const PartyLedgerPaymentDetailModal: React.FC<PartyLedgerPaymentDetailModalProps
             <h2 className="text-lg font-semibold text-gray-900">Payment Details</h2>
             <p className="text-xs text-gray-500 mt-0.5">Read-only voucher details</p>
           </div>
-          <button
+          <button title="Close"
             type="button"
             onClick={onClose}
             className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-600"

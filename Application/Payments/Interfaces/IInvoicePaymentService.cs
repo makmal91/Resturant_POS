@@ -33,4 +33,5 @@ public interface IInvoicePaymentService
         int supplierId, int businessId, int branchId, int? excludePaymentId = null);
 
     Task<PagedResultDto<InvoicePaymentDto>> ListPaymentsAsync(PaymentListFilterDto filter);
+    Task RecordReturnCreditAsync(ReturnNote note);
 }

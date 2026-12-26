@@ -100,9 +100,6 @@ export function StockAttractiveSummary({
 }) {
   if (!loading && productCount <= 0) return null;
 
-  const diff = glBalance == null ? 0 : glBalance - totalValue;
-  const hasDiff = glBalance != null && Math.abs(diff) >= 0.5;
-
   const cards: AttractiveSummaryCard[] = [
     {
       key: 'products',
@@ -129,9 +126,6 @@ export function StockAttractiveSummary({
           key: 'books',
           label: 'Inventory in books',
           value: `Rs ${fmtRs(glBalance)}`,
-          sub: hasDiff
-            ? `Same as Dashboard Stock Value · ${diff > 0 ? '+' : '−'}${fmtRs(Math.abs(diff))} vs this list (sales profit booked on stock-out)`
-            : 'Same as Dashboard Stock Value · matches this list',
           iconKey: 'cashflow' as const,
           cardClass: 'border-sky-100 bg-gradient-to-br from-sky-50 via-white to-white',
           iconWrapClass: 'bg-gradient-to-br from-sky-100 to-sky-50 text-sky-600',

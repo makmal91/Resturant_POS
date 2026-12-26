@@ -110,6 +110,7 @@ public sealed class CustomerInsightsFunction : IAiFunction
             var paid = await _context.InvoicePayments.AsNoTracking()
                 .Where(p => p.BusinessId == caller.BusinessId && !p.IsDeleted && !p.IsReversed
                          && p.Module == InvoicePaymentModule.Sale && p.Category != InvoicePaymentCategory.PosSale
+                             && p.Category != InvoicePaymentCategory.ReturnCredit
                          && p.CustomerId != null && ids.Contains(p.CustomerId.Value)
                          && (caller.BranchId <= 0 || p.BranchId == caller.BranchId)
                          && p.PaymentDate >= from && p.PaymentDate < toExclusive)
