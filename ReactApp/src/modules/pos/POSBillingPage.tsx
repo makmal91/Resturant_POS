@@ -1586,7 +1586,7 @@ const POSBillingPage: React.FC = () => {
 
       {/* ══ Modals ══ */}
       {showPayment && (
-        <PaymentModal grandTotal={grandTotal} hasCustomer={!!customer?.id} onClose={() => setShowPayment(false)} onConfirm={handlePaymentConfirm} loading={paymentLoading} />
+        <PaymentModal grandTotal={grandTotal} hasCustomer={!!customer?.id && customer.id !== walkInCustomer?.id} onClose={() => setShowPayment(false)} onConfirm={handlePaymentConfirm} loading={paymentLoading} />
       )}
       {showHeld && (
         <HeldBillsModal bills={heldBills} onResume={handleResumeBill} onCancel={cancelHeldBill} onClose={() => setShowHeld(false)} />

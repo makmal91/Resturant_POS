@@ -53,6 +53,7 @@ const RestaurantPOSPage: React.FC = () => {
     pricingType,
     customer,
     resetCustomer,
+    walkInCustomer,
     error,
     setError,
   } = usePOSBillingSetup();
@@ -905,7 +906,7 @@ const RestaurantPOSPage: React.FC = () => {
       {showPayment && (
         <POSPaymentModal
           grandTotal={grandTotal}
-          hasCustomer={!!customer?.id}
+          hasCustomer={!!customer?.id && customer.id !== walkInCustomer?.id}
           onClose={() => setShowPayment(false)}
           onConfirm={handlePaymentConfirm}
           loading={paymentLoading}

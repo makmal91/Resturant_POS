@@ -17,6 +17,7 @@ using POSSystem.Application.Sales.Interfaces;
 using POSSystem.Application.Stock.Interfaces;
 using POSSystem.Application.Tables.Interfaces;
 using POSSystem.Domain;
+using POSSystem.Application.Customer.Interfaces;
 using ProductEntity = POSSystem.Domain.Product;
 
 namespace POSSystem.Application.Sales.Services;
@@ -39,6 +40,7 @@ public class SalesService : ISalesService
     private readonly ITableManagementService _tableManagementService;
     private readonly IProductRecipeRuntimeService _recipeRuntime;
     private readonly IModuleSettingService _moduleSettings;
+    private readonly ICustomerRepository _customerRepository;
 
     public SalesService(
         ISalesRepository salesRepository,
@@ -56,7 +58,8 @@ public class SalesService : ISalesService
         IKitchenOrderService kitchenOrderService,
         ITableManagementService tableManagementService,
         IProductRecipeRuntimeService recipeRuntime,
-        IModuleSettingService moduleSettings)
+        IModuleSettingService moduleSettings,
+        ICustomerRepository customerRepository)
     {
         _salesRepository = salesRepository;
         _stockLedgerRepository = stockLedgerRepository;
@@ -74,6 +77,7 @@ public class SalesService : ISalesService
         _tableManagementService = tableManagementService;
         _recipeRuntime = recipeRuntime;
         _moduleSettings = moduleSettings;
+        _customerRepository = customerRepository;
     }
 
     private async Task<(bool Enabled, bool Inclusive)> GetTaxConfigAsync(int branchId)
@@ -330,6 +334,7 @@ public class SalesService : ISalesService
     {
         ValidateInvoiceDto(dto.BranchId, dto.WarehouseId, dto.Items);
         ValidateCreditSale(dto.IsCreditSale, dto.CustomerId);
+        ValidateDiscountInput(dto.Items, dto.DiscountAmount);
 
         var resolvedItems = await ResolveSaleItemsAsync(dto.Items, dto.PricingType, dto.BusinessId, dto.BranchId);
 
@@ -381,8 +386,11 @@ public class SalesService : ISalesService
                 dto.BusinessId, dto.BranchId, dto.WarehouseId, stockRequirements);
         }
 
-        var invoiceNo = await GenerateInvoiceNoAsync(dto.BranchId);
-        var invoice = BuildInvoice(invoiceNo, dto, batchedItems, (await GetTaxConfigAsync(dto.BranchId)).Inclusive);
+        var invoice = BuildInvoice(string.Empty, dto, batchedItems, (await GetTaxConfigAsync(dto.BranchId)).Inclusive);
+        ValidateDiscountTotals(invoice.Items, dto.DiscountAmount);
+        await EnsurePaidInFullAsync(invoice, dto.PaidAmount);
+        // Numbered only once the bill is accepted, so a rejected one does not use up a number.
+        invoice.InvoiceNo = await GenerateInvoiceNoAsync(dto.BranchId);
         invoice.Status = SaleInvoiceStatus.Completed;
 
         if (stockEnabled)
@@ -470,6 +478,7 @@ public class SalesService : ISalesService
     {
         if (dto.BranchId <= 0) throw new InvalidOperationException("BranchId is required.");
         if (dto.Items == null || dto.Items.Count == 0) throw new InvalidOperationException("At least one item is required.");
+        ValidateDiscountInput(dto.Items, dto.DiscountAmount);
 
         var invoiceNo = await GenerateInvoiceNoAsync(dto.BranchId);
         var createDto = new CreateSaleInvoiceDto
@@ -493,6 +502,7 @@ public class SalesService : ISalesService
         }
 
         var invoice = BuildInvoice(invoiceNo, createDto, resolvedItems, (await GetTaxConfigAsync(dto.BranchId)).Inclusive);
+        ValidateDiscountTotals(invoice.Items, createDto.DiscountAmount);
         invoice.Status = SaleInvoiceStatus.Held;
         invoice.HeldNote = dto.HeldNote;
 
@@ -1015,6 +1025,57 @@ public class SalesService : ISalesService
         }
     }
 
+    private static void ValidateDiscountInput(List<CreateSaleInvoiceItemDto> items, decimal billDiscount)
+    {
+        if (billDiscount < 0 || items.Any(i => i.DiscountAmount < 0 || i.DiscountPercent < 0))
+            throw new InvalidOperationException("Discount cannot be negative.");
+        if (items.Any(i => i.DiscountPercent > 100))
+            throw new InvalidOperationException("Discount cannot be more than 100%.");
+    }
+
+    private static void ValidateDiscountTotals(IEnumerable<SaleInvoiceItem> lines, decimal billDiscount)
+    {
+        const decimal rounding = 0.05m;
+        decimal afterLineDiscounts = 0;
+        foreach (var line in lines)
+        {
+            var gross = line.UnitPrice * line.Quantity;
+            if (line.DiscountAmount > gross + rounding)
+                throw new InvalidOperationException("Item discount cannot be more than the item amount.");
+            afterLineDiscounts += gross - line.DiscountAmount;
+        }
+
+        if (billDiscount > afterLineDiscounts + rounding)
+            throw new InvalidOperationException("Bill discount cannot be more than the bill amount.");
+    }
+
+    /// <summary>A walk-in (or unnamed) buyer cannot owe money: there is nobody to collect it from.</summary>
+    private async Task EnsurePaidInFullAsync(SaleInvoice invoice, decimal paidAmount)
+    {
+        // The screen may round the total differently by a few paisa.
+        const decimal rounding = 0.5m;
+        var tendered = invoice.CashAmount + invoice.CardAmount;
+        if (tendered <= 0)
+            tendered = paidAmount;
+
+        var customer = invoice.CustomerId is > 0
+            ? await _customerRepository.GetByIdAsync(invoice.CustomerId.Value, invoice.BusinessId, invoice.BranchId)
+            : null;
+
+        if (invoice.IsCreditSale)
+        {
+            if (customer?.IsWalkIn == true)
+                throw new InvalidOperationException("Credit sale needs a named customer, not Walk-In.");
+            return;
+        }
+
+        if (tendered + rounding >= invoice.GrandTotal || customer is { IsWalkIn: false })
+            return;
+
+        throw new InvalidOperationException(
+            $"Payment received ({tendered:N2}) is less than the total ({invoice.GrandTotal:N2}). Take full payment or select a customer.");
+    }
+
     private static (decimal Cash, decimal Card) ResolvePaymentAmounts(SaleInvoice inv)
     {
         var cash = inv.CashAmount;
@@ -1252,6 +1313,7 @@ public class SalesService : ISalesService
     {
         ValidateInvoiceDto(dto.BranchId, dto.WarehouseId, dto.Items);
         ValidateCreditSale(dto.IsCreditSale, dto.CustomerId);
+        ValidateDiscountInput(dto.Items, dto.DiscountAmount);
 
         var stockEnabled = await _featurePermission.IsStockEnabledAsync();
         SaleInvoice? result = null;
@@ -1417,6 +1479,9 @@ public class SalesService : ISalesService
                 invoice.ReturnAmount = dto.PaidAmount > invoice.GrandTotal
                     ? dto.PaidAmount - invoice.GrandTotal : 0;
             }
+
+            ValidateDiscountTotals(invoice.Items.Where(i => !i.IsDeleted), dto.DiscountAmount);
+            await EnsurePaidInFullAsync(invoice, dto.PaidAmount);
 
             await _salesRepository.SaveChangesAsync();
             await _medicalBatchService.ConsumeAllocatedAsync(batchAllocation.Lines);
