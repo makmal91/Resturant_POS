@@ -20,7 +20,7 @@ public class GlReportingRepository : IGlReportingRepository
     {
         var query = FilterByBranch(ActiveLines().Where(t => t.AccountId == accountId), branchId);
         if (asOfDate.HasValue)
-            query = query.Where(t => t.Date < asOfDate.Value.Date.AddDays(1));
+            query = query.Where(t => t.Date < BusinessTime.EndUtc(asOfDate.Value));
 
         return await query.SumAsync(t => t.DebitAmount - t.CreditAmount);
     }
@@ -34,7 +34,7 @@ public class GlReportingRepository : IGlReportingRepository
 
         var query = FilterByBranch(ActiveLines().Where(t => ids.Contains(t.AccountId)), branchId);
         if (asOfDate.HasValue)
-            query = query.Where(t => t.Date < asOfDate.Value.Date.AddDays(1));
+            query = query.Where(t => t.Date < BusinessTime.EndUtc(asOfDate.Value));
 
         var rows = await query
             .GroupBy(t => t.AccountId)
@@ -70,9 +70,9 @@ public class GlReportingRepository : IGlReportingRepository
             branchId);
 
         if (from.HasValue)
-            query = query.Where(t => t.Date >= from.Value.Date);
+            query = query.Where(t => t.Date >= BusinessTime.StartUtc(from.Value));
         if (to.HasValue)
-            query = query.Where(t => t.Date < to.Value.Date.AddDays(1));
+            query = query.Where(t => t.Date < BusinessTime.EndUtc(to.Value));
 
         var debitMinusCredit = await query.SumAsync(t => t.DebitAmount - t.CreditAmount);
         return accountType switch
@@ -95,9 +95,9 @@ public class GlReportingRepository : IGlReportingRepository
             branchId);
 
         if (from.HasValue)
-            query = query.Where(t => t.Date >= from.Value.Date);
+            query = query.Where(t => t.Date >= BusinessTime.StartUtc(from.Value));
         if (to.HasValue)
-            query = query.Where(t => t.Date < to.Value.Date.AddDays(1));
+            query = query.Where(t => t.Date < BusinessTime.EndUtc(to.Value));
 
         var debitMinusCredit = await query.SumAsync(t => t.DebitAmount - t.CreditAmount);
         return creditNormal ? -debitMinusCredit : debitMinusCredit;
@@ -111,9 +111,9 @@ public class GlReportingRepository : IGlReportingRepository
             branchId);
 
         if (from.HasValue)
-            query = query.Where(t => t.Date >= from.Value.Date);
+            query = query.Where(t => t.Date >= BusinessTime.StartUtc(from.Value));
         if (to.HasValue)
-            query = query.Where(t => t.Date < to.Value.Date.AddDays(1));
+            query = query.Where(t => t.Date < BusinessTime.EndUtc(to.Value));
 
         return await query.SumAsync(t => t.DebitAmount);
     }
@@ -128,7 +128,7 @@ public class GlReportingRepository : IGlReportingRepository
         var descendantIds = await _glAccounts.GetDescendantAccountIdsAsync(rootId.Value);
         var rows = await ActiveLines()
             .Where(t => descendantIds.Contains(t.AccountId))
-            .Where(t => t.Date >= from.Date && t.Date < to.Date.AddDays(1))
+            .Where(t => t.Date >= BusinessTime.StartUtc(from) && t.Date < BusinessTime.EndUtc(to))
             .GroupBy(t => t.BranchId)
             .Select(g => new
             {
@@ -147,7 +147,7 @@ public class GlReportingRepository : IGlReportingRepository
     {
         var rows = await ActiveLines()
             .Where(t => t.Account.Type == accountType && !t.Account.IsDeleted)
-            .Where(t => t.Date >= from.Date && t.Date < to.Date.AddDays(1))
+            .Where(t => t.Date >= BusinessTime.StartUtc(from) && t.Date < BusinessTime.EndUtc(to))
             .GroupBy(t => t.BranchId)
             .Select(g => new
             {
@@ -195,7 +195,7 @@ public class GlReportingRepository : IGlReportingRepository
 
         var query = FilterByBranch(ActiveLines().Where(t => ids.Contains(t.AccountId)), branchId);
         if (asOfDate.HasValue)
-            query = query.Where(t => t.Date < asOfDate.Value.Date.AddDays(1));
+            query = query.Where(t => t.Date < BusinessTime.EndUtc(asOfDate.Value));
 
         var rows = await query
             .GroupBy(t => t.AccountId)
@@ -220,7 +220,7 @@ public class GlReportingRepository : IGlReportingRepository
             branchId);
 
         if (asOfDate.HasValue)
-            query = query.Where(t => t.Date < asOfDate.Value.Date.AddDays(1));
+            query = query.Where(t => t.Date < BusinessTime.EndUtc(asOfDate.Value));
 
         var useCredit = transactionType == GlTransactionType.Purchase;
 
@@ -248,11 +248,12 @@ public class GlReportingRepository : IGlReportingRepository
         var query = FilterByBranch(
             ActiveLines()
                 .Where(t => cashAccountIds.Contains(t.AccountId))
-                .Where(t => t.Date >= from.Date && t.Date < to.Date.AddDays(1)),
+                .Where(t => t.Date >= BusinessTime.StartUtc(from) && t.Date < BusinessTime.EndUtc(to)),
             branchId);
 
         var rows = await query
-            .GroupBy(t => new { t.Date.Year, t.Date.Month, t.Date.Day })
+            .Select(t => new { Day = t.Date.AddMinutes(BusinessTime.OffsetMinutes), t.DebitAmount, t.CreditAmount })
+            .GroupBy(t => new { t.Day.Year, t.Day.Month, t.Day.Day })
             .Select(g => new
             {
                 g.Key.Year,
@@ -275,7 +276,7 @@ public class GlReportingRepository : IGlReportingRepository
 
     public async Task<GlCashDaySummary> GetGlCashDaySummaryAsync(int branchId, DateTime date)
     {
-        var dayStart = date.Date;
+        var dayStart = BusinessTime.StartUtc(date);
         var dayEnd = dayStart.AddDays(1);
         var cashId = await _glAccounts.GetAccountIdByNameAsync(GlAccountDefaults.Cash);
         var bankId = await _glAccounts.GetAccountIdByNameAsync(GlAccountDefaults.Bank);
@@ -328,7 +329,7 @@ public class GlReportingRepository : IGlReportingRepository
     }
 
     public Task<GlCashDaySummary> GetGlCashAccountDaySummaryAsync(int cashAccountId, int branchId, DateTime date) =>
-        GetGlCashAccountRangeSummaryAsync(cashAccountId, branchId, date.Date, date.Date.AddDays(1));
+        GetGlCashAccountRangeSummaryAsync(cashAccountId, branchId, BusinessTime.StartUtc(date), BusinessTime.EndUtc(date));
 
     public async Task<GlCashDaySummary> GetGlCashAccountRangeSummaryAsync(
         int cashAccountId, int branchId, DateTime fromInclusive, DateTime toExclusive)

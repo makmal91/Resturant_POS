@@ -10,6 +10,7 @@ import { useProductFeatureSettings } from '../../hooks/useUnitVariantSettings';
 import { useModuleSettings } from '../../hooks/useModuleSettings';
 import BarcodeScanBar from './BarcodeScanBar';
 import type { BarcodeLookupResult } from '../../modules/product/productService';
+import { toDateInput } from '../../utils/localDate';
 // MRP entered in purchase unit; backend converts to base (SaleRate / MRPBase).
 
 export interface PurchaseItemFormData {
@@ -657,7 +658,7 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
   const [purchaseDate, setPurchaseDate] = useState(
     initialData?.purchaseDate
       ? String(initialData.purchaseDate).slice(0, 10)
-      : new Date().toISOString().slice(0, 10)
+      : toDateInput()
   );
   const [notes, setNotes] = useState(safeString(initialData?.notes));
   const [isCreditPurchase, setIsCreditPurchase] = useState(Boolean(initialData?.isCreditPurchase));
@@ -681,7 +682,7 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
     setPurchaseDate(
       initialData?.purchaseDate
         ? String(initialData.purchaseDate).slice(0, 10)
-        : new Date().toISOString().slice(0, 10)
+        : toDateInput()
     );
     setNotes(safeString(initialData?.notes));
     setIsCreditPurchase(Boolean(initialData?.isCreditPurchase));
@@ -1217,7 +1218,7 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
     setPurchaseDate(
       initialData?.purchaseDate
         ? String(initialData.purchaseDate).slice(0, 10)
-        : new Date().toISOString().slice(0, 10)
+        : toDateInput()
     );
     setNotes(safeString(initialData?.notes));
     setIsCreditPurchase(Boolean(initialData?.isCreditPurchase));

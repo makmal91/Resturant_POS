@@ -27,6 +27,8 @@ public class POSDbContext : DbContext
     public DbSet<RolePermission> RolePermissions { get; set; } = null!;
     public DbSet<PermissionModule> PermissionModules { get; set; } = null!;
     public DbSet<ModuleSetting> ModuleSettings { get; set; } = null!;
+    public DbSet<AiSettings> AiSettings { get; set; } = null!;
+    public DbSet<AiUsageLog> AiUsageLogs { get; set; } = null!;
     public DbSet<ModuleForm> ModuleForms { get; set; } = null!;
     public DbSet<RoleFormPermission> RoleFormPermissions { get; set; } = null!;
     public DbSet<AppMenu> Menus { get; set; } = null!;
@@ -190,6 +192,8 @@ public class POSDbContext : DbContext
         modelBuilder.ApplyConfiguration(new ExceptionLogConfiguration());
         modelBuilder.ApplyConfiguration(new GlAccountConfiguration());
         modelBuilder.ApplyConfiguration(new GlTransactionConfiguration());
+        modelBuilder.ApplyConfiguration(new AiSettingsConfiguration());
+        modelBuilder.ApplyConfiguration(new AiUsageLogConfiguration());
 
         // Configure BaseEntity default values
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())

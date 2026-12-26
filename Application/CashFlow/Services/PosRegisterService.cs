@@ -170,7 +170,7 @@ public class PosRegisterService : IPosRegisterService
         if (!register.IsActive)
             throw new InvalidOperationException("This register is inactive.");
 
-        var today = DateTime.UtcNow.Date;
+        var today = BusinessTime.Today;
 
         var openSession = await _registers.GetOpenSessionAsync(register.Id);
         if (openSession != null)

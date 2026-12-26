@@ -14,6 +14,7 @@ import {
   partyLedgerService,
   type OutstandingInvoiceOption,
 } from '../../modules/ledger/partyLedgerService';
+import { toDateInput } from '../../utils/localDate';
 
 export type PartyPaymentType = 'Cash' | 'Bank' | 'Online';
 export type InvoicePaymentCategory = 'AgainstInvoice' | 'Advance' | 'Adjustment';
@@ -73,7 +74,7 @@ const buildFormDataFromInitial = (initial?: ReceivePaymentFormInitialData | null
   amount: initial?.amount != null && initial.amount !== '' ? String(initial.amount) : '',
   paymentDate: initial?.paymentDate
     ? initial.paymentDate.slice(0, 10)
-    : new Date().toISOString().slice(0, 10),
+    : toDateInput(),
   referenceNo: initial?.referenceNo ?? '',
   notes: initial?.notes ?? '',
   allocationMode: initial?.allocationMode ?? (initial?.id ? 'manual' : 'auto'),

@@ -439,6 +439,13 @@ const POSBillingPage: React.FC = () => {
     return () => { cancelled = true; };
   }, [debouncedSearch, branchId, effectiveBranchId, warehouseId]);
 
+  // Stock/add errors dismiss themselves so the cashier is never left stuck on them.
+  useEffect(() => {
+    if (!searchError) return;
+    const t = setTimeout(() => setSearchError(''), 4000);
+    return () => clearTimeout(t);
+  }, [searchError]);
+
   // ── Customer search ──
   useEffect(() => {
     if (!debouncedCustomer.trim()) { setCustomerResults([]); return; }
@@ -532,7 +539,11 @@ const POSBillingPage: React.FC = () => {
       if (!result.success) {
         setSearchError(result.error ?? 'Cannot add this product.');
         setError(''); // keep stock messages in searchError / amber cart banner only
+        // Close the dropdown so the out-of-stock row does not cover the customer/discount/checkout area.
+        setSearchResults([]);
+        setExpandedGroups(new Set());
         searchRef.current?.focus();
+        searchRef.current?.select();
         return;
       }
       setSearchError('');
@@ -1158,7 +1169,17 @@ const POSBillingPage: React.FC = () => {
               )}
             </div>
             {searchError && (
-              <p className="mt-1 text-red-500 text-xs whitespace-pre-line">⚠ {searchError}</p>
+              <div className="mt-1 flex items-start gap-2">
+                <p className="flex-1 min-w-0 text-red-500 text-xs whitespace-pre-line break-words">⚠ {searchError}</p>
+                <button
+                  type="button"
+                  onClick={() => setSearchError('')}
+                  aria-label="Dismiss message"
+                  className="shrink-0 px-2 py-0.5 text-xs text-gray-400 hover:text-gray-600 rounded hover:bg-gray-100"
+                >
+                  ✕
+                </button>
+              </div>
             )}
 
             {/* ── Grouped search dropdown ── */}

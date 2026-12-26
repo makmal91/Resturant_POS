@@ -4,6 +4,7 @@ import Layout from './components/Layout';
 import FormModal from './components/FormModal';
 import ConfirmDialog from './components/ConfirmDialog';
 import ProtectedRoute from './components/ProtectedRoute';
+import AiAssistant from './modules/ai/AiAssistant';
 import RouteContextSync from './components/RouteContextSync';
 import { FormModalProvider } from './contexts/FormModalContext';
 import { ConfirmDialogProvider } from './contexts/ConfirmDialogContext';
@@ -109,6 +110,8 @@ function App() {
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Route>
             </Routes>
+            {/* Floating chat button, on every signed-in page including POS and Orders */}
+            <AiAssistant />
             <FormModal />
             <ConfirmDialog />
           </ConfirmDialogProvider>

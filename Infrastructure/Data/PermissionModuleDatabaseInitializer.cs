@@ -595,6 +595,8 @@ public static class PermissionModuleSeeder
         new("Sizes", PermissionModules.Sizes, "Settings", 6, "/settings/sizes", "sizes"),
         new("Colors", PermissionModules.Colors, "Settings", 7, "/settings/colors", "colors"),
         new("Tax Rates", PermissionModules.TaxRates, "Settings", 8, "/settings/tax-rates", "taxrates"),
+        // Permission only: the assistant is a panel, not a page, so it has no route.
+        new("AI Assistant", PermissionModules.AiAssistant, "Settings", 9, null, "ai"),
     ];
 
     public static async Task SeedDefaultModulesAsync(POSDbContext context, ILogger logger)

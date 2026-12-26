@@ -368,7 +368,7 @@ public class PurchaseService : IPurchaseService
                 if (requireExpiry && !i.ExpiryDate.HasValue)
                     throw new InvalidOperationException(
                         $"Expiry date is required for '{product.ProductName}'.");
-                if (requireExpiry && i.ExpiryDate.HasValue && i.ExpiryDate.Value.Date < DateTime.UtcNow.Date)
+                if (requireExpiry && i.ExpiryDate.HasValue && i.ExpiryDate.Value.Date < BusinessTime.Today)
                     throw new InvalidOperationException(
                         $"Cannot purchase expired batch '{i.BatchNo?.Trim()}' for '{product.ProductName}' (expired {i.ExpiryDate:yyyy-MM-dd}).");
             }

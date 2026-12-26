@@ -62,6 +62,8 @@ public static class PermissionModules
     public const string FastMovingMedicinesReport = "Fast Moving Medicines Report";
     public const string SystemSettings = "System Settings";
     public const string CodeSequences = "Code Sequences";
+    /// <summary>Who may use the AI Assistant. Each question it answers also needs that data's own permission.</summary>
+    public const string AiAssistant = "AI Assistant";
 
     public static readonly IReadOnlyList<string> All =
     [
@@ -122,5 +124,6 @@ public static class PermissionModules
         FastMovingMedicinesReport,
         SystemSettings,
         CodeSequences,
+        AiAssistant,
     ];
 }

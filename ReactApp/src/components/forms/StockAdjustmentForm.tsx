@@ -13,6 +13,7 @@ import ProductStockHint from './ProductStockHint';
 import BarcodeScanBar from './BarcodeScanBar';
 import type { BarcodeLookupResult } from '../../modules/product/productService';
 import { parseCurrentStockQuantity, lineTableCellClass, lineTableGridClass, lineTableHeaderClass, lineTableScrollWrapClass, lineTableStickyHeaderClass } from './formStockHelpers';
+import { toDateInput } from '../../utils/localDate';
 
 export type AdjustmentDirection = 'increase' | 'decrease';
 
@@ -263,7 +264,7 @@ const lineKey = (productId: number, variantId: number | null) => `${productId}:$
 
 const toDateInputValue = (value: unknown) => {
   const raw = safeString(value);
-  if (!raw) return new Date().toISOString().slice(0, 10);
+  if (!raw) return toDateInput();
   if (raw.includes('T')) return raw.split('T')[0].slice(0, 10);
   return raw.slice(0, 10);
 };

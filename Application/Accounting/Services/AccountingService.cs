@@ -108,7 +108,7 @@ public class AccountingService : IAccountingService
 
         var transactions = entries.Select(e => new GlTransaction
         {
-            Date = (e.Date ?? journalDate).Date,
+            Date = BusinessTime.DayOf(e.Date ?? journalDate),
             AccountId = e.AccountId,
             BranchId = e.BranchId,
             DebitAmount = e.DebitAmount,

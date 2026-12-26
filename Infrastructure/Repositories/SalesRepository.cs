@@ -108,10 +108,10 @@ public class SalesRepository : ISalesRepository
             query = query.Where(s => s.Status == status.Value);
 
         if (dateFrom.HasValue)
-            query = query.Where(s => s.SaleDate >= dateFrom.Value);
+            query = query.Where(s => s.SaleDate >= BusinessTime.StartUtc(dateFrom.Value));
 
         if (dateTo.HasValue)
-            query = query.Where(s => s.SaleDate <= dateTo.Value);
+            query = query.Where(s => s.SaleDate < BusinessTime.EndUtc(dateTo.Value));
 
         if (!string.IsNullOrWhiteSpace(search))
         {

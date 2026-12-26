@@ -55,6 +55,12 @@ const dispatchAuthLogout = () => {
   window.dispatchEvent(new Event('auth:logout'));
 };
 
+/** Keeps secrets such as the AI API key out of the browser console. */
+const redactSecrets = (data: unknown) =>
+  data && typeof data === 'object' && (data as { apiKey?: unknown }).apiKey
+    ? { ...(data as Record<string, unknown>), apiKey: '***' }
+    : data;
+
 api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   const token = authStorage.getToken();
   if (token) {
@@ -137,7 +143,7 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 
   const method = config.method?.toUpperCase() ?? 'GET';
   const requestUrl = `${config.baseURL ?? ''}${config.url ?? ''}`;
-  console.log(`[API] ${method} ${requestUrl}`, config.params ?? config.data ?? '');
+  console.log(`[API] ${method} ${requestUrl}`, config.params ?? redactSecrets(config.data) ?? '');
 
   return config;
 });

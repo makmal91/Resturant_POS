@@ -1,8 +1,10 @@
-﻿using System.Text.Json.Serialization;
+﻿using POSSystem.Domain;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Http.Features;
 using POSSystem.API.Extensions;
 using POSSystem.API.Hubs;
 using POSSystem.API.Services;
+using POSSystem.Application.Ai.Interfaces;
 using POSSystem.Application.Auth.Interfaces;
 using POSSystem.Application;
 using POSSystem.Application.Interfaces;
@@ -12,6 +14,9 @@ using POSSystem.Infrastructure.Services;
 using POSSystem.Infrastructure.Data;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Reports, dashboard and document numbers count days in the shop's time zone.
+POSSystem.Domain.BusinessTime.Use(builder.Configuration["BusinessTime:TimeZoneId"]);
 
 // Add services to the container.
 var connectionString = builder.Configuration.GetRequiredConnectionString();
@@ -23,6 +28,7 @@ builder.Services.AddControllers()
     .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+        options.JsonSerializerOptions.Converters.Add(new POSSystem.API.Services.UtcDateTimeJsonConverter());
     });
 builder.Services.Configure<FormOptions>(options =>
 {
@@ -32,6 +38,8 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ITenantContext, HttpTenantContext>();
 builder.Services.AddScoped<ITokenService, JwtTokenService>();
 builder.Services.AddMemoryCache();
+DataProtectionSecretProtector.AddKeyStorage(builder.Services, builder.Configuration, builder.Environment.ContentRootPath);
+builder.Services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {

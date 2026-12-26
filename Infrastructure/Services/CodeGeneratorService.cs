@@ -209,7 +209,7 @@ public class CodeGeneratorService : ICodeGeneratorService
     {
         var numberStart = config.Prefix.Length + 2;
         var padLength = config.PadLength;
-        var now = DateTime.UtcNow;
+        var now = BusinessTime.ToLocal(DateTime.UtcNow);
 
         FormattableString sql = moduleName switch
         {
@@ -394,7 +394,7 @@ public class CodeGeneratorService : ICodeGeneratorService
     private static bool IsCodeInActivePeriod(string moduleName, string code)
     {
         var parts = code.Split('-', StringSplitOptions.TrimEntries);
-        var now = DateTime.UtcNow;
+        var now = BusinessTime.ToLocal(DateTime.UtcNow);
 
         return moduleName switch
         {
@@ -419,8 +419,8 @@ public class CodeGeneratorService : ICodeGeneratorService
         if (resetType == CodeResetType.None || !sequence.LastResetDate.HasValue)
             return;
 
-        var now = DateTime.UtcNow;
-        var last = sequence.LastResetDate.Value;
+        var now = BusinessTime.ToLocal(DateTime.UtcNow);
+        var last = BusinessTime.ToLocal(sequence.LastResetDate.Value);
 
         var shouldReset = resetType switch
         {
@@ -440,7 +440,7 @@ public class CodeGeneratorService : ICodeGeneratorService
     private static string FormatCode(string moduleName, ModuleConfig config, long number)
     {
         var padded = number.ToString($"D{config.PadLength}");
-        var now = DateTime.UtcNow;
+        var now = BusinessTime.ToLocal(DateTime.UtcNow);
 
         return moduleName switch
         {

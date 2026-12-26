@@ -1,3 +1,4 @@
+using POSSystem.Domain;
 using Microsoft.EntityFrameworkCore;
 using POSSystem.Application.Accounting.DTOs;
 using POSSystem.Application.Accounting.Interfaces;
@@ -40,10 +41,10 @@ public class TrialBalanceRepository : ITrialBalanceRepository
             query = query.Where(t => t.BranchId == branchId.Value);
 
         if (fromDate.HasValue)
-            query = query.Where(t => t.Date >= fromDate.Value.Date);
+            query = query.Where(t => t.Date >= BusinessTime.StartUtc(fromDate.Value));
 
         if (toDate.HasValue)
-            query = query.Where(t => t.Date < toDate.Value.Date.AddDays(1));
+            query = query.Where(t => t.Date < BusinessTime.EndUtc(toDate.Value));
 
         return await query
             .GroupBy(t => t.AccountId)

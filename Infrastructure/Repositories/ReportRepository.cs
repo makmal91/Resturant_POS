@@ -432,7 +432,7 @@ public class ReportRepository : IReportRepository
     public async Task<ProfitLossStatementDto> GetProfitLossStatementAsync(ReportFilterDto filter)
     {
         var (from, toExclusive) = filter.ResolveDateRange();
-        var toInclusive = toExclusive.AddDays(-1);
+        var (fromDay, toDay) = filter.ResolveDays();
 
         var adjustmentByDay = await GetStockAdjustmentByDayAsync(filter, from, toExclusive);
         var rows = await BuildProfitLossDailyRowsAsync(filter, from, toExclusive, adjustmentByDay);
@@ -490,8 +490,8 @@ public class ReportRepository : IReportRepository
         {
             BranchId = filter.BranchId,
             BranchName = branchName,
-            FromDate = from,
-            ToDate = toInclusive,
+            FromDate = fromDay,
+            ToDate = toDay,
             Summary = summary,
             ExpenseLines = expenseLines,
         };
@@ -513,7 +513,7 @@ public class ReportRepository : IReportRepository
             salesQuery = salesQuery.Where(i => i.BranchId == filter.BranchId);
 
         var salesByDay = await salesQuery
-            .GroupBy(i => i.SaleDate.Date)
+            .GroupBy(i => i.SaleDate.AddMinutes(BusinessTime.OffsetMinutes).Date)
             .Select(g => new
             {
                 Date = g.Key,
@@ -536,7 +536,7 @@ public class ReportRepository : IReportRepository
             cogsQuery = cogsQuery.Where(item => item.BranchId == filter.BranchId);
 
         var cogsByDay = await cogsQuery
-            .GroupBy(item => item.SaleInvoice.SaleDate.Date)
+            .GroupBy(item => item.SaleInvoice.SaleDate.AddMinutes(BusinessTime.OffsetMinutes).Date)
             .Select(g => new
             {
                 Date = g.Key,
@@ -560,7 +560,7 @@ public class ReportRepository : IReportRepository
                 glCogsQuery = glCogsQuery.Where(t => t.BranchId == filter.BranchId);
 
             var glCogs = await glCogsQuery
-                .GroupBy(t => t.Date.Date)
+                .GroupBy(t => t.Date.AddMinutes(BusinessTime.OffsetMinutes).Date)
                 .Select(g => new { Date = g.Key, CostOfGoodsSold = g.Sum(x => x.DebitAmount - x.CreditAmount) })
                 .ToListAsync();
 
@@ -663,14 +663,14 @@ public class ReportRepository : IReportRepository
         var lines = await query
             .Select(l => new
             {
-                Date = l.StockAdjustment.AdjustmentDate.Date,
+                l.StockAdjustment.AdjustmentDate,
                 l.BaseQuantity,
                 l.TotalCost,
             })
             .ToListAsync();
 
         return lines
-            .GroupBy(l => l.Date)
+            .GroupBy(l => BusinessTime.DayOf(l.AdjustmentDate))
             .ToDictionary(
                 g => g.Key,
                 g => (
@@ -1077,7 +1077,7 @@ public class ReportRepository : IReportRepository
     {
         var (pageNumber, pageSize) = filter.Normalize();
         var (from, toExclusive) = filter.ResolveDateRange();
-        var today = DateTime.UtcNow.Date;
+        var today = BusinessTime.Today;
 
         var query = _db.ProductBatches
             .AsNoTracking()
@@ -1342,7 +1342,7 @@ public class ReportRepository : IReportRepository
     public async Task<AgingReportPagedResultDto<ReceivableAgingRowDto>> GetReceivableAgingReportAsync(ReportFilterDto filter)
     {
         var (pageNumber, pageSize) = filter.Normalize();
-        var asOfDate = (filter.ToDate ?? DateTime.UtcNow).Date;
+        var asOfDate = (filter.ToDate ?? BusinessTime.Today).Date;
 
         var invoiceQuery = _db.SaleInvoices
             .AsNoTracking()
@@ -1359,10 +1359,10 @@ public class ReportRepository : IReportRepository
             invoiceQuery = invoiceQuery.Where(i => i.CustomerId == filter.CustomerId);
 
         if (filter.FromDate.HasValue)
-            invoiceQuery = invoiceQuery.Where(i => i.SaleDate >= filter.FromDate.Value.Date);
+            invoiceQuery = invoiceQuery.Where(i => i.SaleDate >= BusinessTime.StartUtc(filter.FromDate.Value));
 
         if (filter.ToDate.HasValue)
-            invoiceQuery = invoiceQuery.Where(i => i.SaleDate < filter.ToDate.Value.Date.AddDays(1));
+            invoiceQuery = invoiceQuery.Where(i => i.SaleDate < BusinessTime.EndUtc(filter.ToDate.Value));
 
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
@@ -1446,7 +1446,7 @@ public class ReportRepository : IReportRepository
     public async Task<AgingReportPagedResultDto<PayableAgingRowDto>> GetPayableAgingReportAsync(ReportFilterDto filter)
     {
         var (pageNumber, pageSize) = filter.Normalize();
-        var asOfDate = (filter.ToDate ?? DateTime.UtcNow).Date;
+        var asOfDate = (filter.ToDate ?? BusinessTime.Today).Date;
 
         var purchaseQuery = _db.Purchases
             .AsNoTracking()
@@ -1462,10 +1462,10 @@ public class ReportRepository : IReportRepository
             purchaseQuery = purchaseQuery.Where(p => p.SupplierId == filter.SupplierId);
 
         if (filter.FromDate.HasValue)
-            purchaseQuery = purchaseQuery.Where(p => p.PurchaseDate >= filter.FromDate.Value.Date);
+            purchaseQuery = purchaseQuery.Where(p => p.PurchaseDate >= BusinessTime.StartUtc(filter.FromDate.Value));
 
         if (filter.ToDate.HasValue)
-            purchaseQuery = purchaseQuery.Where(p => p.PurchaseDate < filter.ToDate.Value.Date.AddDays(1));
+            purchaseQuery = purchaseQuery.Where(p => p.PurchaseDate < BusinessTime.EndUtc(filter.ToDate.Value));
 
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
@@ -1590,7 +1590,7 @@ public class ReportRepository : IReportRepository
 
     private static int CalculateDaysOverdue(DateTime invoiceDate, DateTime asOfDate)
     {
-        var days = (asOfDate - invoiceDate.Date).Days;
+        var days = (asOfDate - BusinessTime.DayOf(invoiceDate)).Days;
         return Math.Max(0, days);
     }
 
@@ -1727,6 +1727,9 @@ public class ReportRepository : IReportRepository
     {
         return (sortColumn ?? "totalAmount").ToLowerInvariant() switch
         {
+            "margin" => descending
+                ? query.OrderByDescending(r => r.TotalAmount == 0 ? 0 : r.GrossProfit / r.TotalAmount)
+                : query.OrderBy(r => r.TotalAmount == 0 ? 0 : r.GrossProfit / r.TotalAmount),
             "productname" or "product" => descending
                 ? query.OrderByDescending(r => r.ProductName)
                 : query.OrderBy(r => r.ProductName),

@@ -71,10 +71,11 @@ public class CashFlowRepository : ICashFlowRepository
         // When the day has register sessions, report them (cash drawer only, same basis as the
         // register dashboard and close preview) instead of the whole-day GL, which also includes
         // bank movements and cash movements made outside the drawer sessions.
-        var nextDay = dateOnly.AddDays(1);
+        var dayFromUtc = BusinessTime.StartUtc(dateOnly);
+        var dayToUtc = BusinessTime.EndUtc(dateOnly);
         var sessions = await _db.RegisterSessions.AsNoTracking()
             .Where(s => !s.IsDeleted && s.BusinessId == businessId && s.BranchId == branchId)
-            .Where(s => !s.IsClosed || (s.OpenedAt >= dateOnly && s.OpenedAt < nextDay) || s.SessionDate == dateOnly)
+            .Where(s => !s.IsClosed || (s.OpenedAt >= dayFromUtc && s.OpenedAt < dayToUtc) || s.SessionDate == dateOnly)
             .Join(_db.PosRegisters.AsNoTracking(), s => s.PosRegisterId, r => r.Id,
                 (s, r) => new
                 {
@@ -176,7 +177,8 @@ public class CashFlowRepository : ICashFlowRepository
     public async Task<List<BranchCashSummaryDto>> GetBranchSummariesAsync(int businessId, DateTime date)
     {
         var dateOnly = date.Date;
-        var nextDay = dateOnly.AddDays(1);
+        var dayFromUtc = BusinessTime.StartUtc(dateOnly);
+        var dayToUtc = BusinessTime.EndUtc(dateOnly);
         var now = DateTime.UtcNow.AddSeconds(1);
 
         var branches = await _db.Branches.AsNoTracking()
@@ -188,7 +190,7 @@ public class CashFlowRepository : ICashFlowRepository
         var sessions = await _db.RegisterSessions.AsNoTracking()
             .Where(s => !s.IsDeleted && s.BusinessId == businessId)
             .Where(s => !s.IsClosed
-                        || (s.OpenedAt >= dateOnly && s.OpenedAt < nextDay)
+                        || (s.OpenedAt >= dayFromUtc && s.OpenedAt < dayToUtc)
                         || s.SessionDate == dateOnly)
             .Join(
                 _db.PosRegisters.AsNoTracking(),
@@ -264,12 +266,12 @@ public class CashFlowRepository : ICashFlowRepository
             .Where(v => !v.IsDeleted && v.BusinessId == businessId && v.BranchId == branchId);
 
         if (fromDate.HasValue)
-            query = query.Where(v => v.VoucherDate >= fromDate.Value.Date);
+            query = query.Where(v => v.VoucherDate >= BusinessTime.StartUtc(fromDate.Value));
 
         if (toDate.HasValue)
         {
-            var end = toDate.Value.Date.AddDays(1).AddTicks(-1);
-            query = query.Where(v => v.VoucherDate <= end);
+            var end = BusinessTime.EndUtc(toDate.Value);
+            query = query.Where(v => v.VoucherDate < end);
         }
 
         if (transactionType.HasValue)

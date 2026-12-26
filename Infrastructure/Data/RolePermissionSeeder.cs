@@ -235,7 +235,7 @@ public static class RolePermissionSeeder
                     PermissionModules.WaiterWiseSalesReport or PermissionModules.ExpiryReport or
                     PermissionModules.BatchStockReport or PermissionModules.FastMovingMedicinesReport =>
                         (module, true, false, false, false, true, false),
-                    PermissionModules.PosBilling =>
+                    PermissionModules.PosBilling or PermissionModules.AiAssistant =>
                         (module, true, false, false, false, false, false),
                     PermissionModules.Expenses or PermissionModules.CashFlow or PermissionModules.PartyLedger =>
                         (module, true, true, false, false, true, false),

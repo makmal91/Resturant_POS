@@ -1,3 +1,5 @@
+using POSSystem.Domain;
+
 namespace POSSystem.Application.Reports.DTOs;
 
 public class ReportFilterDto
@@ -36,10 +38,13 @@ public class ReportFilterDto
 
     public (DateTime From, DateTime ToExclusive) ResolveDateRange()
     {
-        var from = (FromDate ?? DateTime.UtcNow.Date.AddDays(-30)).Date;
-        var toExclusive = (ToDate ?? DateTime.UtcNow).Date.AddDays(1);
-        return (from, toExclusive);
+        var (from, to) = ResolveDays();
+        return (BusinessTime.StartUtc(from), BusinessTime.EndUtc(to));
     }
+
+    /// <summary>The first and last day of the report, both included.</summary>
+    public (DateTime From, DateTime To) ResolveDays() =>
+        ((FromDate ?? BusinessTime.Today.AddDays(-30)).Date, (ToDate ?? BusinessTime.Today).Date);
 }
 
 public class ReportPagedResultDto<T>

@@ -30,7 +30,7 @@ internal static class PartyLedgerBuilder
         var openingBalance = 0m;
         if (fromDate.HasValue)
         {
-            foreach (var source in ordered.Where(s => s.Date.Date < fromDate.Value))
+            foreach (var source in ordered.Where(s => BusinessTime.DayOf(s.Date) < fromDate.Value))
             {
                 if (source.AffectsBalance)
                     openingBalance += BalanceDelta(source, isCustomer);
@@ -38,8 +38,8 @@ internal static class PartyLedgerBuilder
         }
 
         var periodSources = ordered
-            .Where(s => (!fromDate.HasValue || s.Date.Date >= fromDate.Value)
-                        && (!toDate.HasValue || s.Date.Date <= toDate.Value))
+            .Where(s => (!fromDate.HasValue || BusinessTime.DayOf(s.Date) >= fromDate.Value)
+                        && (!toDate.HasValue || BusinessTime.DayOf(s.Date) <= toDate.Value))
             .ToList();
 
         var totalRecords = periodSources.Count + (fromDate.HasValue ? 1 : 0);

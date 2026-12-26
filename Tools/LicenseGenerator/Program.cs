@@ -54,6 +54,7 @@ var customerName = ReadArg(args, "--customer", "Licensed Customer");
 var maxBusinesses = ReadIntArg(args, "--max-businesses", 5);
 var maxBranches = ReadIntArg(args, "--max-branches", 10);
 var maxUsers = ReadIntArg(args, "--max-users", 50);
+var aiAllowed = HasFlag(args, "--ai");
 var monthsValid = ReadOptionalIntArg(args, "--months", "--month", "-m");
 var yearsValid = ReadOptionalIntArg(args, "--years", "--year", "-y");
 WarnIfPeriodArgsWereNotParsed(args, monthsValid, yearsValid);
@@ -67,6 +68,7 @@ await WriteLicenseFileAsync(
     maxBusinesses,
     maxBranches,
     maxUsers,
+    aiAllowed,
     monthsValid,
     yearsValid);
 
@@ -132,6 +134,7 @@ static async Task InitDevelopmentLicenseAsync(string[] args)
         ReadIntArg(args, "--max-businesses", 50),
         ReadIntArg(args, "--max-branches", 50),
         ReadIntArg(args, "--max-users", 500),
+        HasFlag(args, "--ai"),
         ReadOptionalIntArg(args, "--months", "--month", "-m"),
         ReadOptionalIntArg(args, "--years", "--year", "-y"));
 
@@ -152,6 +155,7 @@ static async Task WriteLicenseFileAsync(
     int maxBusinesses,
     int maxBranches,
     int maxUsers,
+    bool aiAllowed,
     int? monthsValid,
     int? yearsValid)
 {
@@ -168,6 +172,7 @@ static async Task WriteLicenseFileAsync(
         MaxBusinesses = maxBusinesses,
         MaxBranchesPerBusiness = maxBranches,
         MaxUsers = maxUsers,
+        AiAllowed = aiAllowed,
         IssuedAt = issuedAt,
         ExpiresAt = expiresAt
     };
@@ -185,6 +190,7 @@ static async Task WriteLicenseFileAsync(
     Console.WriteLine($"Expires: {payload.ExpiresAt:yyyy-MM-dd}");
     Console.WriteLine($"Period : {LicenseValidity.DescribePeriod(monthsValid, yearsValid, options)}");
     Console.WriteLine($"Limits: businesses={payload.MaxBusinesses}, branches/business={payload.MaxBranchesPerBusiness}, users={payload.MaxUsers}");
+    Console.WriteLine($"AI Assistant: {(payload.AiAllowed ? "included" : "not included")}");
 }
 
 static void VerifyLicense(string[] args)
@@ -218,6 +224,7 @@ static void VerifyLicense(string[] args)
     Console.WriteLine($"  License: {Path.GetFullPath(licensePath)}");
     Console.WriteLine($"  Customer: {payload.CustomerName}");
     Console.WriteLine($"  Expires : {payload.ExpiresAt:yyyy-MM-dd}");
+    Console.WriteLine($"  AI      : {(payload.AiAllowed ? "included" : "not included")}");
 }
 
 static LicenseOptions LoadLicenseOptions(string configDirectory, bool productionOnly)
@@ -263,6 +270,7 @@ static void PrintUsage()
     Console.WriteLine("  --max-businesses   Business limit");
     Console.WriteLine("  --max-branches     Branch limit per business");
     Console.WriteLine("  --max-users        User limit");
+    Console.WriteLine("  --ai               Include the AI Assistant add-on");
     Console.WriteLine("  --output           Output .lic path");
     Console.WriteLine("  --config-dir       Folder containing appsettings.json");
     Console.WriteLine("  --license          Path to .lic file (verify command only)");

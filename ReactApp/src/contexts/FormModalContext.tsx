@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState } from 'react';
+import { toDateInput } from '../utils/localDate';
 
 export type FormType =
   | 'branch'
@@ -164,7 +165,7 @@ const DEFAULT_EXPENSE_FORM_DATA = {
   description: '',
   amount: '',
   paymentMethod: 'Cash' as const,
-  expenseDate: new Date().toISOString().slice(0, 10),
+  expenseDate: toDateInput(),
   referenceNo: '',
   notes: '',
   branchId: 0,
@@ -174,7 +175,7 @@ const DEFAULT_PURCHASE_FORM_DATA = {
   invoiceNo: '',
   supplierId: 0,
   warehouseId: 0,
-  purchaseDate: new Date().toISOString().slice(0, 10),
+  purchaseDate: toDateInput(),
   notes: '',
   branchId: 0,
   items: [],

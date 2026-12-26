@@ -6,6 +6,7 @@ using POSSystem.API.Extensions;
 using POSSystem.Application.Accounting.Interfaces;
 using POSSystem.Application.Auth.Interfaces;
 using POSSystem.Application.Common.Constants;
+using POSSystem.Application.Dashboard;
 using POSSystem.Application.Dashboard.DTOs;
 using POSSystem.Application.ModuleSettings.Interfaces;
 using POSSystem.Domain;
@@ -27,13 +28,16 @@ public class DashboardController : ControllerBase
     private readonly IPermissionService _permissionService;
     private readonly IGlReportingRepository _glReporting;
     private readonly IModuleSettingService _moduleSettings;
+    private readonly IStockLevelReader _stockLevels;
 
     public DashboardController(
         POSDbContext db,
         IPermissionService permissionService,
         IGlReportingRepository glReporting,
-        IModuleSettingService moduleSettings)
+        IModuleSettingService moduleSettings,
+        IStockLevelReader stockLevels)
     {
+        _stockLevels = stockLevels;
         _moduleSettings = moduleSettings;
         _db = db;
         _permissionService = permissionService;
@@ -86,11 +90,14 @@ public class DashboardController : ControllerBase
             .Select(b => b.Name)
             .FirstOrDefaultAsync() ?? "Unknown";
 
-        var now        = DateTime.UtcNow;
-        var todayStart = now.Date;
+        var todayStart = BusinessTime.Today;
         var todayEnd   = todayStart.AddDays(1);
-        var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        var monthStart = new DateTime(todayStart.Year, todayStart.Month, 1);
         var trendStart = todayStart.AddDays(-TrendDays);
+        var todayFromUtc = BusinessTime.StartUtc(todayStart);
+        var todayToUtc   = BusinessTime.StartUtc(todayEnd);
+        var monthFromUtc = BusinessTime.StartUtc(monthStart);
+        var trendFromUtc = BusinessTime.StartUtc(trendStart);
 
         var mySalesQuery = ApplyUserSalesFilter(
             _db.SaleInvoices.AsNoTracking()
@@ -101,9 +108,9 @@ public class DashboardController : ControllerBase
             user.FullName,
             user.Username);
 
-        var todayQuery  = mySalesQuery.Where(i => i.SaleDate >= todayStart && i.SaleDate < todayEnd);
-        var monthQuery  = mySalesQuery.Where(i => i.SaleDate >= monthStart && i.SaleDate < todayEnd);
-        var trendQuery  = mySalesQuery.Where(i => i.SaleDate >= trendStart && i.SaleDate < todayEnd);
+        var todayQuery  = mySalesQuery.Where(i => i.SaleDate >= todayFromUtc && i.SaleDate < todayToUtc);
+        var monthQuery  = mySalesQuery.Where(i => i.SaleDate >= monthFromUtc && i.SaleDate < todayToUtc);
+        var trendQuery  = mySalesQuery.Where(i => i.SaleDate >= trendFromUtc && i.SaleDate < todayToUtc);
 
         var todayAgg = await todayQuery
             .GroupBy(_ => 1)
@@ -165,7 +172,7 @@ public class DashboardController : ControllerBase
             .ToListAsync();
 
         var salesTrend = trendInvoices
-            .GroupBy(i => i.SaleDate.Date)
+            .GroupBy(i => BusinessTime.DayOf(i.SaleDate))
             .OrderBy(g => g.Key)
             .Select(g => new SalesTrendPointDto
             {
@@ -180,8 +187,8 @@ public class DashboardController : ControllerBase
                 .Where(i => i.BusinessId == biz
                          && i.BranchId == branch
                          && i.SaleInvoice.Status == SaleInvoiceStatus.Completed
-                         && i.SaleInvoice.SaleDate >= monthStart
-                         && i.SaleInvoice.SaleDate < todayEnd),
+                         && i.SaleInvoice.SaleDate >= monthFromUtc
+                         && i.SaleInvoice.SaleDate < todayToUtc),
             userId,
             user.FullName,
             user.Username);
@@ -207,7 +214,7 @@ public class DashboardController : ControllerBase
             Username    = user.Username,
             BranchId    = branch,
             BranchName  = branchName,
-            GeneratedAt = now,
+            GeneratedAt = DateTime.UtcNow,
             Kpis = new SalesPersonKpiDto
             {
                 TodaySales          = todayAgg?.Total ?? 0m,
@@ -278,9 +285,9 @@ public class DashboardController : ControllerBase
         var branch = this.ResolveBranchId(branchId);
 
         var now        = DateTime.UtcNow;
-        var todayStart = now.Date;
+        var todayStart = BusinessTime.Today;
         var todayEnd   = todayStart.AddDays(1);
-        var thisMonthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        var thisMonthStart = new DateTime(todayStart.Year, todayStart.Month, 1);
         var cashFlowStart = todayStart.AddDays(-TrendDays);
 
         // Reporting period for sales / profit / expenses (default: this month).
@@ -298,8 +305,8 @@ public class DashboardController : ControllerBase
             case "last_month":
                 monthStart = thisMonthStart.AddMonths(-1); periodEndExcl = thisMonthStart; periodLabel = "Last month"; break;
             case "custom" when from.HasValue && to.HasValue && from.Value.Date <= to.Value.Date:
-                monthStart = DateTime.SpecifyKind(from.Value.Date, DateTimeKind.Utc);
-                periodEndExcl = DateTime.SpecifyKind(to.Value.Date.AddDays(1), DateTimeKind.Utc);
+                monthStart = from.Value.Date;
+                periodEndExcl = to.Value.Date.AddDays(1);
                 periodLabel = $"{from.Value:d MMM} – {to.Value:d MMM yyyy}"; break;
             default:
                 periodKey = "month";
@@ -318,6 +325,13 @@ public class DashboardController : ControllerBase
                 .FirstOrDefaultAsync() ?? "Unknown"
             : "All Branches";
 
+        var todayFromUtc = BusinessTime.StartUtc(todayStart);
+        var todayToUtc   = BusinessTime.StartUtc(todayEnd);
+        var periodFromUtc = BusinessTime.StartUtc(monthStart);
+        var periodToUtc  = BusinessTime.StartUtc(periodEndExcl);
+        var trendFromUtc = BusinessTime.StartUtc(trendStart);
+        var trendToUtc   = BusinessTime.StartUtc(trendEndExcl);
+
         // ─── Base queries ───────────────────────────────────────────────────────
 
         var salesQuery = _db.SaleInvoices.AsNoTracking()
@@ -326,9 +340,9 @@ public class DashboardController : ControllerBase
         if (branch > 0)
             salesQuery = salesQuery.Where(i => i.BranchId == branch);
 
-        var monthSalesQuery = salesQuery.Where(i => i.SaleDate >= monthStart && i.SaleDate < periodEndExcl);
-        var todaySalesQuery = salesQuery.Where(i => i.SaleDate >= todayStart && i.SaleDate < todayEnd);
-        var trendSalesQuery = salesQuery.Where(i => i.SaleDate >= trendStart && i.SaleDate < trendEndExcl);
+        var monthSalesQuery = salesQuery.Where(i => i.SaleDate >= periodFromUtc && i.SaleDate < periodToUtc);
+        var todaySalesQuery = salesQuery.Where(i => i.SaleDate >= todayFromUtc && i.SaleDate < todayToUtc);
+        var trendSalesQuery = salesQuery.Where(i => i.SaleDate >= trendFromUtc && i.SaleDate < trendToUtc);
 
         var purchaseQuery = _db.Purchases.AsNoTracking()
             .Where(p => p.BusinessId == biz && p.Status == PurchaseStatus.Posted);
@@ -392,8 +406,8 @@ public class DashboardController : ControllerBase
             .Include(i => i.SaleInvoice)
             .Where(i => i.BusinessId == biz
                      && i.SaleInvoice.Status == SaleInvoiceStatus.Completed
-                     && i.SaleInvoice.SaleDate >= monthStart
-                     && i.SaleInvoice.SaleDate < periodEndExcl);
+                     && i.SaleInvoice.SaleDate >= periodFromUtc
+                     && i.SaleInvoice.SaleDate < periodToUtc);
 
         if (branch > 0)
             monthItemQuery = monthItemQuery.Where(i => i.BranchId == branch);
@@ -563,8 +577,8 @@ public class DashboardController : ControllerBase
         var returnQuery = _db.SaleInvoices.AsNoTracking()
             .Where(i => i.BusinessId == biz
                      && i.Status == SaleInvoiceStatus.Returned
-                     && i.SaleDate >= monthStart
-                     && i.SaleDate < periodEndExcl);
+                     && i.SaleDate >= periodFromUtc
+                     && i.SaleDate < periodToUtc);
         if (branch > 0)
             returnQuery = returnQuery.Where(i => i.BranchId == branch);
         var returnCount = await returnQuery.CountAsync();
@@ -608,7 +622,7 @@ public class DashboardController : ControllerBase
             .ToListAsync();
 
         var salesTrend = trendInvoices
-            .GroupBy(i => i.SaleDate.Date)
+            .GroupBy(i => BusinessTime.DayOf(i.SaleDate))
             .OrderBy(g => g.Key)
             .Select(g => new SalesTrendPointDto
             {
@@ -624,8 +638,8 @@ public class DashboardController : ControllerBase
             .Include(i => i.SaleInvoice)
             .Where(i => i.BusinessId == biz
                      && i.SaleInvoice.Status == SaleInvoiceStatus.Completed
-                     && i.SaleInvoice.SaleDate >= trendStart
-                     && i.SaleInvoice.SaleDate < trendEndExcl)
+                     && i.SaleInvoice.SaleDate >= trendFromUtc
+                     && i.SaleInvoice.SaleDate < trendToUtc)
             .Where(i => branch <= 0 || i.BranchId == branch)
             .Select(i => new
             {
@@ -649,18 +663,18 @@ public class DashboardController : ControllerBase
         {
             var glCogsQuery = _db.GlTransactions.AsNoTracking()
                 .Where(t => t.IsActive && t.AccountId == cogsAccountId.Value
-                            && t.Date >= trendStart && t.Date < trendEndExcl);
+                            && t.Date >= trendFromUtc && t.Date < trendToUtc);
             if (branch > 0)
                 glCogsQuery = glCogsQuery.Where(t => t.BranchId == branch);
             glCogsByDay = (await glCogsQuery
-                .GroupBy(t => t.Date.Date)
+                .GroupBy(t => t.Date.AddMinutes(BusinessTime.OffsetMinutes).Date)
                 .Select(g => new { Date = g.Key, Cogs = g.Sum(x => x.DebitAmount - x.CreditAmount) })
                 .ToListAsync())
                 .ToDictionary(x => x.Date, x => x.Cogs);
         }
 
         var profitTrend = trendItems
-            .GroupBy(i => i.SaleDate.Date)
+            .GroupBy(i => BusinessTime.DayOf(i.SaleDate))
             .OrderBy(g => g.Key)
             .Select(g =>
             {
@@ -887,54 +901,6 @@ public class DashboardController : ControllerBase
 
     private async Task<DashboardStockDto> BuildStockDataAsync(int businessId, int branchId)
     {
-        var ledgerQuery = _db.StockLedgerEntries.AsNoTracking()
-            .Where(e => e.BusinessId == businessId);
-
-        if (branchId > 0)
-            ledgerQuery = ledgerQuery.Where(e => e.BranchId == branchId);
-
-        var balances = await ledgerQuery
-            .Where(e => !e.IsDeleted)
-            .GroupBy(e => new { e.ProductId, e.VariantId, e.WarehouseId, e.BranchId })
-            .Select(g => new
-            {
-                g.Key.ProductId,
-                g.Key.VariantId,
-                g.Key.WarehouseId,
-                Quantity = g.Sum(e => e.QuantityInBaseUnit),
-                StockValue = g.Sum(e => e.QuantityInBaseUnit >= 0 ? e.TotalAmount : -e.TotalAmount),
-            })
-            .ToListAsync();
-
-        var productIds   = balances.Select(b => b.ProductId).Distinct().ToList();
-        var variantIds   = balances.Where(b => b.VariantId.HasValue).Select(b => b.VariantId!.Value).Distinct().ToList();
-        var warehouseIds = balances.Select(b => b.WarehouseId).Distinct().ToList();
-
-        var productMap = productIds.Count > 0
-            ? await _db.Products.AsNoTracking()
-                .Where(p => productIds.Contains(p.Id))
-                .ToDictionaryAsync(p => p.Id, p => new
-                {
-                    p.ProductName,
-                    p.ProductCode,
-                    p.CostPrice,
-                    p.EnableLowStockAlert,
-                    p.LowStockAlertLevel
-                })
-            : [];
-
-        var variantMap = variantIds.Count > 0
-            ? await _db.ProductVariants.AsNoTracking()
-                .Where(v => variantIds.Contains(v.Id))
-                .ToDictionaryAsync(v => v.Id, v => new { v.VariantName, v.CostPriceOverride })
-            : [];
-
-        var warehouseMap = warehouseIds.Count > 0
-            ? await _db.Warehouses.AsNoTracking()
-                .Where(w => warehouseIds.Contains(w.Id))
-                .ToDictionaryAsync(w => w.Id, w => w.Name)
-            : [];
-
         var totalProducts = branchId > 0
             ? await _db.Products.AsNoTracking().CountAsync(p => p.BusinessId == businessId && p.BranchId == branchId && !p.IsDeleted)
             : await _db.Products.AsNoTracking().CountAsync(p => p.BusinessId == businessId && !p.IsDeleted);
@@ -945,40 +911,9 @@ public class DashboardController : ControllerBase
             : await _db.ProductVariants.AsNoTracking()
                 .CountAsync(v => v.BusinessId == businessId && !v.IsDeleted);
 
-        var items = balances.Select(b =>
-        {
-            productMap.TryGetValue(b.ProductId, out var product);
-            variantMap.TryGetValue(b.VariantId ?? 0, out var variant);
-            warehouseMap.TryGetValue(b.WarehouseId, out var whName);
+        var items = await _stockLevels.GetAsync(businessId, branchId);
 
-            var costPrice = variant?.CostPriceOverride ?? product?.CostPrice ?? 0m;
-            var stockValue = b.Quantity > 0
-                ? (b.StockValue > 0 ? b.StockValue : b.Quantity * costPrice)
-                : 0m;
-
-            return new StockAlertItemDto
-            {
-                ProductId     = b.ProductId,
-                ProductName   = product?.ProductName ?? "Unknown",
-                ProductCode   = product?.ProductCode ?? "",
-                VariantId     = b.VariantId,
-                VariantName   = variant?.VariantName,
-                WarehouseId   = b.WarehouseId,
-                WarehouseName = whName ?? "Unknown",
-                Quantity      = b.Quantity,
-                StockValue    = stockValue,
-                AlertLevel    = product?.EnableLowStockAlert == true ? product.LowStockAlertLevel : null,
-            };
-        }).ToList();
-
-        bool IsLowStock(StockAlertItemDto item)
-        {
-            if (item.Quantity <= 0 || !item.AlertLevel.HasValue)
-                return false;
-            return item.Quantity <= item.AlertLevel.Value;
-        }
-
-        var lowStockItems  = items.Where(IsLowStock).OrderBy(i => i.Quantity).Take(RecentLimit).ToList();
+        var lowStockItems  = items.Where(i => i.IsLowStock()).OrderBy(i => i.Quantity).Take(RecentLimit).ToList();
         var outOfStockItems = items.Where(i => i.Quantity <= 0).Take(RecentLimit).ToList();
 
         var warehouseDistribution = items
@@ -1000,7 +935,7 @@ public class DashboardController : ControllerBase
             TotalVariants         = totalVariants,
             TotalQuantity         = items.Where(i => i.Quantity > 0).Sum(i => i.Quantity),
             TotalStockValue       = items.Where(i => i.Quantity > 0).Sum(i => i.StockValue),
-            LowStockCount         = items.Count(IsLowStock),
+            LowStockCount         = items.Count(i => i.IsLowStock()),
             OutOfStockCount       = items.Count(i => i.Quantity <= 0),
             LowStockItems         = lowStockItems,
             OutOfStockItems       = outOfStockItems,

@@ -11,6 +11,7 @@ import { safeString } from '../../utils/safeValues';
 import { toBaseQuantity } from '../../modules/product/unitPricing';
 import BarcodeScanBar from './BarcodeScanBar';
 import type { BarcodeLookupResult } from '../../modules/product/productService';
+import { toDateInput } from '../../utils/localDate';
 
 export interface OpeningStockLineFormData {
   productId: number;
@@ -306,7 +307,7 @@ const parseProductTrackingFlags = (
 
 const toDateInputValue = (value: unknown) => {
   const raw = safeString(value);
-  if (!raw) return new Date().toISOString().slice(0, 10);
+  if (!raw) return toDateInput();
   if (raw.includes('T')) return raw.split('T')[0].slice(0, 10);
   return raw.slice(0, 10);
 };

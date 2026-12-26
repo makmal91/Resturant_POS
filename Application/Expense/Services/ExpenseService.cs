@@ -47,7 +47,7 @@ public class ExpenseService : IExpenseService
             Description = dto.Description.Trim(),
             Amount = dto.Amount,
             PaymentMethod = dto.PaymentMethod,
-            ExpenseDate = (dto.ExpenseDate ?? DateTime.UtcNow).Date,
+            ExpenseDate = (dto.ExpenseDate ?? BusinessTime.Today).Date,
             ReferenceNo = dto.ReferenceNo?.Trim(),
             Notes = dto.Notes?.Trim(),
         };
@@ -87,7 +87,7 @@ public class ExpenseService : IExpenseService
             expense.Description = dto.Description.Trim();
             expense.Amount = dto.Amount;
             expense.PaymentMethod = dto.PaymentMethod;
-            expense.ExpenseDate = (dto.ExpenseDate ?? DateTime.UtcNow).Date;
+            expense.ExpenseDate = (dto.ExpenseDate ?? BusinessTime.Today).Date;
             expense.Notes = dto.Notes?.Trim();
             expense.UpdatedAt = DateTime.UtcNow;
 

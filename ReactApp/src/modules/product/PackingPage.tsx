@@ -16,13 +16,14 @@ import {
   type PackingMaterialOption,
   type PackingListItem,
 } from './productPackingService';
+import { toDateInput } from '../../utils/localDate';
 
 const formatMoney = (value: number) =>
   value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const formatQty = (value: number) => +value.toFixed(4);
 
-const todayInput = () => new Date().toISOString().slice(0, 10);
+const todayInput = () => toDateInput();
 
 interface DraftLine {
   productId: number;

@@ -608,9 +608,9 @@ public class PaymentService : IInvoicePaymentService
             query = query.Where(p => !p.IsReversed);
 
         if (filter.FromDate.HasValue)
-            query = query.Where(p => p.PaymentDate >= filter.FromDate.Value);
+            query = query.Where(p => p.PaymentDate >= BusinessTime.StartUtc(filter.FromDate.Value));
         if (filter.ToDate.HasValue)
-            query = query.Where(p => p.PaymentDate <= filter.ToDate.Value.Date.AddDays(1).AddTicks(-1));
+            query = query.Where(p => p.PaymentDate < BusinessTime.EndUtc(filter.ToDate.Value));
 
         var ordered = query
             .OrderByDescending(p => p.PaymentDate)
@@ -904,7 +904,8 @@ public class PaymentService : IInvoicePaymentService
             return DateTime.UtcNow;
 
         var normalized = paymentDate.Value.TimeOfDay == TimeSpan.Zero
-            ? paymentDate.Value.Date.AddDays(1).AddTicks(-1)
+            // The last moment of that day in shop time, so that it stays on the day that was picked.
+            ? BusinessTime.EndUtc(paymentDate.Value).AddTicks(-1)
             : paymentDate.Value;
 
         if (relatedInvoiceDate.HasValue && normalized < relatedInvoiceDate.Value)

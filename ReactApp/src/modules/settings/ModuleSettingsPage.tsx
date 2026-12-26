@@ -7,8 +7,9 @@ import {
   moduleSettingService,
   type ModuleSettingsMap,
 } from './moduleSettingService';
+import AiSettingsTab from '../ai/AiSettingsTab';
 
-type ModuleTab = 'restaurant' | 'medical' | 'recipe' | 'product';
+type ModuleTab = 'restaurant' | 'medical' | 'recipe' | 'product' | 'ai';
 
 interface SettingToggleDef {
   key: string;
@@ -78,7 +79,11 @@ const ModuleSettingsPage: React.FC = () => {
     return RECIPE_TOGGLES;
   }, [activeTab]);
 
+  // The AI tab has its own API, data and save button.
+  const isAiTab = activeTab === 'ai';
+
   const loadSettings = useCallback(async () => {
+    if (activeTab === 'ai') return;
     setLoading(true);
     setError('');
     try {
@@ -129,26 +134,30 @@ const ModuleSettingsPage: React.FC = () => {
   };
 
   return (
-    <div className="p-6">
+    <div className="p-0 sm:p-2 lg:p-6">
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-gray-900">Module Settings</h1>
         <p className="mt-1 text-sm text-gray-600">
-          Configure feature toggles per module{branchId ? ' for the selected branch' : ' (global defaults)'}.
+          {isAiTab
+            ? 'AI Assistant settings are shared by all branches.'
+            : `Configure feature toggles per module${branchId ? ' for the selected branch' : ' (global defaults)'}.`}
         </p>
       </div>
 
-      <div className="mb-6 flex overflow-hidden rounded-lg border border-gray-300 bg-white w-fit">
+      <div className="mb-6 flex w-fit max-w-full flex-wrap overflow-hidden rounded-lg border border-gray-300 bg-white">
         {([
           { id: 'restaurant' as const, label: 'Restaurant' },
           { id: 'medical' as const, label: 'Medical' },
           { id: 'product' as const, label: 'Product' },
           { id: 'recipe' as const, label: 'Recipe' },
+          // Only System Admin may see or change AI settings (the API enforces this too).
+          ...(canEdit ? [{ id: 'ai' as const, label: 'AI Assistant' }] : []),
         ]).map((tab) => (
           <button
             key={tab.id}
             type="button"
             onClick={() => setActiveTab(tab.id)}
-            className={`min-h-[40px] px-4 text-sm font-medium transition ${
+            className={`min-h-[40px] shrink-0 whitespace-nowrap px-3 text-sm font-medium transition sm:px-4 ${
               activeTab === tab.id
                 ? 'bg-blue-600 text-white'
                 : 'bg-white text-gray-700 hover:bg-gray-50'
@@ -159,12 +168,14 @@ const ModuleSettingsPage: React.FC = () => {
         ))}
       </div>
 
-      {success && (
+      {isAiTab && canEdit && <AiSettingsTab />}
+
+      {!isAiTab && success && (
         <div className="mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
           {success}
         </div>
       )}
-      {error && (
+      {!isAiTab && error && (
         <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
           {error}
         </div>
@@ -176,7 +187,7 @@ const ModuleSettingsPage: React.FC = () => {
         </div>
       )}
 
-      <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+      <div className={`rounded-xl border border-gray-200 bg-white p-5 shadow-sm ${isAiTab ? 'hidden' : ''}`}>
         {loading ? (
           <p className="text-sm text-gray-500">Loading settings...</p>
         ) : (

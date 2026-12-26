@@ -49,10 +49,10 @@ public class ExpensesController : ControllerBase
             query = query.Where(e => e.BranchId == branch);
 
         if (fromDate.HasValue)
-            query = query.Where(e => e.ExpenseDate >= fromDate.Value.Date);
+            query = query.Where(e => e.ExpenseDate >= BusinessTime.StartUtc(fromDate.Value));
 
         if (toDate.HasValue)
-            query = query.Where(e => e.ExpenseDate < toDate.Value.Date.AddDays(1));
+            query = query.Where(e => e.ExpenseDate < BusinessTime.EndUtc(toDate.Value));
 
         if (paymentMethod.HasValue)
             query = query.Where(e => e.PaymentMethod == paymentMethod.Value);

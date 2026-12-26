@@ -15,6 +15,7 @@ import {
   type OutstandingInvoiceOption,
 } from '../../modules/ledger/partyLedgerService';
 import type { PartyPaymentType, PaymentAllocationInput, InvoicePaymentCategory } from './ReceivePaymentForm';
+import { toDateInput } from '../../utils/localDate';
 
 export interface PaySupplierFormData {
   supplierId: string;
@@ -75,7 +76,7 @@ const buildFormDataFromInitial = (initial?: PaySupplierFormInitialData | null): 
   amount: initial?.amount != null && initial.amount !== '' ? String(initial.amount) : '',
   paymentDate: initial?.paymentDate
     ? initial.paymentDate.slice(0, 10)
-    : new Date().toISOString().slice(0, 10),
+    : toDateInput(),
   referenceNo: initial?.referenceNo ?? '',
   notes: initial?.notes ?? '',
   allocationMode: initial?.allocationMode ?? (initial?.id ? 'manual' : 'auto'),

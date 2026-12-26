@@ -12,5 +12,6 @@ public sealed class LicenseStatusDto
     public int MaxBusinesses { get; set; }
     public int MaxBranchesPerBusiness { get; set; }
     public int MaxUsers { get; set; }
+    public bool AiAllowed { get; set; }
     public DateTime? LoadedAt { get; set; }
 }

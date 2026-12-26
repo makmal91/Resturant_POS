@@ -36,8 +36,8 @@ public class StockLedgerRepository : IStockLedgerRepository
         if (filter.ProductId.HasValue) query = query.Where(e => e.ProductId == filter.ProductId.Value);
         if (filter.VariantId.HasValue) query = query.Where(e => e.VariantId == filter.VariantId.Value);
         if (filter.Type.HasValue) query = query.Where(e => e.Type == filter.Type.Value);
-        if (filter.DateFrom.HasValue) query = query.Where(e => e.Date >= filter.DateFrom.Value);
-        if (filter.DateTo.HasValue) query = query.Where(e => e.Date <= filter.DateTo.Value);
+        if (filter.DateFrom.HasValue) query = query.Where(e => e.Date >= BusinessTime.StartUtc(filter.DateFrom.Value));
+        if (filter.DateTo.HasValue) query = query.Where(e => e.Date < BusinessTime.EndUtc(filter.DateTo.Value));
 
         var totalRecords = await query.CountAsync();
         var totalPages = totalRecords == 0 ? 0 : (int)Math.Ceiling(totalRecords / (double)pageSize);

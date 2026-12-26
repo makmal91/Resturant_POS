@@ -1,3 +1,5 @@
+import { toDateInput } from '../../utils/localDate';
+
 export const fmt = (n: number) =>
   new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
 
@@ -13,7 +15,9 @@ export const fmtQty = (n: number) => {
 
 export const formatDate = (value: string) => {
   if (!value) return '—';
-  const datePart = value.includes('T') ? value.split('T')[0] : value.slice(0, 10);
+  // A time means a stored moment, shown on the user's clock. Midnight means a date that was picked.
+  const time = value.split('T')[1];
+  const datePart = time && !time.startsWith('00:00:00') ? toDateInput(new Date(value)) : value.slice(0, 10);
   const [year, month, day] = datePart.split('-').map(Number);
   if (!year || !month || !day) return '—';
   return new Date(year, month - 1, day).toLocaleDateString(undefined, {
@@ -25,7 +29,7 @@ export const formatDate = (value: string) => {
 
 export const monthStart = () => {
   const d = new Date();
-  return new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0, 10);
+  return toDateInput(new Date(d.getFullYear(), d.getMonth(), 1));
 };
 
-export const todayStr = () => new Date().toISOString().slice(0, 10);
+export const todayStr = () => toDateInput();

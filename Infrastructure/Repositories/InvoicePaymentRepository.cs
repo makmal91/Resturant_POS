@@ -180,7 +180,7 @@ public class InvoicePaymentRepository : IInvoicePaymentRepository
         var ids = saleInvoiceIds.Distinct().ToList();
         if (ids.Count == 0) return new Dictionary<int, decimal>();
 
-        var asOfExclusive = asOfDate.Date.AddDays(1);
+        var asOfExclusive = BusinessTime.EndUtc(asOfDate);
 
         var direct = await _db.InvoicePayments
             .Where(p => p.SaleInvoiceId.HasValue
@@ -221,7 +221,7 @@ public class InvoicePaymentRepository : IInvoicePaymentRepository
         var ids = purchaseIds.Distinct().ToList();
         if (ids.Count == 0) return new Dictionary<int, decimal>();
 
-        var asOfExclusive = asOfDate.Date.AddDays(1);
+        var asOfExclusive = BusinessTime.EndUtc(asOfDate);
 
         var direct = await _db.InvoicePayments
             .Where(p => p.PurchaseId.HasValue
@@ -472,7 +472,7 @@ public class InvoicePaymentRepository : IInvoicePaymentRepository
                         && p.Status == PurchaseStatus.Posted);
 
         if (asOfDate.HasValue)
-            purchaseQuery = purchaseQuery.Where(p => p.PurchaseDate < asOfDate.Value.Date);
+            purchaseQuery = purchaseQuery.Where(p => p.PurchaseDate < BusinessTime.StartUtc(asOfDate.Value));
 
         var purchases = await purchaseQuery
             .Select(p => new { p.Id, p.TotalAmount })

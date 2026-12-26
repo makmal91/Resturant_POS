@@ -48,7 +48,7 @@ public class AccountLedgerRepository : IAccountLedgerRepository
 
     public Task<decimal> GetOpeningBalanceAsync(
         IReadOnlyList<int> accountIds, DateTime fromDate, int? branchId, bool auditView) =>
-        SumMovementsAsync(accountIds, branchId, auditView, t => t.Date < fromDate);
+        SumMovementsAsync(accountIds, branchId, auditView, t => t.Date < BusinessTime.StartUtc(fromDate));
 
     public async Task<(decimal TotalDebit, decimal TotalCredit, int TotalRecords)> GetPeriodTotalsAsync(
         IReadOnlyList<int> accountIds, DateTime? fromDate, DateTime? toDate, int? branchId, bool auditView)
@@ -79,8 +79,8 @@ public class AccountLedgerRepository : IAccountLedgerRepository
 
         // Chronological: business date, then posting time, then stable id tie-break.
         var orderedQuery = groupByChain && auditView
-            ? query.OrderBy(t => t.OriginalGroupId ?? t.GroupId).ThenBy(t => t.Date.Date).ThenBy(t => t.CreatedAt).ThenBy(t => t.Id)
-            : query.OrderBy(t => t.Date.Date).ThenBy(t => t.CreatedAt).ThenBy(t => t.Id);
+            ? query.OrderBy(t => t.OriginalGroupId ?? t.GroupId).ThenBy(t => t.Date.AddMinutes(BusinessTime.OffsetMinutes).Date).ThenBy(t => t.CreatedAt).ThenBy(t => t.Id)
+            : query.OrderBy(t => t.Date.AddMinutes(BusinessTime.OffsetMinutes).Date).ThenBy(t => t.CreatedAt).ThenBy(t => t.Id);
 
         var offset = Math.Max(0, (page - 1) * pageSize);
 
@@ -133,7 +133,7 @@ public class AccountLedgerRepository : IAccountLedgerRepository
             entries.Add(new AccountLedgerEntryDto
             {
                 Id = row.Id,
-                Date = row.Date.Date,
+                Date = BusinessTime.DayOf(row.Date),
                 ReferenceType = row.TransactionType.ToString(),
                 ReferenceId = row.ReferenceId,
                 Description = row.Description ?? string.Empty,
@@ -160,7 +160,7 @@ public class AccountLedgerRepository : IAccountLedgerRepository
     public Task<decimal> GetSignedBalanceAsync(
         IReadOnlyList<int> accountIds, DateTime? asOfDate, int? branchId) =>
         SumMovementsAsync(accountIds, branchId, auditView: false, asOfDate.HasValue
-            ? t => t.Date < asOfDate.Value.Date.AddDays(1)
+            ? t => t.Date < BusinessTime.EndUtc(asOfDate.Value)
             : null);
 
     private Task<decimal> SumMovementsAsync(
@@ -196,10 +196,10 @@ public class AccountLedgerRepository : IAccountLedgerRepository
         IQueryable<GlTransaction> query, DateTime? fromDate, DateTime? toDate)
     {
         if (fromDate.HasValue)
-            query = query.Where(t => t.Date >= fromDate.Value.Date);
+            query = query.Where(t => t.Date >= BusinessTime.StartUtc(fromDate.Value));
 
         if (toDate.HasValue)
-            query = query.Where(t => t.Date < toDate.Value.Date.AddDays(1));
+            query = query.Where(t => t.Date < BusinessTime.EndUtc(toDate.Value));
 
         return query;
     }

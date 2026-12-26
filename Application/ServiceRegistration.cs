@@ -152,6 +152,10 @@ public static class ServiceRegistration
 
         // License enforcement
         services.AddScoped<ILicenseEnforcementService, LicenseEnforcementService>();
+        services.AddScoped<Ai.Interfaces.IAiSettingsService, Ai.Services.AiSettingsService>();
+        services.AddScoped<Ai.Interfaces.IAiUsageService, Ai.Services.AiUsageService>();
+        services.AddScoped<Ai.Interfaces.IAiFunctionService, Ai.Services.AiFunctionService>();
+        services.AddScoped<Ai.Interfaces.IAiChatService, Ai.Services.AiChatService>();
 
         // Add other application services here
 

@@ -10,8 +10,9 @@ import {
   type BranchCashSummaryDto,
   type RegisterDashboardDto,
 } from './cashFlowService';
+import { toDateInput } from '../../utils/localDate';
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => toDateInput();
 
 function DiffBadge({ diff }: { diff: number | null }) {
   if (diff === null) return <span className="text-sm text-gray-400">—</span>;

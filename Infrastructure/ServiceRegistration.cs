@@ -1,6 +1,10 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using POSSystem.Application;
+using POSSystem.Application.Ai.Interfaces;
+using POSSystem.Application.Ai.Options;
+using POSSystem.Application.Dashboard;
+using POSSystem.Infrastructure.Services.Ai;
 using POSSystem.Application.Orders.Interfaces;
 using POSSystem.Application.Menu.Interfaces;
 using POSSystem.Application.Inventory.Interfaces;
@@ -54,6 +58,7 @@ public static class ServiceRegistration
         services.Configure<LicenseOptions>(configuration.GetSection(LicenseOptions.SectionName));
         services.Configure<StockAdjustmentOptions>(configuration.GetSection(StockAdjustmentOptions.SectionName));
         services.Configure<OpeningStockOptions>(configuration.GetSection(OpeningStockOptions.SectionName));
+        services.Configure<AiOptions>(configuration.GetSection(AiOptions.SectionName));
         services.AddSingleton<ILicenseService, LicenseService>();
         services.AddScoped<ILicenseUsageProvider, LicenseUsageProvider>();
 
@@ -111,6 +116,40 @@ public static class ServiceRegistration
 
         // Expenses
         services.AddScoped<IExpenseRepository, ExpenseRepository>();
+
+        // AI Assistant
+        services.AddScoped<IAiSettingsRepository, AiSettingsRepository>();
+        services.AddScoped<IAiUsageRepository, AiUsageRepository>();
+        services.AddScoped<IAiChatProvider, OpenAiChatProvider>();
+        services.AddScoped<IStockLevelReader, StockLevelReader>();
+        services.AddScoped<IAiFunction, SalesFunction>();
+        services.AddScoped<IAiFunction, SalesBreakdownFunction>();
+        services.AddScoped<IAiFunction, ProductSalesFunction>();
+        services.AddScoped<IAiFunction, ProfitLossFunction>();
+        services.AddScoped<IAiFunction, ProfitTrendFunction>();
+        services.AddScoped<IAiFunction, ExpensesFunction>();
+        services.AddScoped<IAiFunction, LowStockFunction>();
+        services.AddScoped<IAiFunction, InventoryFunction>();
+        services.AddScoped<IAiFunction, CashAndBankFunction>();
+        services.AddScoped<IAiFunction, CashFlowFunction>();
+        services.AddScoped<IAiFunction, CustomerInsightsFunction>();
+        services.AddScoped<IAiFunction, AccountBalancesFunction>();
+        services.AddScoped<IAiFunction, AccountLedgerFunction>();
+        services.AddScoped<IAiFunction, PartyLedgerFunction>();
+        services.AddScoped<IAiFunction, BusinessHealthFunction>();
+        services.AddScoped<IAiFunction, SalesForecastFunction>();
+        services.AddScoped<IAiFunction, WarningsFunction>();
+        services.AddScoped<IAiFunction, ProductInfoFunction>();
+        services.AddScoped<IAiFunction, RestaurantSalesFunction>();
+        services.AddScoped<IAiFunction, RestaurantNowFunction>();
+        services.AddScoped<IAiFunction, MedicineStockFunction>();
+        services.AddScoped<IAiFunction, StockAdjustmentsFunction>();
+        services.AddScoped<IAiFunction, PurchasesFunction>();
+        services.AddScoped<IAiFunction, CustomerBalanceFunction>();
+        services.AddScoped<IAiFunction, CustomerCountFunction>();
+        services.AddScoped<IAiFunction, CustomerCreditFunction>();
+        services.AddScoped<IAiFunction, SupplierPayableFunction>();
+        services.AddScoped<IAiFunction, CreditAgingFunction>();
 
         // Reports
         services.AddScoped<IReportRepository, ReportRepository>();

@@ -92,6 +92,152 @@ namespace POSSystem.Infrastructure.Migrations
                     b.ToTable("AdjustmentTypes", (string)null);
                 });
 
+            modelBuilder.Entity("POSSystem.Domain.AiSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ApiKeyProtected")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("ApiKeyUpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DailyLimit")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("InputPricePerMillionUsd")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("MaxInputTokens")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MaxOutputTokens")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<decimal>("MonthlyCostLimitUsd")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<int>("MonthlyQuestionLimit")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("OutputPricePerMillionUsd")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<string>("TimeZoneId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("UsdPkrRate")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<int>("WarningPercent")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("AiSettings", (string)null);
+                });
+
+            modelBuilder.Entity("POSSystem.Domain.AiUsageLog", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BranchId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BusinessId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.Property<decimal>("CostUsd")
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<int>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("InputTokens")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("OutputTokens")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BranchId")
+                        .HasDatabaseName("idx_aiusagelogs_branchid");
+
+                    b.HasIndex("BusinessId")
+                        .HasDatabaseName("idx_aiusagelogs_businessid");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("idx_aiusagelogs_createdat");
+
+                    b.HasIndex("BusinessId", "BranchId")
+                        .HasDatabaseName("idx_aiusagelogs_business_branch");
+
+                    b.ToTable("AiUsageLogs", (string)null);
+                });
+
             modelBuilder.Entity("POSSystem.Domain.AppMenu", b =>
                 {
                     b.Property<int>("Id")
@@ -240,7 +386,7 @@ namespace POSSystem.Infrastructure.Migrations
                             ClosingTime = new TimeSpan(0, 22, 0, 0, 0),
                             Code = "MAIN",
                             CountryId = 3,
-                            CreatedAt = new DateTime(2026, 12, 20, 5, 18, 38, 585, DateTimeKind.Utc).AddTicks(4909),
+                            CreatedAt = new DateTime(2026, 12, 25, 18, 0, 46, 481, DateTimeKind.Utc).AddTicks(3351),
                             CreatedBy = 1,
                             Email = "info@akhsoft.com",
                             IsActive = true,
@@ -420,7 +566,7 @@ namespace POSSystem.Infrastructure.Migrations
                         {
                             Id = 1,
                             Address = "123 Main Street",
-                            CreatedAt = new DateTime(2026, 12, 20, 5, 18, 38, 585, DateTimeKind.Utc).AddTicks(4182),
+                            CreatedAt = new DateTime(2026, 12, 25, 18, 0, 46, 481, DateTimeKind.Utc).AddTicks(2916),
                             CreatedBy = 1,
                             Currency = "PKR",
                             Email = "info@akhsoft.com",

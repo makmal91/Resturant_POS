@@ -233,7 +233,7 @@ public class MedicalBatchService : IMedicalBatchService
         if (!await IsBatchTrackingEnabledAsync(branchId))
             return Array.Empty<ProductBatchDto>();
 
-        var today = DateTime.UtcNow.Date;
+        var today = BusinessTime.Today;
         var near = today.AddDays(NearExpiryWarningDays);
         var expiryOn = await IsExpiryTrackingEnabledAsync(branchId);
 
@@ -303,7 +303,7 @@ public class MedicalBatchService : IMedicalBatchService
             .ToDictionaryAsync(p => p.Id);
 
         var expiryModuleOn = await IsExpiryTrackingEnabledAsync(branchId);
-        var today = DateTime.UtcNow.Date;
+        var today = BusinessTime.Today;
         var near = today.AddDays(NearExpiryWarningDays);
 
         // Working copy of remaining qty so multi-line sales don't double-allocate

@@ -10,6 +10,7 @@ import { hasBranchContext } from '../../types/permissions';
 import { getApiErrorMessage } from '../../services/api';
 import { safeString } from '../../utils/safeValues';
 import { expenseService, type ExpenseDto, type ExpensePaymentMethod } from './expenseService';
+import { toDateInput } from '../../utils/localDate';
 
 const formatDate = (value: string) => {
   if (!value) return '—';
@@ -153,7 +154,7 @@ const ExpensePage: React.FC = () => {
       description: item.description,
       amount: String(item.amount),
       paymentMethod: item.paymentMethod,
-      expenseDate: item.expenseDate ? item.expenseDate.slice(0, 10) : new Date().toISOString().slice(0, 10),
+      expenseDate: item.expenseDate ? item.expenseDate.slice(0, 10) : toDateInput(),
       referenceNo: item.referenceNo ?? '',
       notes: item.notes ?? '',
       branchId: item.branchId,

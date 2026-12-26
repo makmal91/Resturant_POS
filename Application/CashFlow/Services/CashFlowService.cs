@@ -36,7 +36,7 @@ public class CashFlowService : ICashFlowService
 
     public async Task<CashRegisterDto> OpenCashAsync(OpeningCashDto dto)
     {
-        var date = (dto.Date ?? DateTime.UtcNow).Date;
+        var date = (dto.Date ?? BusinessTime.Today).Date;
 
         var existing = await _repo.GetRegisterAsync(dto.BusinessId, dto.BranchId, date);
         if (existing != null)
@@ -57,7 +57,7 @@ public class CashFlowService : ICashFlowService
 
     public async Task<CashRegisterDto> CloseCashAsync(ClosingCashDto dto)
     {
-        var date = (dto.Date ?? DateTime.UtcNow).Date;
+        var date = (dto.Date ?? BusinessTime.Today).Date;
 
         var register = await _repo.GetRegisterAsync(dto.BusinessId, dto.BranchId, date)
             ?? throw new InvalidOperationException("No open cash register found for today. Please open the cash register first.");
@@ -92,7 +92,7 @@ public class CashFlowService : ICashFlowService
 
     public async Task<CashRegisterDto?> GetTodayRegisterAsync(int businessId, int branchId)
     {
-        var reg = await _repo.GetRegisterAsync(businessId, branchId, DateTime.UtcNow.Date);
+        var reg = await _repo.GetRegisterAsync(businessId, branchId, BusinessTime.Today);
         return reg == null ? null : MapRegister(reg, string.Empty);
     }
 
@@ -207,16 +207,16 @@ public class CashFlowService : ICashFlowService
     }
 
     public Task<DailyCashSummaryDto> GetDailySummaryAsync(int businessId, int branchId, DateTime? date = null) =>
-        _repo.GetDailySummaryAsync(businessId, branchId, (date ?? DateTime.UtcNow).Date);
+        _repo.GetDailySummaryAsync(businessId, branchId, (date ?? BusinessTime.Today).Date);
 
     public Task<MonthlyCashSummaryDto> GetMonthlySummaryAsync(int businessId, int branchId, int? year = null, int? month = null)
     {
-        var now = DateTime.UtcNow;
+        var now = BusinessTime.Today;
         return _repo.GetMonthlySummaryAsync(businessId, branchId, year ?? now.Year, month ?? now.Month);
     }
 
     public Task<List<BranchCashSummaryDto>> GetAllBranchesSummaryAsync(int businessId, DateTime? date = null) =>
-        _repo.GetBranchSummariesAsync(businessId, (date ?? DateTime.UtcNow).Date);
+        _repo.GetBranchSummariesAsync(businessId, (date ?? BusinessTime.Today).Date);
 
     private static CashRegisterDto MapRegister(CashRegister r, string branchName) => new()
     {

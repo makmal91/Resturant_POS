@@ -133,6 +133,7 @@ public sealed class LicenseService : ILicenseService
             MaxBusinesses = snapshot.Payload.MaxBusinesses,
             MaxBranchesPerBusiness = snapshot.Payload.MaxBranchesPerBusiness,
             MaxUsers = snapshot.Payload.MaxUsers,
+            AiAllowed = snapshot.Payload.AiAllowed,
             LoadedAt = snapshot.LoadedAt
         };
     }
@@ -218,6 +219,7 @@ public sealed class LicenseService : ILicenseService
                 MaxBusinesses = 50,
                 MaxBranchesPerBusiness = 50,
                 MaxUsers = 500,
+                AiAllowed = true,
                 IssuedAt = DateTime.UtcNow.Date,
                 ExpiresAt = DateTime.UtcNow.Date.AddYears(_options.DefaultValidityYears > 0 ? _options.DefaultValidityYears : 10)
             },
@@ -241,6 +243,7 @@ public sealed class LicenseService : ILicenseService
             MaxBusinesses = 50,
             MaxBranchesPerBusiness = 50,
             MaxUsers = 500,
+            AiAllowed = true,
             IssuedAt = issuedAt,
             ExpiresAt = LicenseValidity.ResolveExpiresAt(issuedAt, null, null, _options)
         };

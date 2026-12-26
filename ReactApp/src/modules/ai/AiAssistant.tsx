@@ -1,0 +1,454 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useAuth } from '../../contexts/AuthContext';
+import { getApiErrorMessage } from '../../services/api';
+import {
+  AI_SETTINGS_CHANGED_EVENT,
+  aiService,
+  type AiChatTurn,
+  type AiFunctionInfo,
+  type AiFunctionResult,
+  type AiStatus,
+} from './aiService';
+import FunctionResultView from './FunctionResultView';
+import UsageMeter from './UsageMeter';
+import PresetForm from './PresetForm';
+import { useDraggableButton } from './useDraggableButton';
+
+type Message =
+  | { id: number; from: 'user'; text: string }
+  | { id: number; from: 'assistant'; text: string; isError?: boolean }
+  | { id: number; from: 'data'; name: string; result: AiFunctionResult };
+
+type NewMessage = Message extends infer M ? (M extends Message ? Omit<M, 'id'> : never) : never;
+
+/** Floating button and chat box. Renders nothing unless the license and the user's role allow the assistant. */
+const AiChat: React.FC = () => {
+  const { selectedBranchId } = useAuth();
+  const [status, setStatus] = useState<AiStatus | null>(null);
+  const [functions, setFunctions] = useState<AiFunctionInfo[]>([]);
+  const [open, setOpen] = useState(false);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [question, setQuestion] = useState('');
+  const [pending, setPending] = useState<AiFunctionInfo | null>(null);
+  const [tab, setTab] = useState('');
+  const [wide, setWide] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const nextId = useRef(1);
+  const endRef = useRef<HTMLDivElement>(null);
+  /** Bumped on branch change so that a late reply for the old branch is dropped. */
+  const session = useRef(0);
+
+  const refresh = useCallback(async () => {
+    const current = session.current;
+    try {
+      const nextStatus = await aiService.getStatus();
+      const nextFunctions = nextStatus.canUse ? await aiService.getFunctions() : [];
+      if (current !== session.current) return;
+      setStatus(nextStatus);
+      setFunctions(nextFunctions);
+    } catch {
+      // The assistant is optional: if it cannot be reached, the POS carries on without it.
+      if (current === session.current) setStatus(null);
+    }
+  }, []);
+
+  const button = useDraggableButton(() => {
+    setOpen(true);
+    void refresh();
+  });
+
+  useEffect(() => {
+    session.current += 1;
+    setMessages([]);
+    setPending(null);
+    setBusy(false);
+    void refresh();
+  }, [selectedBranchId, refresh]);
+
+  useEffect(() => {
+    const onChanged = () => void refresh();
+    window.addEventListener(AI_SETTINGS_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(AI_SETTINGS_CHANGED_EVENT, onChanged);
+  }, [refresh]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open]);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: 'end' });
+  }, [messages, busy, open]);
+
+  if (!status?.canUse) return null;
+
+  const add = (message: NewMessage) =>
+    setMessages((previous) => [...previous, { ...message, id: nextId.current++ } as Message]);
+
+  const run = async (label: string, request: () => Promise<NewMessage[]>) => {
+    const current = session.current;
+    add({ from: 'user', text: label });
+    setBusy(true);
+    try {
+      const replies = await request();
+      if (current === session.current) replies.forEach(add);
+    } catch (error) {
+      if (current === session.current) {
+        add({ from: 'assistant', text: getApiErrorMessage(error, 'The request failed. Please try again.'), isError: true });
+      }
+    } finally {
+      if (current === session.current) setBusy(false);
+    }
+  };
+
+  const runFunction = (info: AiFunctionInfo, args?: Record<string, string>, label = info.label) => {
+    setPending(null);
+    void run(label, async () => [{ from: 'data', name: info.name, result: await aiService.runFunction(info.name, args) }]);
+  };
+
+  const ask = (suggested?: string) => {
+    const text = (suggested ?? question).trim();
+    if (!text || busy || !status.isAvailable) return;
+    if (!suggested) setQuestion('');
+    const history = toHistory(messages);
+    void run(text, async () => {
+      const answer = await aiService.ask(text, history);
+      void refresh();
+      if (!answer.succeeded) {
+        return [{ from: 'assistant', text: [answer.message, answer.messageRomanUrdu].filter(Boolean).join('\n'), isError: true }];
+      }
+      const cards: NewMessage[] = (answer.results ?? []).map(({ name, result }) => ({ from: 'data', name, result }));
+      return [{ from: 'assistant', text: answer.answer ?? '' }, ...cards];
+    });
+  };
+
+  const hasUsage = status.monthlyLimit > 0 || status.dailyLimit > 0;
+  const tabs = [...groups.map((group) => group.label), 'More'].filter((label) => functions.some((info) => groupOf(info.name) === label));
+  const activeTab = tabs.includes(tab) ? tab : tabs[0];
+
+  const iconButton = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/90 hover:bg-white/20';
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        {...button.handlers}
+        style={button.style}
+        className="fixed z-[35] flex h-14 w-14 touch-none select-none items-center justify-center rounded-full bg-blue-600 text-white shadow-lg ring-4 ring-white/70 hover:bg-blue-700 active:cursor-grabbing print:hidden"
+        aria-label="Open AI Assistant"
+        title="AI Assistant (drag to move)"
+      >
+        <ChatIcon className="h-7 w-7" />
+        {status.isWarning && <span className="absolute right-0 top-0 h-3.5 w-3.5 rounded-full border-2 border-white bg-amber-500" />}
+      </button>
+    );
+  }
+
+  return (
+    <div
+      role="dialog"
+      aria-label="AI Assistant"
+      className={`fixed inset-0 z-40 flex h-[100dvh] flex-col overflow-hidden bg-white print:hidden sm:inset-auto sm:bottom-4 sm:rounded-2xl sm:border sm:border-gray-200 sm:shadow-2xl ${
+        wide ? 'sm:h-[calc(100dvh-2rem)] sm:w-[min(720px,calc(100vw-2rem))]' : 'sm:h-[min(680px,calc(100dvh-2rem))] sm:w-[420px]'
+      } ${button.onLeft ? 'sm:left-4' : 'sm:right-4'}`}
+    >
+      <div className="flex shrink-0 items-center gap-2 bg-blue-600 py-2 pl-3 pr-2 text-white">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20">
+          <ChatIcon className="h-5 w-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-sm font-semibold leading-tight">AI Assistant</h2>
+          <p className="flex items-center gap-1.5 text-xs text-white/80">
+            <span className={`h-2 w-2 rounded-full ${status.isAvailable ? 'bg-green-400' : 'bg-amber-400'}`} />
+            {status.isAvailable ? 'Online' : 'Quick buttons only'}
+          </p>
+        </div>
+        {messages.length > 0 && (
+          <button type="button" onClick={() => setMessages([])} disabled={busy} className={`${iconButton} disabled:opacity-40`} aria-label="Clear chat" title="Clear chat">
+            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-1 12a2 2 0 01-2 2H8a2 2 0 01-2-2L5 7m5 4v6m4-6v6M9 7V4h6v3M4 7h16" />
+            </svg>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => setWide((value) => !value)}
+          className={`${iconButton} !hidden sm:!flex`}
+          aria-label={wide ? 'Smaller chat' : 'Bigger chat'}
+          aria-pressed={wide}
+          title={wide ? 'Smaller' : 'Bigger'}
+        >
+          <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" d={wide ? 'M4 14h6v6M20 10h-6V4M14 10l6-6M4 20l6-6' : 'M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7'} />
+          </svg>
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className={`${iconButton} text-2xl leading-none`} aria-label="Close AI Assistant" title="Close">
+          &times;
+        </button>
+      </div>
+
+      {hasUsage && (
+        <div className="grid shrink-0 grid-cols-2 gap-4 border-b border-gray-200 px-4 py-2">
+          <UsageMeter label="Today" used={status.dailyUsed} limit={status.dailyLimit} />
+          <UsageMeter label="This month" used={status.monthlyUsed} limit={status.monthlyLimit} />
+        </div>
+      )}
+
+      {!status.isAvailable && (
+        <div className="shrink-0 border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800">
+          <p>{status.message}</p>
+          <p>{status.messageRomanUrdu}</p>
+        </div>
+      )}
+
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-gray-50 px-3 py-3 text-sm" aria-live="polite">
+        <div className="flex justify-start">
+          <div className={`${assistantBubble} bg-white text-gray-900`}>
+            <p>Assalam o alaikum! How can I help you?</p>
+            <p className="text-gray-500">
+              Use a button below{status.isAvailable ? ', or type a question in English, Roman Urdu or Urdu. You can ask follow-up questions' : ''}.
+            </p>
+          </div>
+        </div>
+        {messages.length === 0 && status.isAvailable && (
+          <div className="flex flex-col items-start gap-2">
+            {suggestions.filter((item) => functions.some((info) => info.name === item.name)).map((item) => (
+              <button
+                key={item.name}
+                type="button"
+                disabled={busy}
+                onClick={() => ask(item.text)}
+                className="min-h-[40px] max-w-full rounded-xl border border-blue-200 bg-white px-3 py-2 text-left text-blue-700 hover:bg-blue-50 disabled:opacity-50"
+              >
+                {item.text}
+              </button>
+            ))}
+          </div>
+        )}
+        {messages.map((message) =>
+          message.from === 'user' ? (
+            <div key={message.id} className="flex justify-end">
+              <p dir="auto" className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-blue-600 px-3 py-2 text-white">
+                {message.text}
+              </p>
+            </div>
+          ) : (
+            <div key={message.id} className="flex justify-start">
+              <div
+                dir="auto"
+                className={`${assistantBubble} ${
+                  message.from === 'assistant' && message.isError ? 'bg-amber-50 text-amber-900' : 'bg-white text-gray-900'
+                }`}
+              >
+                {message.from === 'data' ? (
+                  <FunctionResultView
+                    name={message.name}
+                    result={message.result}
+                    onPickCustomer={(code) => {
+                      const info = functions.find((item) => item.name === message.name);
+                      if (info && !busy) runFunction(info, { [info.parameters[0].name]: code }, `${info.label}: ${code}`);
+                    }}
+                  />
+                ) : (
+                  <p className="whitespace-pre-wrap">{message.text}</p>
+                )}
+              </div>
+            </div>
+          ),
+        )}
+        {busy && (
+          <div className="flex justify-start" role="status" aria-label="Working">
+            <div className={`${assistantBubble} flex gap-1 bg-white py-3`}>
+              {[0, 150, 300].map((delay) => (
+                <span key={delay} className="h-2 w-2 animate-bounce rounded-full bg-gray-400" style={{ animationDelay: `${delay}ms` }} />
+              ))}
+            </div>
+          </div>
+        )}
+        <div ref={endRef} />
+      </div>
+
+      <div className="shrink-0 space-y-2 border-t border-gray-200 bg-white px-3 py-3">
+        {tabs.length > 1 && !pending && (
+          <div className="-mx-1 flex gap-1 overflow-x-auto px-1" role="tablist" aria-label="Quick button groups">
+            {tabs.map((label) => (
+              <button
+                key={label}
+                type="button"
+                role="tab"
+                aria-selected={label === activeTab}
+                onClick={() => setTab(label)}
+                className={`min-h-[32px] shrink-0 rounded-lg px-2.5 text-xs font-semibold ${
+                  label === activeTab ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-100'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {functions.length > 0 && (
+          <div className="flex max-h-[84px] flex-wrap gap-2 overflow-y-auto">
+            {/* While one button asks for a period or name, the others make room; press it again to go back. */}
+            {functions.filter((info) => (pending ? pending.name === info.name : groupOf(info.name) === activeTab)).map((info) => (
+              <button
+                key={info.name}
+                type="button"
+                disabled={busy}
+                title={info.labelRomanUrdu}
+                onClick={() => (needsInput(info) ? setPending(pending?.name === info.name ? null : info) : runFunction(info))}
+                className={`min-h-[36px] rounded-full border px-3 text-sm disabled:opacity-50 ${
+                  pending?.name === info.name ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-blue-200 text-blue-700 hover:bg-blue-50'
+                }`}
+              >
+                {info.label}{pending?.name === info.name && ' ×'}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {pending && <PresetForm key={pending.name} info={pending} busy={busy} onRun={(args, label) => runFunction(pending, args, label)} />}
+
+        {status.code !== 'disabled' && (
+          <form
+            className="flex items-end gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              ask();
+            }}
+          >
+            <textarea
+              dir="auto"
+              rows={1}
+              value={question}
+              disabled={!status.isAvailable}
+              onChange={(event) => setQuestion(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.shiftKey) {
+                  event.preventDefault();
+                  ask();
+                }
+              }}
+              maxLength={2000}
+              placeholder="Type a message..."
+              aria-label="Ask a question"
+              className="min-h-[44px] min-w-0 flex-1 resize-none rounded-3xl border border-gray-300 px-4 py-2.5 text-base focus:border-blue-500 focus:outline-none disabled:bg-gray-100 sm:text-sm"
+            />
+            <button
+              type="submit"
+              disabled={busy || !status.isAvailable || !question.trim()}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white disabled:opacity-50"
+              aria-label="Send"
+              title="Send"
+            >
+              <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M3 20.5v-6.8L14 12 3 10.3V3.5L22 12 3 20.5z" />
+              </svg>
+            </button>
+          </form>
+        )}
+
+        <SupportContacts website={status.supportWebsite} phones={status.supportPhones ?? []} />
+      </div>
+    </div>
+  );
+};
+
+/** The vendor's help contacts, tappable on a phone. */
+const SupportContacts: React.FC<{ website?: string | null; phones: string[] }> = ({ website, phones }) => {
+  if (!website && phones.length === 0) return null;
+  const link = 'inline-flex min-h-[28px] items-center font-medium text-blue-700 hover:underline';
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-x-3 text-xs text-gray-500">
+      <span>Help &amp; Support · AKHSoft</span>
+      {website && (
+        <a href={website} target="_blank" rel="noopener noreferrer" className={link}>
+          {website.replace(/^https?:\/\//, '').replace(/\/$/, '')}
+        </a>
+      )}
+      {phones.map((phone) => (
+        <a key={phone} href={`tel:${phone}`} className={link}>
+          {phone}
+        </a>
+      ))}
+    </div>
+  );
+};
+
+/**
+ * The questions of this chat with what was answered and shown, including button presses.
+ * The server keeps only the newest ones and shortens long ones.
+ */
+const toHistory = (messages: Message[]): AiChatTurn[] => {
+  const turns: { question: string; answer: string; data: unknown[] }[] = [];
+  for (const message of messages) {
+    if (message.from === 'user') {
+      turns.push({ question: message.text, answer: '', data: [] });
+      continue;
+    }
+    const turn = turns[turns.length - 1];
+    if (!turn) continue;
+    if (message.from === 'assistant') {
+      if (!message.isError) turn.answer = message.text;
+    } else if (message.result.status === 'Ok') {
+      turn.data.push({ function: message.name, data: message.result.data });
+    }
+  }
+  return turns
+    .filter((turn) => turn.answer || turn.data.length > 0)
+    .slice(-10)
+    .map((turn) => ({
+      question: turn.question,
+      answer: turn.answer,
+      data: turn.data.length > 0 ? JSON.stringify(turn.data).slice(0, 4000) : undefined,
+    }));
+};
+
+/** The tabs above the quick buttons. A function that is in none of them goes under "More". */
+const groups: { label: string; names: string[] }[] = [
+  { label: 'Advisor', names: ['GetBusinessHealth', 'GetSalesForecast', 'GetWarnings'] },
+  { label: 'Sales', names: ['GetSales', 'GetSalesBreakdown', 'GetProductSales', 'GetProductInfo'] },
+  { label: 'Restaurant', names: ['GetRestaurantNow', 'GetRestaurantSales'] },
+  { label: 'Medical', names: ['GetMedicineStock'] },
+  { label: 'Profit', names: ['GetProfitLoss', 'GetProfitTrend', 'GetExpenses'] },
+  { label: 'Stock', names: ['GetInventory', 'GetLowStock', 'GetStockAdjustments'] },
+  { label: 'Purchase', names: ['GetPurchases', 'GetSupplierPayable'] },
+  { label: 'Cash', names: ['GetCashAndBank', 'GetCashFlow'] },
+  { label: 'Customers', names: ['GetCustomerInsights', 'GetCustomerBalance', 'GetCustomerCount', 'GetCustomerCredit', 'GetCreditAging'] },
+  { label: 'Accounts', names: ['GetAccountBalances', 'GetAccountLedger', 'GetPartyLedger'] },
+];
+
+const groupOf = (name: string) => groups.find((group) => group.names.includes(name))?.label ?? 'More';
+
+/** Questions to start with, each shown only when the user may run the function behind it. */
+const suggestions: { name: string; text: string }[] = [
+  { name: 'GetSales', text: 'Aaj ki sale kitni hai?' },
+  { name: 'GetProfitLoss', text: 'Is mahine ka profit kitna hai?' },
+  { name: 'GetInventory', text: 'Stock ki total value kya hai?' },
+  { name: 'GetCustomerCredit', text: 'Kis customer par sab se zyada udhaar hai?' },
+];
+
+/** A period or a required name is asked for first; optional filters are for typed questions. */
+const needsInput = (info: AiFunctionInfo) => info.parameters.some((p) => p.required || p.name === 'from' || p.name === 'view');
+
+const assistantBubble = 'max-w-[92%] break-words rounded-2xl rounded-bl-sm border border-gray-200 px-3 py-2';
+
+const ChatIcon: React.FC<{ className: string }> = ({ className }) => (
+  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+    <path strokeLinecap="round" strokeLinejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.4-4 8-9 8-1.5 0-3-.3-4.2-.9L3 20l1.3-3.9A7.5 7.5 0 013 12c0-4.4 4-8 9-8s9 3.6 9 8z" />
+  </svg>
+);
+
+/** Signed out there is no status to ask for, and the request itself would force a logout. */
+const AiAssistant: React.FC = () => {
+  const { isAuthenticated, selectedBranchId, user } = useAuth();
+  if (!isAuthenticated || selectedBranchId === null) return null;
+  return <AiChat key={user?.username} />;
+};
+
+export default AiAssistant;

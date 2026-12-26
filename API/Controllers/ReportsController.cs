@@ -186,15 +186,15 @@ public class ReportsController : ControllerBase
         var biz    = this.ResolveBusinessId(businessId);
         var branch = this.ResolveBranchId(branchId);
 
-        var from = (fromDate ?? DateTime.UtcNow.Date.AddDays(-30)).Date;
-        var to   = (toDate   ?? DateTime.UtcNow).Date.AddDays(1);
+        var from = (fromDate ?? BusinessTime.Today.AddDays(-30)).Date;
+        var to   = (toDate ?? BusinessTime.Today).Date.AddDays(1);
 
         var query = _db.SaleInvoices
             .AsNoTracking()
             .Where(i => i.BusinessId == biz
                      && i.Status == SaleInvoiceStatus.Completed
-                     && i.SaleDate >= from
-                     && i.SaleDate < to);
+                     && i.SaleDate >= BusinessTime.StartUtc(from)
+                     && i.SaleDate < BusinessTime.StartUtc(to));
 
         if (branch > 0)
             query = query.Where(i => i.BranchId == branch);
@@ -217,7 +217,7 @@ public class ReportsController : ControllerBase
             : "All Branches";
 
         var dailyTrend = invoices
-            .GroupBy(i => i.SaleDate.Date)
+            .GroupBy(i => BusinessTime.DayOf(i.SaleDate))
             .OrderBy(g => g.Key)
             .Select(g => new
             {
@@ -264,8 +264,8 @@ public class ReportsController : ControllerBase
         var biz    = this.ResolveBusinessId(businessId);
         var branch = this.ResolveBranchId(branchId);
 
-        var from = (fromDate ?? DateTime.UtcNow.Date.AddDays(-30)).Date;
-        var to   = (toDate   ?? DateTime.UtcNow).Date.AddDays(1);
+        var from = (fromDate ?? BusinessTime.Today.AddDays(-30)).Date;
+        var to   = (toDate ?? BusinessTime.Today).Date.AddDays(1);
 
         var itemQuery = _db.SaleInvoiceItems
             .AsNoTracking()
@@ -273,8 +273,8 @@ public class ReportsController : ControllerBase
             .Include(i => i.SaleInvoice)
             .Where(i => i.BusinessId == biz
                      && i.SaleInvoice.Status == SaleInvoiceStatus.Completed
-                     && i.SaleInvoice.SaleDate >= from
-                     && i.SaleInvoice.SaleDate < to);
+                     && i.SaleInvoice.SaleDate >= BusinessTime.StartUtc(from)
+                     && i.SaleInvoice.SaleDate < BusinessTime.StartUtc(to));
 
         if (branch > 0)
             itemQuery = itemQuery.Where(i => i.BranchId == branch);
@@ -353,8 +353,8 @@ public class ReportsController : ControllerBase
         var branch = this.ResolveBranchId(branchId);
         var statusFilter = (stockStatus ?? "all").Trim().ToLowerInvariant();
 
-        var from = (fromDate ?? DateTime.UtcNow.Date.AddDays(-30)).Date;
-        var to   = (toDate   ?? DateTime.UtcNow).Date.AddDays(1);
+        var from = (fromDate ?? BusinessTime.Today.AddDays(-30)).Date;
+        var to   = (toDate ?? BusinessTime.Today).Date.AddDays(1);
 
         var ledgerQuery = _db.StockLedgerEntries
             .IgnoreQueryFilters()
@@ -370,7 +370,7 @@ public class ReportsController : ControllerBase
         // Remaining balance = cumulative ledger sum through toDate (Opening + In − Out).
         // Materialize then group in memory — nested GroupBy aggregates are unreliable in EF Core.
         var ledgerRows = await ledgerQuery
-            .Where(e => e.Date < to)
+            .Where(e => e.Date < BusinessTime.StartUtc(to))
             .Select(e => new { e.ProductId, e.QuantityInBaseUnit, e.TotalAmount })
             .ToListAsync();
 
@@ -522,12 +522,12 @@ public class ReportsController : ControllerBase
     {
         var biz = this.ResolveBusinessId(businessId);
         var branch = this.ResolveBranchId(branchId);
-        var to = (toDate ?? DateTime.UtcNow).Date.AddDays(1);
+        var to = (toDate ?? BusinessTime.Today).Date.AddDays(1);
 
         var ledgerQuery = _db.StockLedgerEntries
             .IgnoreQueryFilters()
             .AsNoTracking()
-            .Where(e => e.BusinessId == biz && e.ProductId == productId && !e.IsDeleted && e.Date < to);
+            .Where(e => e.BusinessId == biz && e.ProductId == productId && !e.IsDeleted && e.Date < BusinessTime.StartUtc(to));
 
         if (branch > 0)
             ledgerQuery = ledgerQuery.Where(e => e.BranchId == branch);
@@ -601,8 +601,8 @@ public class ReportsController : ControllerBase
         var biz    = this.ResolveBusinessId(businessId);
         var branch = this.ResolveBranchId(branchId);
 
-        var from = (fromDate ?? DateTime.UtcNow.Date.AddDays(-30)).Date;
-        var to   = (toDate   ?? DateTime.UtcNow).Date.AddDays(1);
+        var from = (fromDate ?? BusinessTime.Today.AddDays(-30)).Date;
+        var to   = (toDate ?? BusinessTime.Today).Date.AddDays(1);
 
         var productQuery = _db.Products
             .IgnoreQueryFilters()
@@ -658,7 +658,7 @@ public class ReportsController : ControllerBase
             .Where(e => e.BusinessId == biz
                 && !e.IsDeleted
                 && filteredProductIds.Contains(e.ProductId)
-                && e.Date < to);
+                && e.Date < BusinessTime.StartUtc(to));
 
         if (branch > 0)
             ledgerQuery = ledgerQuery.Where(e => e.BranchId == branch);
@@ -799,8 +799,8 @@ public class ReportsController : ControllerBase
         var resolvedBusinessId = this.ResolveBusinessId(businessId);
         var resolvedBranchId = this.ResolveBranchId(branchId);
 
-        var fromDate = from ?? DateTime.UtcNow.Date;
-        var toDate = to ?? DateTime.UtcNow;
+        var fromDate = BusinessTime.StartUtc(from ?? BusinessTime.Today);
+        var toDate = to.HasValue ? BusinessTime.EndUtc(to.Value) : DateTime.UtcNow;
 
         var orderItems = await _db.OrderItems
             .Where(oi => oi.BusinessId == resolvedBusinessId && (resolvedBranchId == 0 || oi.BranchId == resolvedBranchId))
@@ -884,15 +884,15 @@ public class ReportsController : ControllerBase
         [FromQuery] DateTime? to = null)
     {
         var resolvedBusinessId = this.ResolveBusinessId(businessId);
-        var fromDate = (from ?? DateTime.UtcNow.Date).Date;
-        var toDate   = (to   ?? DateTime.UtcNow).Date.AddDays(1);
+        var fromDate = (from ?? BusinessTime.Today).Date;
+        var toDate   = (to   ?? BusinessTime.Today).Date.AddDays(1);
 
         var branchSales = await _db.SaleInvoices
             .AsNoTracking()
             .Where(i => i.BusinessId == resolvedBusinessId
                      && i.Status == SaleInvoiceStatus.Completed
-                     && i.SaleDate >= fromDate
-                     && i.SaleDate < toDate)
+                     && i.SaleDate >= BusinessTime.StartUtc(fromDate)
+                     && i.SaleDate < BusinessTime.StartUtc(toDate))
             .GroupBy(i => i.BranchId)
             .Select(g => new
             {

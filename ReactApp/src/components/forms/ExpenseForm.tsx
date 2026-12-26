@@ -7,6 +7,7 @@ import { useFormBranchId } from '../../hooks/useFormBranchId';
 import { masterDataService } from '../../services/masterDataService';
 import { safeString } from '../../utils/safeValues';
 import type { ExpensePaymentMethod } from '../../modules/expense/expenseService';
+import { toDateInput } from '../../utils/localDate';
 
 export interface ExpenseFormData {
   expenseCategoryId: number;
@@ -35,7 +36,7 @@ const buildDefaultFormData = (source?: Partial<ExpenseFormData> | null): Expense
   description: safeString(source?.description),
   amount: source?.amount != null ? String(source.amount) : '',
   paymentMethod: (source?.paymentMethod ?? 'Cash') as ExpensePaymentMethod,
-  expenseDate: safeString(source?.expenseDate) || new Date().toISOString().slice(0, 10),
+  expenseDate: safeString(source?.expenseDate) || toDateInput(),
   referenceNo: safeString(source?.referenceNo),
   notes: safeString(source?.notes),
   branchId: Number(source?.branchId ?? 0),
