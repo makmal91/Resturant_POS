@@ -19,19 +19,22 @@ public class CashFlowService : ICashFlowService
     private readonly IAccountingService _accounting;
     private readonly IGlAccountRepository _glAccounts;
     private readonly ICodeGeneratorService _codeGenerator;
+    private readonly ITrialBalanceRepository _balances;
 
     public CashFlowService(
         ICashFlowRepository repo,
         IAccountLedgerService accountLedger,
         IAccountingService accounting,
         IGlAccountRepository glAccounts,
-        ICodeGeneratorService codeGenerator)
+        ICodeGeneratorService codeGenerator,
+        ITrialBalanceRepository balances)
     {
         _repo = repo;
         _accountLedger = accountLedger;
         _accounting = accounting;
         _glAccounts = glAccounts;
         _codeGenerator = codeGenerator;
+        _balances = balances;
     }
 
     public async Task<CashRegisterDto> OpenCashAsync(OpeningCashDto dto)
@@ -102,12 +105,19 @@ public class CashFlowService : ICashFlowService
             throw new InvalidOperationException("Amount must be greater than zero.");
 
         if (dto.TransactionType is not (CashFlowTransactionType.CashIn or CashFlowTransactionType.CashOut
-                or CashFlowTransactionType.OwnerWithdrawal))
+                or CashFlowTransactionType.OwnerWithdrawal
+                or CashFlowTransactionType.AdjustmentIncrease or CashFlowTransactionType.AdjustmentDecrease))
             throw new InvalidOperationException($"Manual GL posting is not supported for {dto.TransactionType}.");
+
+        var isAdjustment = dto.TransactionType is CashFlowTransactionType.AdjustmentIncrease
+            or CashFlowTransactionType.AdjustmentDecrease;
+        if (isAdjustment && string.IsNullOrWhiteSpace(dto.Description))
+            throw new InvalidOperationException("Write the reason for the adjustment.");
 
         var voucherNo = await _codeGenerator.GenerateAsync(CodeModuleNames.JournalVoucher, dto.BranchId);
         var accounts = await _glAccounts.ResolvePostingAccountsAsync();
         var cashAccountId = dto.PaymentMethod == CashFlowPaymentMethod.Bank ? accounts.Bank : accounts.Cash;
+        var adjustmentAccountId = isAdjustment ? await GetCashAdjustmentAccountIdAsync() : 0;
         var groupId = Guid.NewGuid();
         var date = dto.TransactionDate ?? DateTime.UtcNow;
         var userDescription = dto.Description?.Trim();
@@ -149,6 +159,14 @@ public class CashFlowService : ICashFlowService
                 entries.Add(_accounting.CreateEntry(accounts.GeneralExpense, dto.BranchId, dto.Amount, 0, groupId, voucher.Id, description));
                 entries.Add(_accounting.CreateEntry(cashAccountId, dto.BranchId, 0, dto.Amount, groupId, voucher.Id, description));
                 break;
+            case CashFlowTransactionType.AdjustmentIncrease:
+                entries.Add(_accounting.CreateEntry(cashAccountId, dto.BranchId, dto.Amount, 0, groupId, voucher.Id, description));
+                entries.Add(_accounting.CreateEntry(adjustmentAccountId, dto.BranchId, 0, dto.Amount, groupId, voucher.Id, description));
+                break;
+            case CashFlowTransactionType.AdjustmentDecrease:
+                entries.Add(_accounting.CreateEntry(adjustmentAccountId, dto.BranchId, dto.Amount, 0, groupId, voucher.Id, description));
+                entries.Add(_accounting.CreateEntry(cashAccountId, dto.BranchId, 0, dto.Amount, groupId, voucher.Id, description));
+                break;
         }
 
         foreach (var entry in entries)
@@ -161,6 +179,26 @@ public class CashFlowService : ICashFlowService
         await _repo.SaveChangesAsync();
 
         return MapJournalVoucherToCashFlowDto(voucher);
+    }
+
+    /// <summary>Created on first use for databases seeded before the account existed.</summary>
+    private async Task<int> GetCashAdjustmentAccountIdAsync()
+    {
+        var existing = await _glAccounts.GetByNameAsync(GlAccountDefaults.CashAdjustment);
+        if (existing != null)
+            return existing.Id;
+
+        var parent = await _glAccounts.GetByNameAsync(GlAccountDefaults.GeneralExpenses);
+        var account = new GlAccount
+        {
+            Name = GlAccountDefaults.CashAdjustment,
+            Type = AccountType.Expense,
+            ParentId = parent?.Id,
+            IsActive = true,
+        };
+        await _glAccounts.AddAsync(account);
+        await _glAccounts.SaveChangesAsync();
+        return account.Id;
     }
 
     public async Task<JournalVoucherListPageDto> ListJournalVouchersAsync(JournalVoucherListFilterDto filter)
@@ -204,6 +242,21 @@ public class CashFlowService : ICashFlowService
         });
 
         return AccountLedgerMapper.ToCashFlowLedgerPage(ledger, filter.BranchId);
+    }
+
+    public async Task<decimal> GetAvailableBalanceAsync(int branchId, bool bank, DateTime? date = null)
+    {
+        var accounts = await _glAccounts.ResolvePostingAccountsAsync();
+        var accountId = bank ? accounts.Bank : accounts.Cash;
+
+        async Task<decimal> BalanceAsync(DateTime? upTo) =>
+            (await _balances.GetAccountPeriodTotalsAsync(branchId, null, upTo))
+                .Where(t => t.AccountId == accountId)
+                .Sum(t => t.TotalDebit - t.TotalCredit);
+
+        var current = await BalanceAsync(null);
+        // A back-dated payment also has to be covered on its own date.
+        return date.HasValue ? Math.Min(current, await BalanceAsync(date)) : current;
     }
 
     public Task<DailyCashSummaryDto> GetDailySummaryAsync(int businessId, int branchId, DateTime? date = null) =>

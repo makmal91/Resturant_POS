@@ -1140,69 +1140,112 @@ public class SalesService : ISalesService
 
     public async Task<SaleInvoiceDto> VoidSaleInvoiceAsync(int id, VoidSaleInvoiceDto dto)
     {
-        var invoice = await _salesRepository.GetByIdAsync(id, dto.BusinessId, dto.BranchId)
-            ?? throw new InvalidOperationException("Invoice not found.");
-
-        if (invoice.Status != SaleInvoiceStatus.Completed)
-            throw new InvalidOperationException(
-                $"Only completed invoices can be voided. Current status: {invoice.Status}.");
-
-        await _accountingIntegration.ReverseTransactionAsync(
-            id, GlTransactionType.Sale, $"Void — {invoice.InvoiceNo}");
-
-        // Load the original SaleEntry ledger records for this invoice
         var stockEnabled = await _featurePermission.IsStockEnabledAsync();
-        if (stockEnabled)
+        var stockChanges = new List<StockChangeItem>();
+
+        await _stockLedgerRepository.RunInSerializableTransactionAsync(async () =>
         {
-            var originalEntries = await _stockLedgerRepository.GetByReferenceAsync(
-                id, dto.BusinessId, dto.BranchId, StockLedgerType.SaleEntry);
+            // A retry must not reuse rows changed by the failed attempt.
+            _stockLedgerRepository.ClearTracking();
 
-            // Create reversal entries — positive qty returns stock to warehouse
-            var reversals = originalEntries.Select(e => new StockLedger
+            var invoice = await _salesRepository.GetByIdAsync(id, dto.BusinessId, dto.BranchId)
+                ?? throw new InvalidOperationException("Invoice not found.");
+
+            if (invoice.Status != SaleInvoiceStatus.Completed)
+                throw new InvalidOperationException(
+                    $"Only completed invoices can be voided. Current status: {invoice.Status}.");
+
+            await _accountingIntegration.ReverseTransactionAsync(
+                id, GlTransactionType.Sale, $"Void — {invoice.InvoiceNo}");
+
+            // Load the original SaleEntry ledger records for this invoice
+            if (stockEnabled)
             {
-                ProductId          = e.ProductId,
-                VariantId          = e.VariantId,
-                WarehouseId        = e.WarehouseId,
-                Type               = StockLedgerType.SaleReversal,
-                ReferenceId        = id,
-                QuantityInBaseUnit = -e.QuantityInBaseUnit,
-                UnitId             = e.UnitId,
-                UnitQuantity       = e.UnitQuantity.HasValue ? -e.UnitQuantity.Value : null,
-                UnitPrice          = e.UnitPrice,
-                TotalAmount        = e.TotalAmount,
-                Date               = DateTime.UtcNow,
-                Remarks            = $"Void of Sale — Invoice: {invoice.InvoiceNo}" +
-                                     (string.IsNullOrWhiteSpace(dto.Reason) ? "" : $" | Reason: {dto.Reason}"),
-                BusinessId         = dto.BusinessId,
-                BranchId           = dto.BranchId
-            }).ToList();
+                var originalEntries = await _stockLedgerRepository.GetByReferenceAsync(
+                    id, dto.BusinessId, dto.BranchId, StockLedgerType.SaleEntry);
 
-            await _stockLedgerRepository.AddRangeAsync(reversals);
-            await _stockLedgerRepository.SaveChangesAsync();
+                // Create reversal entries — positive qty returns stock to warehouse
+                var reversals = originalEntries.Select(e => new StockLedger
+                {
+                    ProductId          = e.ProductId,
+                    VariantId          = e.VariantId,
+                    WarehouseId        = e.WarehouseId,
+                    Type               = StockLedgerType.SaleReversal,
+                    ReferenceId        = id,
+                    QuantityInBaseUnit = -e.QuantityInBaseUnit,
+                    UnitId             = e.UnitId,
+                    UnitQuantity       = e.UnitQuantity.HasValue ? -e.UnitQuantity.Value : null,
+                    UnitPrice          = e.UnitPrice,
+                    TotalAmount        = e.TotalAmount,
+                    Date               = DateTime.UtcNow,
+                    Remarks            = $"Void of Sale — Invoice: {invoice.InvoiceNo}" +
+                                         (string.IsNullOrWhiteSpace(dto.Reason) ? "" : $" | Reason: {dto.Reason}"),
+                    BusinessId         = dto.BusinessId,
+                    BranchId           = dto.BranchId
+                }).ToList();
 
-            try
-            {
+                await _stockLedgerRepository.AddRangeAsync(reversals);
+                stockChanges.Clear();
+                stockChanges.AddRange(reversals.Select(r => new StockChangeItem(r.ProductId, r.VariantId, r.WarehouseId)));
+                await _stockLedgerRepository.SaveChangesAsync();
+
                 await _medicalBatchService.RestoreSaleBatchesAsync(invoice.Items);
             }
-            catch
-            {
-                // Batch restore is best-effort alongside ledger reversal.
-            }
 
+            invoice.Status       = SaleInvoiceStatus.Voided;
+            invoice.VoidedAt     = DateTime.UtcNow;
+            invoice.VoidedByName = dto.VoidedByName;
+
+            await _salesRepository.SaveChangesAsync();
+            await _invoicePaymentService.RemovePosSalePaymentsAsync(id, dto.BusinessId, dto.BranchId);
+        });
+
+        if (stockEnabled)
+        {
             await _lowStockAlertService.EvaluateAfterStockChangeAsync(
-                dto.BusinessId,
-                dto.BranchId,
-                reversals.Select(r => new StockChangeItem(r.ProductId, r.VariantId, r.WarehouseId)));
+                dto.BusinessId, dto.BranchId, stockChanges);
         }
-
-        invoice.Status       = SaleInvoiceStatus.Voided;
-        invoice.VoidedAt     = DateTime.UtcNow;
-        invoice.VoidedByName = dto.VoidedByName;
-
-        await _salesRepository.SaveChangesAsync();
 
         var result = await _salesRepository.GetByIdAsync(id, dto.BusinessId, dto.BranchId);
         return await MapInvoiceDtoAsync(result!);
+    }
+
+    /// <summary>
+    /// A line that was already sold keeps the price, tax rate and batch it was sold with; only new lines
+    /// take today's price. Returns the positions of the lines that kept their old price.
+    /// </summary>
+    private static HashSet<int> KeepSoldPrices(
+        List<ResolvedSaleLineItem> items, List<SaleInvoiceItem> oldLines, bool samePricingType)
+    {
+        var kept = new HashSet<int>();
+        if (!samePricingType)
+            return kept;
+
+        var unmatched = oldLines.ToList();
+        for (var index = 0; index < items.Count; index++)
+        {
+            var item = items[index];
+            var old = unmatched.FirstOrDefault(o =>
+                o.ProductId == item.ProductId && o.VariantId == item.VariantId && o.UnitId == item.UnitId);
+            if (old == null)
+                continue;
+
+            unmatched.Remove(old);
+            kept.Add(index);
+
+            // The old batch is only forced when the quantity still fits what was just returned to it.
+            var keepBatch = item.BaseQuantity <= old.BaseQuantity
+                && !(old.ExpiryDate.HasValue && old.ExpiryDate.Value.Date < BusinessTime.Today);
+
+            items[index] = item with
+            {
+                UnitPrice = old.UnitPrice,
+                TaxPercent = old.TaxPercent,
+                ProductBatchId = keepBatch ? old.ProductBatchId : item.ProductBatchId
+            };
+        }
+
+        return kept;
     }
 
     public async Task<SaleInvoiceDto> UpdateSaleInvoiceAsync(int id, UpdateSaleInvoiceDto dto)
@@ -1210,190 +1253,200 @@ public class SalesService : ISalesService
         ValidateInvoiceDto(dto.BranchId, dto.WarehouseId, dto.Items);
         ValidateCreditSale(dto.IsCreditSale, dto.CustomerId);
 
-        var invoice = await _salesRepository.GetByIdAsync(id, dto.BusinessId, dto.BranchId)
-            ?? throw new InvalidOperationException("Invoice not found.");
-
-        if (invoice.Status != SaleInvoiceStatus.Completed)
-            throw new InvalidOperationException(
-                $"Only completed invoices can be edited. Current status: {invoice.Status}.");
-
         var stockEnabled = await _featurePermission.IsStockEnabledAsync();
+        SaleInvoice? result = null;
 
-        await _accountingIntegration.ReverseTransactionAsync(
-            id, GlTransactionType.Sale, $"Edit — {invoice.InvoiceNo}");
-
-        // STEP 1: Reverse the existing stock ledger entries
-        if (stockEnabled)
+        await _stockLedgerRepository.RunInSerializableTransactionAsync(async () =>
         {
-            var originalEntries = await _stockLedgerRepository.GetByReferenceAsync(
-                id, dto.BusinessId, dto.BranchId, StockLedgerType.SaleEntry);
+            // A retry must not reuse rows changed by the failed attempt.
+            _stockLedgerRepository.ClearTracking();
 
-            var reversals = originalEntries.Select(e => new StockLedger
+            var invoice = await _salesRepository.GetByIdAsync(id, dto.BusinessId, dto.BranchId)
+                ?? throw new InvalidOperationException("Invoice not found.");
+
+            if (invoice.Status != SaleInvoiceStatus.Completed)
+                throw new InvalidOperationException(
+                    $"Only completed invoices can be edited. Current status: {invoice.Status}.");
+
+            await _accountingIntegration.ReverseTransactionAsync(
+                id, GlTransactionType.Sale, $"Edit — {invoice.InvoiceNo}");
+
+            // STEP 1: Reverse the existing stock ledger entries
+            if (stockEnabled)
             {
-                ProductId          = e.ProductId,
-                VariantId          = e.VariantId,
-                WarehouseId        = e.WarehouseId,
-                Type               = StockLedgerType.SaleReversal,
-                ReferenceId        = id,
-                QuantityInBaseUnit = -e.QuantityInBaseUnit,
-                UnitId             = e.UnitId,
-                UnitQuantity       = e.UnitQuantity.HasValue ? -e.UnitQuantity.Value : null,
-                UnitPrice          = e.UnitPrice,
-                TotalAmount        = e.TotalAmount,
-                Date               = DateTime.UtcNow,
-                Remarks            = $"Correction Reversal — Invoice: {invoice.InvoiceNo}",
-                BusinessId         = dto.BusinessId,
-                BranchId           = dto.BranchId
-            }).ToList();
+                var originalEntries = await _stockLedgerRepository.GetByReferenceAsync(
+                    id, dto.BusinessId, dto.BranchId, StockLedgerType.SaleEntry);
 
-            await _stockLedgerRepository.AddRangeAsync(reversals);
-        }
+                var reversals = originalEntries.Select(e => new StockLedger
+                {
+                    ProductId          = e.ProductId,
+                    VariantId          = e.VariantId,
+                    WarehouseId        = e.WarehouseId,
+                    Type               = StockLedgerType.SaleReversal,
+                    ReferenceId        = id,
+                    QuantityInBaseUnit = -e.QuantityInBaseUnit,
+                    UnitId             = e.UnitId,
+                    UnitQuantity       = e.UnitQuantity.HasValue ? -e.UnitQuantity.Value : null,
+                    UnitPrice          = e.UnitPrice,
+                    TotalAmount        = e.TotalAmount,
+                    Date               = DateTime.UtcNow,
+                    Remarks            = $"Correction Reversal — Invoice: {invoice.InvoiceNo}",
+                    BusinessId         = dto.BusinessId,
+                    BranchId           = dto.BranchId
+                }).ToList();
 
-        try
-        {
+                await _stockLedgerRepository.AddRangeAsync(reversals);
+            }
+
             await _medicalBatchService.RestoreSaleBatchesAsync(invoice.Items.Where(i => !i.IsDeleted));
-        }
-        catch
-        {
-            // Best-effort batch restore before replacing lines.
-        }
 
-        foreach (var item in invoice.Items)
-            item.IsDeleted = true;
+            var oldLines = invoice.Items.Where(i => !i.IsDeleted).OrderBy(i => i.Id).ToList();
 
-        var resolvedItems = await ResolveSaleItemsAsync(dto.Items, dto.PricingType, dto.BusinessId, dto.BranchId);
-        var batchAllocation = await _medicalBatchService.AllocateForSaleAsync(
-            dto.BusinessId,
-            dto.BranchId,
-            dto.WarehouseId,
-            resolvedItems.Select(i => new SaleBatchRequestLine
+            foreach (var item in invoice.Items)
+                item.IsDeleted = true;
+
+            var resolvedItems = await ResolveSaleItemsAsync(dto.Items, dto.PricingType, dto.BusinessId, dto.BranchId);
+            var keptPriceLines = KeepSoldPrices(resolvedItems, oldLines, dto.PricingType == invoice.PricingType);
+            var batchAllocation = await _medicalBatchService.AllocateForSaleAsync(
+                dto.BusinessId,
+                dto.BranchId,
+                dto.WarehouseId,
+                resolvedItems.Select((i, index) => new SaleBatchRequestLine
+                {
+                    KeepLinePrice = dto.PricingType == PricingType.Wholesale || keptPriceLines.Contains(index),
+                    ProductId = i.ProductId,
+                    VariantId = i.VariantId,
+                    ProductName = i.ProductName,
+                    UnitId = i.UnitId,
+                    Quantity = i.Quantity,
+                    ConversionFactor = i.ConversionFactor,
+                    BaseQuantity = i.BaseQuantity,
+                    UnitPrice = i.UnitPrice,
+                    DiscountPercent = i.DiscountPercent,
+                    DiscountAmount = i.DiscountAmount,
+                    TaxPercent = i.TaxPercent,
+                    ItemNote = i.ItemNote,
+                    ProductBatchId = i.ProductBatchId
+                }).ToList());
+
+            var batchedItems = batchAllocation.Lines.Select(a => new ResolvedSaleLineItem(
+                a.ProductId,
+                a.ProductName,
+                a.VariantId,
+                a.UnitId,
+                a.Quantity,
+                a.ConversionFactor,
+                a.BaseQuantity,
+                a.UnitPrice,
+                a.DiscountPercent,
+                a.DiscountAmount,
+                a.TaxPercent,
+                a.ItemNote,
+                a.ProductBatchId,
+                a.BatchNo,
+                a.ExpiryDate)).ToList();
+
+            decimal subTotal = 0, totalDiscount = 0, totalTax = 0;
+
+            var taxInclusive = (await GetTaxConfigAsync(dto.BranchId)).Inclusive;
+            foreach (var i in batchedItems)
             {
-                KeepLinePrice = dto.PricingType == PricingType.Wholesale,
-                ProductId = i.ProductId,
-                VariantId = i.VariantId,
-                ProductName = i.ProductName,
-                UnitId = i.UnitId,
-                Quantity = i.Quantity,
-                ConversionFactor = i.ConversionFactor,
-                BaseQuantity = i.BaseQuantity,
-                UnitPrice = i.UnitPrice,
-                DiscountPercent = i.DiscountPercent,
-                DiscountAmount = i.DiscountAmount,
-                TaxPercent = i.TaxPercent,
-                ItemNote = i.ItemNote,
-                ProductBatchId = i.ProductBatchId
-            }).ToList());
+                var lineDiscount = i.DiscountAmount > 0
+                    ? i.DiscountAmount
+                    : i.DiscountPercent > 0 ? i.UnitPrice * i.Quantity * i.DiscountPercent / 100 : 0;
 
-        var batchedItems = batchAllocation.Lines.Select(a => new ResolvedSaleLineItem(
-            a.ProductId,
-            a.ProductName,
-            a.VariantId,
-            a.UnitId,
-            a.Quantity,
-            a.ConversionFactor,
-            a.BaseQuantity,
-            a.UnitPrice,
-            a.DiscountPercent,
-            a.DiscountAmount,
-            a.TaxPercent,
-            a.ItemNote,
-            a.ProductBatchId,
-            a.BatchNo,
-            a.ExpiryDate)).ToList();
+                var grossLine = i.UnitPrice * i.Quantity;
+                var netAfterDiscount = grossLine - lineDiscount;
+                var (lineTax, lineTotal) = SaleTaxCalculator.ForLine(netAfterDiscount, i.TaxPercent, taxInclusive);
 
-        decimal subTotal = 0, totalDiscount = 0, totalTax = 0;
+                subTotal       += grossLine;
+                totalDiscount  += lineDiscount;
+                totalTax       += lineTax;
 
-        var taxInclusive = (await GetTaxConfigAsync(dto.BranchId)).Inclusive;
-        foreach (var i in batchedItems)
-        {
-            var lineDiscount = i.DiscountAmount > 0
-                ? i.DiscountAmount
-                : i.DiscountPercent > 0 ? i.UnitPrice * i.Quantity * i.DiscountPercent / 100 : 0;
+                invoice.Items.Add(new SaleInvoiceItem
+                {
+                    ProductId        = i.ProductId,
+                    VariantId        = i.VariantId,
+                    UnitId           = i.UnitId,
+                    Quantity         = i.Quantity,
+                    ConversionFactor = i.ConversionFactor,
+                    BaseQuantity     = i.BaseQuantity,
+                    UnitPrice        = i.UnitPrice,
+                    DiscountPercent  = i.DiscountPercent,
+                    DiscountAmount   = lineDiscount,
+                    TaxPercent       = i.TaxPercent,
+                    TaxAmount        = lineTax,
+                    LineTotal        = lineTotal,
+                    ItemNote         = i.ItemNote,
+                    ProductBatchId   = i.ProductBatchId,
+                    BatchNo          = i.BatchNo,
+                    ExpiryDate       = i.ExpiryDate,
+                    BusinessId       = dto.BusinessId,
+                    BranchId         = dto.BranchId
+                });
+            }
 
-            var grossLine = i.UnitPrice * i.Quantity;
-            var netAfterDiscount = grossLine - lineDiscount;
-            var (lineTax, lineTotal) = SaleTaxCalculator.ForLine(netAfterDiscount, i.TaxPercent, taxInclusive);
+            totalDiscount += dto.DiscountAmount;
 
-            subTotal       += grossLine;
-            totalDiscount  += lineDiscount;
-            totalTax       += lineTax;
+            invoice.CustomerId    = dto.CustomerId;
+            invoice.WarehouseId   = dto.WarehouseId;
+            invoice.PricingType   = dto.PricingType;
+            invoice.PaymentMethod = dto.PaymentMethod;
+            invoice.PaidAmount    = dto.PaidAmount;
+            invoice.CashAmount    = dto.CashAmount;
+            invoice.CardAmount    = dto.CardAmount;
+            invoice.Notes         = dto.Notes;
+            invoice.CashierName   = dto.CashierName;
+            invoice.WaiterId      = dto.WaiterId is > 0 ? dto.WaiterId : null;
+            invoice.WaiterName    = string.IsNullOrWhiteSpace(dto.WaiterName) ? null : dto.WaiterName.Trim();
+            invoice.IsCreditSale  = dto.IsCreditSale;
+            invoice.SubTotal      = subTotal;
+            invoice.DiscountAmount = totalDiscount;
+            invoice.TaxAmount     = totalTax;
+            invoice.GrandTotal    = subTotal - totalDiscount + (taxInclusive ? 0m : totalTax);
 
-            invoice.Items.Add(new SaleInvoiceItem
+            if (dto.IsCreditSale)
             {
-                ProductId        = i.ProductId,
-                VariantId        = i.VariantId,
-                UnitId           = i.UnitId,
-                Quantity         = i.Quantity,
-                ConversionFactor = i.ConversionFactor,
-                BaseQuantity     = i.BaseQuantity,
-                UnitPrice        = i.UnitPrice,
-                DiscountPercent  = i.DiscountPercent,
-                DiscountAmount   = lineDiscount,
-                TaxPercent       = i.TaxPercent,
-                TaxAmount        = lineTax,
-                LineTotal        = lineTotal,
-                ItemNote         = i.ItemNote,
-                ProductBatchId   = i.ProductBatchId,
-                BatchNo          = i.BatchNo,
-                ExpiryDate       = i.ExpiryDate,
-                BusinessId       = dto.BusinessId,
-                BranchId         = dto.BranchId
-            });
-        }
+                invoice.PaidAmount = 0;
+                invoice.CashAmount = 0;
+                invoice.CardAmount = 0;
+                invoice.ReturnAmount = 0;
+            }
+            else
+            {
+                invoice.ReturnAmount = dto.PaidAmount > invoice.GrandTotal
+                    ? dto.PaidAmount - invoice.GrandTotal : 0;
+            }
 
-        totalDiscount += dto.DiscountAmount;
+            await _salesRepository.SaveChangesAsync();
+            await _medicalBatchService.ConsumeAllocatedAsync(batchAllocation.Lines);
 
-        invoice.CustomerId    = dto.CustomerId;
-        invoice.WarehouseId   = dto.WarehouseId;
-        invoice.PricingType   = dto.PricingType;
-        invoice.PaymentMethod = dto.PaymentMethod;
-        invoice.PaidAmount    = dto.PaidAmount;
-        invoice.CashAmount    = dto.CashAmount;
-        invoice.CardAmount    = dto.CardAmount;
-        invoice.Notes         = dto.Notes;
-        invoice.CashierName   = dto.CashierName;
-        invoice.WaiterId      = dto.WaiterId is > 0 ? dto.WaiterId : null;
-        invoice.WaiterName    = string.IsNullOrWhiteSpace(dto.WaiterName) ? null : dto.WaiterName.Trim();
-        invoice.IsCreditSale  = dto.IsCreditSale;
-        invoice.SubTotal      = subTotal;
-        invoice.DiscountAmount = totalDiscount;
-        invoice.TaxAmount     = totalTax;
-        invoice.GrandTotal    = subTotal - totalDiscount + (taxInclusive ? 0m : totalTax);
+            if (stockEnabled)
+            {
+                await ValidateStockAvailabilityAsync(dto.BusinessId, dto.BranchId, dto.WarehouseId, dto.PricingType, dto.Items);
 
-        if (dto.IsCreditSale)
-        {
-            invoice.PaidAmount = 0;
-            invoice.CashAmount = 0;
-            invoice.CardAmount = 0;
-            invoice.ReturnAmount = 0;
-        }
-        else
-        {
-            invoice.ReturnAmount = dto.PaidAmount > invoice.GrandTotal
-                ? dto.PaidAmount - invoice.GrandTotal : 0;
-        }
+                await PostSaleStockOutAsync(invoice, dto.BusinessId, dto.BranchId, corrected: true);
 
-        await _salesRepository.SaveChangesAsync();
-        await _medicalBatchService.ConsumeAllocatedAsync(batchAllocation.Lines);
+                await _stockLedgerRepository.SaveChangesAsync();
+            }
+
+            result = await _salesRepository.GetByIdAsync(id, dto.BusinessId, dto.BranchId);
+            await _accountingIntegration.PostSaleAsync(result!, stockEnabled);
+
+            await _invoicePaymentService.RemovePosSalePaymentsAsync(id, dto.BusinessId, dto.BranchId);
+            await _invoicePaymentService.RecordPosSalePaymentsAsync(result!);
+        });
 
         if (stockEnabled)
         {
-            await ValidateStockAvailabilityAsync(dto.BusinessId, dto.BranchId, dto.WarehouseId, dto.PricingType, dto.Items);
-
-            await PostSaleStockOutAsync(invoice, dto.BusinessId, dto.BranchId, corrected: true);
-
-            await _stockLedgerRepository.SaveChangesAsync();
-
             await _lowStockAlertService.EvaluateAfterStockChangeAsync(
                 dto.BusinessId,
                 dto.BranchId,
-                invoice.Items
+                result!.Items
                     .Where(i => !i.IsDeleted)
-                    .Select(i => new StockChangeItem(i.ProductId, i.VariantId, invoice.WarehouseId)));
+                    .Select(i => new StockChangeItem(i.ProductId, i.VariantId, result.WarehouseId)));
         }
 
-        var result = await _salesRepository.GetByIdAsync(id, dto.BusinessId, dto.BranchId);
-        await _accountingIntegration.PostSaleAsync(result!, stockEnabled);
         return await MapInvoiceDtoAsync(result!);
     }
 

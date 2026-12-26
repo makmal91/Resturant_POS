@@ -642,6 +642,9 @@ public class ReportRepository : IReportRepository
         adjustmentByDay ??= await GetStockAdjustmentByDayAsync(filter, from, toExclusive);
         MergeStockAdjustmentsIntoProfitLossRows(rows, adjustmentByDay);
 
+        // Cash count differences are not Expense records; a shortage adds to expenses, an excess reduces them.
+        MergeStockAdjustmentsIntoProfitLossRows(rows, await GetCashAdjustmentByDayAsync(filter, from, toExclusive));
+
         return rows;
     }
 
@@ -676,6 +679,23 @@ public class ReportRepository : IReportRepository
                 g => (
                     Gain: g.Where(x => x.BaseQuantity > 0).Sum(x => x.TotalCost),
                     Loss: g.Where(x => x.BaseQuantity < 0).Sum(x => x.TotalCost)));
+    }
+
+    private async Task<Dictionary<DateTime, (decimal Gain, decimal Loss)>> GetCashAdjustmentByDayAsync(
+        ReportFilterDto filter, DateTime from, DateTime toExclusive)
+    {
+        var query = _db.GlTransactions.AsNoTracking()
+            .Where(t => t.IsActive && t.Account.Name == GlAccountDefaults.CashAdjustment
+                        && t.Date >= from && t.Date < toExclusive);
+        if (filter.BranchId > 0)
+            query = query.Where(t => t.BranchId == filter.BranchId);
+
+        var days = await query
+            .GroupBy(t => t.Date.AddMinutes(BusinessTime.OffsetMinutes).Date)
+            .Select(g => new { Date = g.Key, Net = g.Sum(x => x.DebitAmount - x.CreditAmount) })
+            .ToListAsync();
+
+        return days.ToDictionary(d => d.Date, d => (Gain: 0m, Loss: d.Net));
     }
 
     private static void MergeStockAdjustmentsIntoProfitLossRows(

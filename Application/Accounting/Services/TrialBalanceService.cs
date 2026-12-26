@@ -50,8 +50,14 @@ public class TrialBalanceService : ITrialBalanceService
             ? BuildParentOnlyRows(accounts, hasChildren, subtreeDebit, subtreeCredit, filter.ShowZeroBalance)
             : BuildHierarchyRows(accounts, childrenByParent, totalsByAccount, filter.ShowZeroBalance);
 
-        var totalDebit = rows.Sum(r => r.Debit);
-        var totalCredit = rows.Sum(r => r.Credit);
+        // Each account's own entries, at either level: a parent row already holds its children,
+        // so adding the rows up would count them again.
+        var ownColumns = totals
+            .Where(t => accountMap.ContainsKey(t.AccountId))
+            .Select(t => ToTrialColumns(t.TotalDebit, t.TotalCredit))
+            .ToList();
+        var totalDebit = ownColumns.Sum(c => c.Debit);
+        var totalCredit = ownColumns.Sum(c => c.Credit);
         var isBalanced = Math.Abs(totalDebit - totalCredit) <= 0.01m;
 
         return new TrialBalanceReportDto
@@ -81,7 +87,7 @@ public class TrialBalanceService : ITrialBalanceService
         var accountIds = accounts.Select(a => a.Id).ToHashSet();
         var rows = new List<TrialBalanceRowDto>();
 
-        foreach (var account in accounts.OrderBy(a => a.Type).ThenBy(a => a.Name))
+        foreach (var account in accounts.OrderBy(a => TypeOrder(a.Type)).ThenBy(a => a.Id))
         {
             var isParentNode = hasChildren.GetValueOrDefault(account.Id);
             var isRootLeaf = !isParentNode && (!account.ParentId.HasValue || !accountIds.Contains(account.ParentId.Value));
@@ -121,8 +127,8 @@ public class TrialBalanceService : ITrialBalanceService
         var accountIds = accountMap.Keys.ToHashSet();
         var roots = accounts
             .Where(a => !a.ParentId.HasValue || !accountIds.Contains(a.ParentId.Value))
-            .OrderBy(a => a.Type)
-            .ThenBy(a => a.Name)
+            .OrderBy(a => TypeOrder(a.Type))
+            .ThenBy(a => a.Id)
             .ToList();
 
         var rows = new List<TrialBalanceRowDto>();
@@ -169,7 +175,7 @@ public class TrialBalanceService : ITrialBalanceService
         foreach (var childId in childrenByParent[account.Id]
                      .Select(id => accountMap.GetValueOrDefault(id))
                      .Where(a => a != null)
-                     .OrderBy(a => a!.Name))
+                     .OrderBy(a => a!.Id))
         {
             WalkHierarchy(childId!, childrenByParent, accountMap, totalsByAccount, showZeroBalance, level + 1, rows);
         }
@@ -193,6 +199,17 @@ public class TrialBalanceService : ITrialBalanceService
 
         return false;
     }
+
+    // Statement order. Type arrives as the enum name, so sorting the string would be alphabetical.
+    private static int TypeOrder(string type) => type switch
+    {
+        "Asset" => 1,
+        "Liability" => 2,
+        "Equity" => 3,
+        "Income" => 4,
+        "Expense" => 5,
+        _ => 6,
+    };
 
     private static List<int> CollectSubtreeIds(int rootId, IReadOnlyDictionary<int, List<int>> childrenByParent)
     {

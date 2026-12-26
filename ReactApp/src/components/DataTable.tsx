@@ -332,9 +332,9 @@ function DataTable<T extends Record<string, any>>({
                           key={actionIndex}
                           type="button"
                           onClick={() => action.onClick(item)}
-                          title={action.tooltip ?? action.label}
+                          title={action.iconOnly ? undefined : action.tooltip ?? action.label}
                           aria-label={action.tooltip ?? action.label}
-                          className={`inline-flex items-center px-3 py-1 rounded-md text-sm font-medium ${
+                          className={`group relative inline-flex items-center px-3 py-1 rounded-md text-sm font-medium ${
                             action.variant === 'danger'
                               ? 'text-red-600 hover:text-red-900 hover:bg-red-50'
                               : action.variant === 'primary'
@@ -344,6 +344,14 @@ function DataTable<T extends Record<string, any>>({
                         >
                           {action.icon && <span className={action.iconOnly ? '' : 'mr-1'}>{action.icon}</span>}
                           {!action.iconOnly && action.label}
+                          {action.iconOnly && (
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none invisible absolute bottom-full right-0 z-20 mb-1 whitespace-nowrap rounded-md bg-gray-900 px-2 py-1 text-xs font-medium text-white opacity-0 shadow-lg transition-opacity group-hover:visible group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
+                            >
+                              {action.tooltip ?? action.label}
+                            </span>
+                          )}
                         </button>
                         );
                       })}

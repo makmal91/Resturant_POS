@@ -46,6 +46,8 @@ public static class GlAccountDefaults
     public const string Rent = "Rent";
     public const string Salary = "Salary";
     public const string Utilities = "Utilities";
+    /// <summary>Cash/bank count differences: a debit balance is a loss, a credit balance a gain.</summary>
+    public const string CashAdjustment = "Cash Adjustment";
 
     /// <summary>Party sub-accounts are created under this folder (not directly under AR).</summary>
     public const string CustomerPartyParent = Customers;
@@ -110,6 +112,7 @@ public static class GlAccountDefaults
                 new(Rent, AccountType.Expense),
                 new(Salary, AccountType.Expense),
                 new(Utilities, AccountType.Expense),
+                new(CashAdjustment, AccountType.Expense),
             ]),
         ]),
     ];

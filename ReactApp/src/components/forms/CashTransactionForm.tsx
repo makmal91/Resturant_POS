@@ -4,6 +4,7 @@ import { CODE_MODULES } from '../../services/codeGeneratorService';
 import { FormButton, FormInput, FormSelect, FormTextarea } from './index';
 import { useBusinessCurrency } from '../../hooks/useBusinessCurrency';
 import { useFormBranchId } from '../../hooks/useFormBranchId';
+import { toDateInput } from '../../utils/localDate';
 import type { CashFlowPaymentMethod, CashFlowTransactionType } from '../../modules/cashflow/cashFlowService';
 
 export interface CashTransactionFormData {
@@ -12,6 +13,8 @@ export interface CashTransactionFormData {
   amount: string;
   voucherNo: string;
   description: string;
+  /** yyyy-MM-dd */
+  transactionDate: string;
 }
 
 interface CashTransactionFormProps {
@@ -27,6 +30,7 @@ const buildDefaultFormData = (initialType: CashFlowTransactionType, voucherNo = 
   amount: '',
   voucherNo,
   description: '',
+  transactionDate: toDateInput(),
 });
 
 const CashTransactionForm: React.FC<CashTransactionFormProps> = ({
@@ -68,6 +72,16 @@ const CashTransactionForm: React.FC<CashTransactionFormProps> = ({
       nextErrors.amount = 'Amount must be greater than zero';
     }
 
+    if (!formData.transactionDate) {
+      nextErrors.transactionDate = 'Date is required';
+    } else if (formData.transactionDate > toDateInput()) {
+      nextErrors.transactionDate = 'Date cannot be in the future';
+    }
+
+    if (formData.transactionType.startsWith('Adjustment') && !formData.description.trim()) {
+      nextErrors.description = 'Write the reason for the adjustment';
+    }
+
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0 && !branchError;
   };
@@ -88,7 +102,7 @@ const CashTransactionForm: React.FC<CashTransactionFormProps> = ({
     <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-col">
       <div className="flex-1 overflow-y-auto min-h-0 px-6 py-4">
         <p className="text-sm text-gray-600 mb-6">
-          Record a manual journal voucher (cash in, cash out or owner withdrawal) for the selected branch.
+          Record a manual journal voucher (cash in, cash out, owner withdrawal or a cash/bank count difference) for the selected branch.
         </p>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -104,6 +118,17 @@ const CashTransactionForm: React.FC<CashTransactionFormProps> = ({
             module={CODE_MODULES.JournalVoucher}
             branchId={resolvedBranchId}
             isEditMode={isEditMode}
+            required
+          />
+
+          <FormInput
+            label="Date"
+            name="transactionDate"
+            type="date"
+            value={formData.transactionDate}
+            onChange={handleChange}
+            max={toDateInput()}
+            error={errors.transactionDate}
             required
           />
 
@@ -124,6 +149,8 @@ const CashTransactionForm: React.FC<CashTransactionFormProps> = ({
               { label: 'Cash In', value: 'CashIn' },
               { label: 'Cash Out (expense)', value: 'CashOut' },
               { label: 'Owner Withdrawal (Drawings)', value: 'OwnerWithdrawal' },
+              { label: 'Adjustment: add (counted more)', value: 'AdjustmentIncrease' },
+              { label: 'Adjustment: less (counted short)', value: 'AdjustmentDecrease' },
             ]}
             required
           />
@@ -186,6 +213,7 @@ const CashTransactionForm: React.FC<CashTransactionFormProps> = ({
               name="description"
               value={formData.description}
               onChange={handleChange}
+              error={errors.description}
               placeholder="Reason for this journal voucher…"
               rows={3}
             />

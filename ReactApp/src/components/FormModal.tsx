@@ -18,6 +18,7 @@ import { roleService } from '../services/roleService';
 import { cashFlowService } from '../modules/cashflow/cashFlowService';
 import { partyLedgerService } from '../modules/ledger/partyLedgerService';
 import { expenseService } from '../modules/expense/expenseService';
+import { useCashWarning } from '../modules/cashflow/useCashWarning';
 import { useBranchStore } from '../stores/useBranchStore';
 import { useIsGlobalAdmin, useIsMasterUser } from '../hooks/usePermission';
 import { isProtectedRole, hasBranchContext } from '../types/permissions';
@@ -50,6 +51,7 @@ const FormModal: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const { withCashWarning } = useCashWarning();
   const [menuCategories, setMenuCategories] = useState<MenuCategoryOption[]>([]);
   const [isMenuCategoriesLoading, setIsMenuCategoriesLoading] = useState(false);
   const [menuCategoriesError, setMenuCategoriesError] = useState<string | null>(null);
@@ -602,20 +604,38 @@ const FormModal: React.FC = () => {
       return;
     }
 
-    try {
-      await cashFlowService.recordTransaction(
-        branchId,
-        data.transactionType,
-        parsed,
-        data.paymentMethod,
-        data.description,
-      );
-      closeWithSuccess('Journal voucher recorded successfully.');
-    } catch (err: any) {
-      setError(getApiErrorMessage(err, 'Failed to record journal voucher.'));
-    } finally {
-      setIsSubmitting(false);
-    }
+    const save = async () => {
+      setIsSubmitting(true);
+      try {
+        await cashFlowService.recordTransaction(
+          branchId,
+          data.transactionType,
+          parsed,
+          data.paymentMethod,
+          data.description,
+          undefined,
+          data.transactionDate,
+        );
+        closeWithSuccess('Journal voucher recorded successfully.');
+      } catch (err: any) {
+        setError(getApiErrorMessage(err, 'Failed to record journal voucher.'));
+      } finally {
+        setIsSubmitting(false);
+      }
+    };
+
+    await withCashWarning(
+      data.transactionType === 'CashIn' || data.transactionType === 'AdjustmentIncrease'
+        ? null
+        : {
+            branchId,
+            account: data.paymentMethod === 'Bank' ? 'bank' : 'cash',
+            amount: parsed,
+            date: data.transactionDate,
+          },
+      save,
+    );
+    setIsSubmitting(false);
   };
 
   const handleReceivePaymentSubmit = async (data: ReceivePaymentFormData) => {
@@ -696,40 +716,52 @@ const FormModal: React.FC = () => {
     setError(null);
     setSuccessMessage(null);
 
-    try {
-      if (isEditMode && editingData?.id) {
-        await partyLedgerService.updatePayment(branchId, Number(editingData.id), {
-          paymentType: data.paymentMethod,
-          category: data.paymentCategory,
-          amount: parsed,
-          paymentDate: new Date(data.paymentDate).toISOString(),
-          referenceNo: data.referenceNo.trim() || undefined,
-          notes: data.notes.trim() || undefined,
-          autoAllocate: data.autoAllocate,
-          allocations: data.allocations.length > 0 ? data.allocations : undefined,
-          branchId,
-        });
-        closeWithSuccess('Supplier payment updated successfully.');
-      } else {
-        await partyLedgerService.paySupplier({
-          supplierId,
-          paymentType: data.paymentMethod,
-          category: data.paymentCategory,
-          amount: parsed,
-          paymentDate: new Date(data.paymentDate).toISOString(),
-          referenceNo: data.referenceNo.trim() || undefined,
-          notes: data.notes.trim() || undefined,
-          autoAllocate: data.autoAllocate,
-          allocations: data.allocations.length > 0 ? data.allocations : undefined,
-          branchId,
-        });
-        closeWithSuccess('Supplier payment recorded successfully.');
+    const account = data.paymentMethod === 'Cash' ? 'cash' : 'bank';
+    const alreadyPaid =
+      isEditMode && (editingData?.paymentMethod === 'Cash' ? 'cash' : 'bank') === account
+        ? Number(editingData?.amount ?? 0)
+        : 0;
+
+    const save = async () => {
+      setIsSubmitting(true);
+      try {
+        if (isEditMode && editingData?.id) {
+          await partyLedgerService.updatePayment(branchId, Number(editingData.id), {
+            paymentType: data.paymentMethod,
+            category: data.paymentCategory,
+            amount: parsed,
+            paymentDate: new Date(data.paymentDate).toISOString(),
+            referenceNo: data.referenceNo.trim() || undefined,
+            notes: data.notes.trim() || undefined,
+            autoAllocate: data.autoAllocate,
+            allocations: data.allocations.length > 0 ? data.allocations : undefined,
+            branchId,
+          });
+          closeWithSuccess('Supplier payment updated successfully.');
+        } else {
+          await partyLedgerService.paySupplier({
+            supplierId,
+            paymentType: data.paymentMethod,
+            category: data.paymentCategory,
+            amount: parsed,
+            paymentDate: new Date(data.paymentDate).toISOString(),
+            referenceNo: data.referenceNo.trim() || undefined,
+            notes: data.notes.trim() || undefined,
+            autoAllocate: data.autoAllocate,
+            allocations: data.allocations.length > 0 ? data.allocations : undefined,
+            branchId,
+          });
+          closeWithSuccess('Supplier payment recorded successfully.');
+        }
+      } catch (err: any) {
+        setError(getApiErrorMessage(err, 'Failed to record payment.'));
+      } finally {
+        setIsSubmitting(false);
       }
-    } catch (err: any) {
-      setError(getApiErrorMessage(err, 'Failed to record payment.'));
-    } finally {
-      setIsSubmitting(false);
-    }
+    };
+
+    await withCashWarning({ branchId, account, amount: parsed - alreadyPaid, date: data.paymentDate }, save);
+    setIsSubmitting(false);
   };
 
   const handleExpenseSubmit = async (data: ExpenseFormData) => {
@@ -768,20 +800,34 @@ const FormModal: React.FC = () => {
       notes: data.notes.trim() || undefined,
     };
 
-    try {
-      useBranchStore.getState().setSelectedBranchId(branchId);
-      if (isEditMode) {
-        await expenseService.update(Number(editingData.id), payload);
-        closeWithSuccess('Expense updated successfully.');
-      } else {
-        await expenseService.create(payload);
-        closeWithSuccess('Expense recorded successfully.');
+    const account = data.paymentMethod === 'Bank' ? 'bank' : 'cash';
+    const alreadyPaid =
+      isEditMode &&
+      Number(editingData?.branchId ?? branchId) === branchId &&
+      (editingData?.paymentMethod === 'Bank' ? 'bank' : 'cash') === account
+        ? Number(editingData?.amount ?? 0)
+        : 0;
+
+    const save = async () => {
+      setIsSubmitting(true);
+      try {
+        useBranchStore.getState().setSelectedBranchId(branchId);
+        if (isEditMode) {
+          await expenseService.update(Number(editingData.id), payload);
+          closeWithSuccess('Expense updated successfully.');
+        } else {
+          await expenseService.create(payload);
+          closeWithSuccess('Expense recorded successfully.');
+        }
+      } catch (err: any) {
+        setError(getApiErrorMessage(err, 'Failed to save expense.'));
+      } finally {
+        setIsSubmitting(false);
       }
-    } catch (err: any) {
-      setError(getApiErrorMessage(err, 'Failed to save expense.'));
-    } finally {
-      setIsSubmitting(false);
-    }
+    };
+
+    await withCashWarning({ branchId, account, amount: parsed - alreadyPaid, date: data.expenseDate }, save);
+    setIsSubmitting(false);
   };
 
   const handleMenuSubmit = async (data: any) => {
@@ -1243,28 +1289,43 @@ const FormModal: React.FC = () => {
       items,
     };
 
-    try {
-      useBranchStore.getState().setSelectedBranchId(branchId);
-      let savedId: number;
-      if (isEditMode) {
-        const res = await purchaseService.update(Number(editingData.id), payload);
-        savedId = Number((res.data as any)?.id ?? editingData.id);
-      } else {
-        const res = await purchaseService.create(payload);
-        savedId = Number((res.data as any)?.id ?? 0);
-      }
+    // Cash moves only when a cash purchase is posted; saving an already posted one reposts it.
+    const wasPosted = isEditMode && editingData?.status === 'Posted';
+    const alreadyPaid = wasPosted && !editingData?.isCreditPurchase ? Number(editingData?.totalAmount ?? 0) : 0;
+    const total = items.reduce((sum: number, i: any) => sum + Number(i.quantity) * Number(i.costPrice), 0);
+    const paysCash = !payload.isCreditPurchase && (mode === 'post' || wasPosted);
 
-      if (mode === 'post' && savedId > 0) {
-        await purchaseService.post(savedId, branchId);
-        closeWithSuccess(isEditMode ? 'Purchase updated and posted to stock.' : 'Purchase created and posted to stock.');
-      } else {
-        closeWithSuccess(isEditMode ? 'Purchase updated successfully.' : 'Purchase saved as draft.');
+    const save = async () => {
+      setIsSubmitting(true);
+      try {
+        useBranchStore.getState().setSelectedBranchId(branchId);
+        let savedId: number;
+        if (isEditMode) {
+          const res = await purchaseService.update(Number(editingData.id), payload);
+          savedId = Number((res.data as any)?.id ?? editingData.id);
+        } else {
+          const res = await purchaseService.create(payload);
+          savedId = Number((res.data as any)?.id ?? 0);
+        }
+
+        if (mode === 'post' && savedId > 0) {
+          await purchaseService.post(savedId, branchId);
+          closeWithSuccess(isEditMode ? 'Purchase updated and posted to stock.' : 'Purchase created and posted to stock.');
+        } else {
+          closeWithSuccess(isEditMode ? 'Purchase updated successfully.' : 'Purchase saved as draft.');
+        }
+      } catch (err: any) {
+        setError(getApiErrorMessage(err, 'Failed to save purchase'));
+      } finally {
+        setIsSubmitting(false);
       }
-    } catch (err: any) {
-      setError(getApiErrorMessage(err, 'Failed to save purchase'));
-    } finally {
-      setIsSubmitting(false);
-    }
+    };
+
+    await withCashWarning(
+      paysCash ? { branchId, account: 'cash', amount: total - alreadyPaid, date: payload.purchaseDate } : null,
+      save,
+    );
+    setIsSubmitting(false);
   };
 
   const handleOpeningStockSubmit = async (data: any) => {

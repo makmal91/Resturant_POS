@@ -123,6 +123,22 @@ public class AccountLedgerRepository : IAccountLedgerRepository
             branchId,
             auditView);
 
+        // Manual journal vouchers are all stored as Adjustment; show the type the user picked instead.
+        var manualGroups = pageRows
+            .Where(r => r.TransactionType == GlTransactionType.Adjustment)
+            .Select(r => r.GroupId)
+            .Distinct()
+            .ToList();
+        var voucherTypes = manualGroups.Count == 0
+            ? new Dictionary<Guid, CashFlowTransactionType>()
+            : (await _db.JournalVouchers
+                    .AsNoTracking()
+                    .Where(v => manualGroups.Contains(v.GlGroupId))
+                    .Select(v => new { v.GlGroupId, v.TransactionType })
+                    .ToListAsync())
+                .GroupBy(v => v.GlGroupId)
+                .ToDictionary(g => g.Key, g => g.First().TransactionType);
+
         var running = openingBalance + movementBeforePage;
         var entries = new List<AccountLedgerEntryDto>(pageRows.Count);
 
@@ -134,7 +150,9 @@ public class AccountLedgerRepository : IAccountLedgerRepository
             {
                 Id = row.Id,
                 Date = BusinessTime.DayOf(row.Date),
-                ReferenceType = row.TransactionType.ToString(),
+                ReferenceType = voucherTypes.TryGetValue(row.GroupId, out var voucherType)
+                    ? voucherType.ToString()
+                    : row.TransactionType.ToString(),
                 ReferenceId = row.ReferenceId,
                 Description = row.Description ?? string.Empty,
                 AccountName = contraNames.GetValueOrDefault(row.GroupId, string.Empty),

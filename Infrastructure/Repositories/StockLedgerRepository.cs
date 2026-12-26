@@ -353,6 +353,8 @@ public class StockLedgerRepository : IStockLedgerRepository
             p => (p.AllowNegativeStock, p.EnableLowStockAlert, p.LowStockAlertLevel));
     }
 
+    public void ClearTracking() => _context.ChangeTracker.Clear();
+
     public async Task RunInSerializableTransactionAsync(Func<Task> action)
     {
         var strategy = _context.Database.CreateExecutionStrategy();

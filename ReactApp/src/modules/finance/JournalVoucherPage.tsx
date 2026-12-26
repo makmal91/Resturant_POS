@@ -25,12 +25,16 @@ const TYPE_LABELS: Record<JournalVoucherType, string> = {
   CashIn: 'Cash In',
   CashOut: 'Cash Out',
   OwnerWithdrawal: 'Owner Withdrawal',
+  AdjustmentIncrease: 'Adjustment (add)',
+  AdjustmentDecrease: 'Adjustment (less)',
 };
 
 const TYPE_VARIANT: Record<JournalVoucherType, 'success' | 'warning'> = {
   CashIn: 'success',
   CashOut: 'warning',
   OwnerWithdrawal: 'warning',
+  AdjustmentIncrease: 'success',
+  AdjustmentDecrease: 'warning',
 };
 
 export default function JournalVoucherPage() {
@@ -228,6 +232,8 @@ export default function JournalVoucherPage() {
               <option value="CashIn">Cash In</option>
               <option value="CashOut">Cash Out</option>
               <option value="OwnerWithdrawal">Owner Withdrawal</option>
+              <option value="AdjustmentIncrease">Adjustment (add)</option>
+              <option value="AdjustmentDecrease">Adjustment (less)</option>
             </select>
           </div>
         </div>

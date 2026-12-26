@@ -111,6 +111,10 @@ public enum CashFlowTransactionType
     Reversal        = 8,
     /// <summary>Owner takes money out of the business (Dr Drawings, Cr Cash/Bank). Not an expense.</summary>
     OwnerWithdrawal = 9,
+    /// <summary>Counted cash/bank has more than the books (Dr Cash/Bank, Cr Cash Adjustment).</summary>
+    AdjustmentIncrease = 10,
+    /// <summary>Counted cash/bank has less than the books (Dr Cash Adjustment, Cr Cash/Bank).</summary>
+    AdjustmentDecrease = 11,
 }
 
 public enum CashFlowPaymentMethod

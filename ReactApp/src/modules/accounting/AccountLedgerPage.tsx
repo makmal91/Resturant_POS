@@ -28,6 +28,15 @@ const formatDate = (value: string) => {
   });
 };
 
+const VOUCHER_TYPE_LABELS: Record<string, string> = {
+  CashIn: 'Cash In',
+  CashOut: 'Cash Out',
+  OwnerWithdrawal: 'Owner Withdrawal',
+  AdjustmentIncrease: 'Adjustment (add)',
+  AdjustmentDecrease: 'Adjustment (less)',
+};
+const typeLabel = (type: unknown) => VOUCHER_TYPE_LABELS[String(type)] ?? String(type ?? '');
+
 export default function AccountLedgerPage() {
   const { fmt } = useBusinessCurrency();
   const [searchParams] = useSearchParams();
@@ -110,6 +119,9 @@ export default function AccountLedgerPage() {
       setRows([]);
       setTotalRecords(0);
       setTotalPages(0);
+      // Nothing is selected, so drop the last account's name and error.
+      setAccountName('');
+      setError(null);
       return;
     }
 
@@ -164,7 +176,7 @@ export default function AccountLedgerPage() {
           row.isOpeningBalance ? (
             <span className="text-xs font-medium px-2 py-0.5 rounded bg-gray-100 text-gray-600">Opening</span>
           ) : (
-            <span className="text-xs font-medium px-2 py-0.5 rounded bg-blue-50 text-blue-700">{value}</span>
+            <span className="text-xs font-medium px-2 py-0.5 rounded bg-blue-50 text-blue-700 whitespace-nowrap">{typeLabel(value)}</span>
           ),
       },
       ...(includesSubAccounts
@@ -254,7 +266,7 @@ export default function AccountLedgerPage() {
   const exportColumns = useMemo(
     () => [
       { key: 'date', header: 'Date' },
-      { key: 'referenceType', header: 'Type' },
+      { key: 'referenceType', header: 'Type', format: typeLabel },
       ...(includesSubAccounts ? [{ key: 'lineAccountName', header: 'Account' }] : []),
       { key: 'description', header: 'Description' },
       { key: 'referenceId', header: 'Reference Id' },

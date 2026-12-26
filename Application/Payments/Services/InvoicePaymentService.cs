@@ -446,12 +446,28 @@ public class PaymentService : IInvoicePaymentService
             throw new InvalidOperationException("Reversal entries cannot be edited.");
     }
 
+    public async Task RemovePosSalePaymentsAsync(int saleInvoiceId, int businessId, int branchId)
+    {
+        var payments = await _repository.GetBySaleInvoiceIdAsync(saleInvoiceId, businessId, branchId);
+        foreach (var payment in payments.Where(p => p.Category == InvoicePaymentCategory.PosSale && !p.IsReversed))
+            await _repository.SoftDeletePaymentAsync(payment, null);
+
+        await _repository.SaveChangesAsync();
+        await SyncSaleInvoicePaidCacheAsync(saleInvoiceId, businessId, branchId);
+    }
+
     public async Task RecordPosSalePaymentsAsync(SaleInvoice invoice, int? createdBy = null)
     {
         if (invoice.IsCreditSale || invoice.GrandTotal <= 0)
             return;
 
         var (cash, card) = ResolvePosPaymentAmounts(invoice);
+        // Change handed back is not money received.
+        if (cash + card > invoice.GrandTotal)
+        {
+            card = Math.Min(card, invoice.GrandTotal);
+            cash = invoice.GrandTotal - card;
+        }
         var paymentDate = invoice.SaleDate;
         var payments = new List<InvoicePayment>();
 

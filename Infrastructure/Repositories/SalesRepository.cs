@@ -102,6 +102,7 @@ public class SalesRepository : ISalesRepository
             .Include(s => s.Customer)
             .Include(s => s.Warehouse)
             .Include(s => s.Branch)
+            .Include(s => s.Items.Where(i => !i.IsDeleted))
             .Where(s => s.BusinessId == businessId && (branchId == 0 || s.BranchId == branchId) && !s.IsDeleted);
 
         if (status.HasValue)

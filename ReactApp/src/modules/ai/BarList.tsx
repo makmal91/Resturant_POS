@@ -1,4 +1,5 @@
 import React from 'react';
+import TrendLine from './TrendLine';
 
 export interface Bar {
   label: string;
@@ -7,7 +8,7 @@ export interface Bar {
 
 const format = (value: number) => value.toLocaleString(undefined, { maximumFractionDigits: 2 });
 
-/** Up to this many parts each gets its own row; more are drawn as columns, a trend. */
+/** Up to this many parts each gets its own row; more are drawn as a trend line. */
 const MAX_ROWS = 14;
 
 /** A small chart that fits the chat box on any screen. Losses are red. */
@@ -36,34 +37,7 @@ const BarList: React.FC<{ bars: Bar[] }> = ({ bars }) => {
     );
   }
 
-  const highest = bars.reduce((a, b) => (b.value > a.value ? b : a));
-  const lowest = bars.reduce((a, b) => (b.value < a.value ? b : a));
-  return (
-    <div className="w-[min(18rem,70vw)]">
-      <div
-        className="flex h-24 items-end gap-px border-b border-gray-300"
-        role="img"
-        aria-label={`Highest ${highest.label} ${format(highest.value)}, lowest ${lowest.label} ${format(lowest.value)}`}
-      >
-        {bars.map((bar) => (
-          <div
-            key={bar.label}
-            title={`${bar.label}: ${format(bar.value)}`}
-            className={`min-w-0 flex-1 rounded-t-sm ${colour(bar.value)}`}
-            style={{ height: `${Math.max(size(bar.value), bar.value ? 2 : 0)}%` }}
-          />
-        ))}
-      </div>
-      <div className="flex justify-between text-[11px] text-gray-500">
-        <span>{bars[0].label}</span>
-        <span>{bars[bars.length - 1].label}</span>
-      </div>
-      <p className="mt-1 text-xs text-gray-600">
-        Highest: {highest.label} ({format(highest.value)})<br />
-        Lowest: {lowest.label} ({format(lowest.value)})
-      </p>
-    </div>
-  );
+  return <TrendLine bars={bars} />;
 };
 
 export default BarList;

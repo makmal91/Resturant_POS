@@ -180,6 +180,7 @@ export interface SaleInvoiceDto {
   isCreditSale?: boolean;
   branchId: number;
   branchName: string;
+  waiterId?: number | null;
   waiterName?: string | null;
   tableName?: string | null;
   branchAddress?: string;
@@ -246,6 +247,9 @@ export interface UpdateSaleInvoicePayload {
   discountAmount: number;
   notes?: string;
   cashierName?: string;
+  isCreditSale?: boolean;
+  waiterId?: number | null;
+  waiterName?: string | null;
   businessId: number;
   branchId: number;
   items: SaleInvoiceItem[];

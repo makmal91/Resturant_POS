@@ -14,11 +14,6 @@ import {
 } from './trialBalanceService';
 import './reports.css';
 
-const monthStart = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
-};
-
 const todayStr = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -33,13 +28,31 @@ function isRowVisible(row: TrialBalanceRow, allRows: TrialBalanceRow[], collapse
   return true;
 }
 
+/** Net balance of each account together with everything under it, shown while its group is collapsed. */
+function groupTotals(rows: TrialBalanceRow[]) {
+  const parentOf = new Map(rows.map((r) => [r.accountId, r.parentAccountId ?? null]));
+  const net = new Map<number, number>();
+  for (const row of rows) {
+    let id: number | null = row.accountId;
+    while (id != null) {
+      net.set(id, (net.get(id) ?? 0) + row.debit - row.credit);
+      id = parentOf.get(id) ?? null;
+    }
+  }
+  return new Map(
+    Array.from(net, ([id, value]) => {
+      const rounded = Math.round(value * 100) / 100;
+      return [id, { debit: Math.max(rounded, 0), credit: Math.max(-rounded, 0) }];
+    }),
+  );
+}
+
 export default function TrialBalanceReportPage() {
   const navigate = useNavigate();
   const { fmt } = useBusinessCurrency();
   const { branchId, showBranchSelector, getSelectedBranch } = useCurrentBranch();
   const hasBranch = hasBranchContext(branchId);
 
-  const [fromDate, setFromDate] = useState(monthStart);
   const [toDate, setToDate] = useState(todayStr);
   const [accountLevel, setAccountLevel] = useState<TrialBalanceAccountLevel>('ParentAndChild');
   const [showZeroBalance, setShowZeroBalance] = useState(false);
@@ -56,8 +69,8 @@ export default function TrialBalanceReportPage() {
     setLoading(true);
     setError(null);
     try {
+      // No fromDate: a trial balance is every entry up to the chosen date, opening balances included.
       const data = await trialBalanceService.getReport({
-        fromDate,
         toDate,
         branchId,
         accountLevel,
@@ -71,7 +84,7 @@ export default function TrialBalanceReportPage() {
     } finally {
       setLoading(false);
     }
-  }, [hasBranch, branchId, fromDate, toDate, accountLevel, showZeroBalance]);
+  }, [hasBranch, branchId, toDate, accountLevel, showZeroBalance]);
 
   useEffect(() => {
     void load();
@@ -82,6 +95,8 @@ export default function TrialBalanceReportPage() {
     if (accountLevel === 'ParentOnly') return rows;
     return rows.filter((row) => isRowVisible(row, rows, collapsed));
   }, [rows, collapsed, accountLevel]);
+
+  const collapsedTotals = useMemo(() => groupTotals(rows), [rows]);
 
   const toggleCollapse = (accountId: number) => {
     setCollapsed((prev) => {
@@ -97,7 +112,6 @@ export default function TrialBalanceReportPage() {
   const onDrillDown = (accountId: number) => {
     const params = new URLSearchParams();
     params.set('accountId', String(accountId));
-    if (fromDate) params.set('fromDate', fromDate);
     if (toDate) params.set('toDate', toDate);
     navigate(`/accounting/ledger?${params.toString()}`);
   };
@@ -117,14 +131,14 @@ export default function TrialBalanceReportPage() {
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Trial Balance</h1>
             <p className="text-sm text-gray-500 mt-1">
-              Account balances for the selected period
+              Account balances as of {toDate || 'today'}
               {showBranchSelector && branchLabel ? ` — ${branchLabel}` : ''}
             </p>
           </div>
           <div className="flex flex-wrap gap-2 print:hidden">
             <button
               type="button"
-              onClick={() => report && exportTrialBalanceExcel(`trial-balance-${fromDate}-${toDate}`, report.rows, report.totalDebit, report.totalCredit)}
+              onClick={() => report && exportTrialBalanceExcel(`trial-balance-as-of-${toDate}`, report.rows, report.totalDebit, report.totalCredit)}
               disabled={loading || !report?.rows.length}
               className="px-4 py-2 bg-emerald-50 border border-emerald-300 text-emerald-800 text-sm font-medium rounded-lg hover:bg-emerald-100 disabled:opacity-60"
             >
@@ -150,18 +164,9 @@ export default function TrialBalanceReportPage() {
         </div>
 
         <div className="bg-white rounded-xl border border-gray-100 p-4 print:hidden">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div>
-              <label className="text-xs text-gray-500 font-medium mb-1 block">From Date</label>
-              <input
-                type="date"
-                value={fromDate}
-                onChange={(e) => setFromDate(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400"
-              />
-            </div>
-            <div>
-              <label className="text-xs text-gray-500 font-medium mb-1 block">To Date</label>
+              <label className="text-xs text-gray-500 font-medium mb-1 block">As of Date</label>
               <input
                 type="date"
                 value={toDate}
@@ -231,7 +236,12 @@ export default function TrialBalanceReportPage() {
                     <td colSpan={4} className="px-4 py-10 text-center text-gray-400">No accounts for the selected filters.</td>
                   </tr>
                 ) : (
-                  visibleRows.map((row) => (
+                  visibleRows.map((row) => {
+                    // ParentOnly rows already arrive with their children included.
+                    const amounts = accountLevel === 'ParentAndChild' && collapsed.has(row.accountId)
+                      ? collapsedTotals.get(row.accountId) ?? row
+                      : row;
+                    return (
                     <tr key={row.accountId} className="hover:bg-gray-50/80">
                       <td className="px-4 py-2.5 font-mono text-xs text-gray-500">{row.accountCode}</td>
                       <td className="px-4 py-2.5 text-gray-800">
@@ -258,14 +268,19 @@ export default function TrialBalanceReportPage() {
                           </button>
                         </div>
                       </td>
-                      <td className="px-4 py-2.5 text-right tabular-nums text-emerald-700 font-medium">
-                        {row.debit > 0 ? fmt(row.debit) : '—'}
+                      <td className="px-4 py-2.5 text-right tabular-nums font-medium whitespace-nowrap">
+                        {amounts.debit > 0
+                          ? <span className="text-emerald-700">{fmt(amounts.debit)}</span>
+                          : <span className="text-gray-400">—</span>}
                       </td>
-                      <td className="px-4 py-2.5 text-right tabular-nums text-red-600 font-medium">
-                        {row.credit > 0 ? fmt(row.credit) : '—'}
+                      <td className="px-4 py-2.5 text-right tabular-nums font-medium whitespace-nowrap">
+                        {amounts.credit > 0
+                          ? <span className="text-red-600">{fmt(amounts.credit)}</span>
+                          : <span className="text-gray-400">—</span>}
                       </td>
                     </tr>
-                  ))
+                    );
+                  })
                 )}
               </tbody>
               {report && report.rows.length > 0 && (
@@ -279,6 +294,11 @@ export default function TrialBalanceReportPage() {
               )}
             </table>
           </div>
+          {(accountLevel === 'ParentOnly' || collapsed.size > 0) && (
+            <p className="px-4 py-2 text-xs text-gray-500">
+              A parent or collapsed row shows the net balance of the accounts under it. The total counts each account once, so it may not equal the sum of the rows.
+            </p>
+          )}
         </div>
       </div>
     </PermissionGate>

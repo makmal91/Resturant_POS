@@ -140,7 +140,8 @@ const rowFromItem = (item: SaleInvoiceItemResult): ItemRow => ({
   quantity: item.quantity,
   unitPrice: item.unitPrice,
   discountPercent: item.discountPercent,
-  discountAmount: item.discountAmount,
+  // A percentage discount is worked out again from the percentage, so it follows the quantity.
+  discountAmount: item.discountPercent > 0 ? 0 : item.discountAmount,
   taxPercent: item.taxPercent,
   variants: [],
   units: [],
@@ -175,7 +176,9 @@ const EditInvoicePage: React.FC = () => {
 
   // ── editable header ──
   const [billDiscount, setBillDiscount]   = useState(0);
-  const [paidAmount, setPaidAmount]       = useState(0);
+  const [enteredPaid, setPaidAmount]      = useState(0);
+  // True while a fully paid invoice has not had its paid amount typed over.
+  const [paidFollowsTotal, setPaidFollowsTotal] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<'Cash' | 'Card' | 'Mixed'>('Cash');
   const [notes, setNotes]                 = useState('');
 
@@ -208,7 +211,13 @@ const EditInvoicePage: React.FC = () => {
     const disc  = r.discountAmount > 0 ? r.discountAmount : gross * r.discountPercent / 100;
     return s + (r.taxPercent > 0 ? (gross - disc) * r.taxPercent / 100 : 0);
   }, 0);
-  const grandTotal  = subTotal - totalDisc + totalTax;
+  const taxInclusive = !!invoice && invoice.taxAmount > 0
+    && Math.abs(invoice.grandTotal - (invoice.subTotal - invoice.discountAmount)) < 0.01;
+  const grandTotal  = subTotal - totalDisc + (taxInclusive ? 0 : totalTax);
+  // A credit sale shows what has been received against it; the field is read-only.
+  const paidAmount  = paidFollowsTotal && !invoice?.isCreditSale
+    ? Math.round(grandTotal * 100) / 100
+    : enteredPaid;
   const changeAmt   = paidAmount > grandTotal ? paidAmount - grandTotal : 0;
   const validRows   = rows.filter((r) => r.productId > 0 && r.unitId > 0);
 
@@ -229,6 +238,7 @@ const EditInvoicePage: React.FC = () => {
         const lineDiscSum = inv.items.reduce((s, i) => s + i.discountAmount, 0);
         setBillDiscount(Math.max(0, inv.discountAmount - lineDiscSum));
         setPaidAmount(inv.paidAmount);
+        setPaidFollowsTotal(inv.paidAmount >= inv.grandTotal - 0.01);
         setPaymentMethod(inv.paymentMethod);
         setNotes(inv.notes ?? '');
 
@@ -266,7 +276,6 @@ const EditInvoicePage: React.FC = () => {
             })
           );
 
-          const pricingType = inv.pricingType ?? 'Retail';
           setRows(
             initialRows.map((row) => {
               const meta = productMap.get(row.productId);
@@ -281,10 +290,8 @@ const EditInvoicePage: React.FC = () => {
                 productWholesalePrice: meta.wholesale,
                 conversionFactor: posUnit?.conversionFactor ?? row.conversionFactor,
               };
-              return {
-                ...hydratedRow,
-                unitPrice: resolveRowUnitPrice(hydratedRow, pricingType),
-              };
+              // The saved price stays; it is only recalculated if the unit or variant is changed.
+              return hydratedRow;
             })
           );
         }
@@ -488,8 +495,12 @@ const EditInvoicePage: React.FC = () => {
         cardAmount:    card,
         discountAmount: billDiscount,
         notes:         notes.trim() || undefined,
-        cashierName:   (user as { fullName?: string; username?: string })?.fullName
+        cashierName:   invoice.cashierName
+                         ?? (user as { fullName?: string; username?: string })?.fullName
                          ?? (user as { fullName?: string; username?: string })?.username,
+        isCreditSale:  invoice.isCreditSale,
+        waiterId:      invoice.waiterId,
+        waiterName:    invoice.waiterName,
         businessId,
         branchId,
         items: validRows.map((r) => ({
@@ -917,7 +928,11 @@ const EditInvoicePage: React.FC = () => {
               <input
                 type="number" min="0" step="0.01"
                 value={paidAmount}
-                onChange={(e) => setPaidAmount(parseFloat(e.target.value) || 0)}
+                disabled={invoice.isCreditSale}
+                onChange={(e) => {
+                  setPaidFollowsTotal(false);
+                  setPaidAmount(parseFloat(e.target.value) || 0);
+                }}
                 className={inputCls}
               />
             </div>

@@ -114,85 +114,92 @@ public class PurchaseService : IPurchaseService
 
     public async Task<PurchaseDetailDto?> UpdatePurchaseAsync(int id, UpdatePurchaseDto dto)
     {
-        var entity = await _purchaseRepository.GetByIdWithItemsAsync(id, dto.BusinessId, dto.BranchId);
-        if (entity == null)
-            throw new InvalidOperationException("Purchase not found.");
-
-        ValidatePurchaseDto(dto.BranchId, dto.SupplierId, dto.WarehouseId, dto.Items);
-
-        if (await _purchaseRepository.InvoiceExistsAsync(dto.InvoiceNo, dto.BusinessId, dto.BranchId, id))
-            throw new InvalidOperationException($"Invoice number '{dto.InvoiceNo}' already exists.");
-
-        var wasPosted = entity.Status == PurchaseStatus.Posted;
         var stockEnabled = await _featurePermission.IsStockEnabledAsync();
+        Domain.Purchase entity = null!;
+        Domain.Purchase? updated = null;
+        var wasPosted = false;
 
-        if (wasPosted)
-            await _accountingIntegration.ReverseTransactionAsync(
-                id, GlTransactionType.Purchase, $"Edit — {entity.InvoiceNo}");
-
-        // If purchase is already Posted, reverse existing stock ledger entries first
-        if (wasPosted && stockEnabled)
+        await _stockLedgerRepository.RunInSerializableTransactionAsync(async () =>
         {
-            var originalEntries = await _stockLedgerRepository.GetByReferenceAsync(
-                id, dto.BusinessId, dto.BranchId, StockLedgerType.PurchaseEntry);
+            // A retry must not reuse rows changed by the failed attempt.
+            _stockLedgerRepository.ClearTracking();
 
-            var reversals = originalEntries.Select(e => new StockLedger
+            entity = await _purchaseRepository.GetByIdWithItemsAsync(id, dto.BusinessId, dto.BranchId);
+            if (entity == null)
+                throw new InvalidOperationException("Purchase not found.");
+
+            ValidatePurchaseDto(dto.BranchId, dto.SupplierId, dto.WarehouseId, dto.Items);
+
+            if (await _purchaseRepository.InvoiceExistsAsync(dto.InvoiceNo, dto.BusinessId, dto.BranchId, id))
+                throw new InvalidOperationException($"Invoice number '{dto.InvoiceNo}' already exists.");
+
+            wasPosted = entity.Status == PurchaseStatus.Posted;
+
+            if (wasPosted)
+                await _accountingIntegration.ReverseTransactionAsync(
+                    id, GlTransactionType.Purchase, $"Edit — {entity.InvoiceNo}");
+
+            // If purchase is already Posted, reverse existing stock ledger entries first
+            if (wasPosted && stockEnabled)
             {
-                ProductId          = e.ProductId,
-                VariantId          = e.VariantId,
-                WarehouseId        = e.WarehouseId,
-                Type               = StockLedgerType.PurchaseReversal,
-                ReferenceId        = id,
-                QuantityInBaseUnit = -e.QuantityInBaseUnit,
-                UnitId             = e.UnitId,
-                UnitQuantity       = e.UnitQuantity.HasValue ? -e.UnitQuantity.Value : null,
-                UnitPrice          = e.UnitPrice,
-                TotalAmount        = e.TotalAmount,
-                Date               = DateTime.UtcNow,
-                Remarks            = $"Correction Reversal — Invoice: {entity.InvoiceNo}",
-                BusinessId         = dto.BusinessId,
-                BranchId           = dto.BranchId
-            }).ToList();
+                var originalEntries = await _stockLedgerRepository.GetByReferenceAsync(
+                    id, dto.BusinessId, dto.BranchId, StockLedgerType.PurchaseEntry);
 
-            await _stockLedgerRepository.AddRangeAsync(reversals);
-        }
+                var reversals = originalEntries.Select(e => new StockLedger
+                {
+                    ProductId          = e.ProductId,
+                    VariantId          = e.VariantId,
+                    WarehouseId        = e.WarehouseId,
+                    Type               = StockLedgerType.PurchaseReversal,
+                    ReferenceId        = id,
+                    QuantityInBaseUnit = -e.QuantityInBaseUnit,
+                    UnitId             = e.UnitId,
+                    UnitQuantity       = e.UnitQuantity.HasValue ? -e.UnitQuantity.Value : null,
+                    UnitPrice          = e.UnitPrice,
+                    TotalAmount        = e.TotalAmount,
+                    Date               = DateTime.UtcNow,
+                    Remarks            = $"Correction Reversal — Invoice: {entity.InvoiceNo}",
+                    BusinessId         = dto.BusinessId,
+                    BranchId           = dto.BranchId
+                }).ToList();
 
-        List<PurchaseItem>? previousPostedItems = null;
-        if (wasPosted && stockEnabled)
-            previousPostedItems = entity.Items.Where(i => !i.IsDeleted).ToList();
-
-        entity.InvoiceNo    = dto.InvoiceNo.Trim();
-        entity.SupplierId   = dto.SupplierId;
-        entity.WarehouseId  = dto.WarehouseId;
-        entity.PurchaseDate = dto.PurchaseDate;
-        entity.Notes        = dto.Notes?.Trim() ?? string.Empty;
-        entity.IsCreditPurchase = dto.IsCreditPurchase;
-        foreach (var item in entity.Items)
-            item.IsDeleted = true;
-
-        await BuildItemsAsync(entity, dto.Items, dto.BusinessId, dto.BranchId);
-
-        // If was Posted, re-apply new stock entries and keep Posted status
-        if (wasPosted && stockEnabled)
-        {
-            var activeItems = entity.Items.Where(i => !i.IsDeleted).ToList();
-            foreach (var item in activeItems)
-            {
-                await _stockLedgerRepository.AddAsync(CreatePurchaseStockLedgerEntry(
-                    item, entity.WarehouseId, entity.Id, entity.InvoiceNo, entity.PurchaseDate,
-                    dto.BusinessId, dto.BranchId, corrected: true));
+                await _stockLedgerRepository.AddRangeAsync(reversals);
             }
-        }
 
-        await _purchaseRepository.SaveChangesAsync();
-        if (wasPosted && stockEnabled)
-            await _stockLedgerRepository.SaveChangesAsync();
+            List<PurchaseItem>? previousPostedItems = null;
+            if (wasPosted && stockEnabled)
+                previousPostedItems = entity.Items.Where(i => !i.IsDeleted).ToList();
 
-        if (wasPosted && stockEnabled)
-        {
-            if (previousPostedItems != null && previousPostedItems.Count > 0)
+            entity.InvoiceNo    = dto.InvoiceNo.Trim();
+            entity.SupplierId   = dto.SupplierId;
+            entity.WarehouseId  = dto.WarehouseId;
+            entity.PurchaseDate = dto.PurchaseDate;
+            entity.Notes        = dto.Notes?.Trim() ?? string.Empty;
+            entity.IsCreditPurchase = dto.IsCreditPurchase;
+            foreach (var item in entity.Items)
+                item.IsDeleted = true;
+
+            await BuildItemsAsync(entity, dto.Items, dto.BusinessId, dto.BranchId);
+
+            // If was Posted, re-apply new stock entries and keep Posted status
+            if (wasPosted && stockEnabled)
             {
-                try
+                var activeItems = entity.Items.Where(i => !i.IsDeleted).ToList();
+                foreach (var item in activeItems)
+                {
+                    await _stockLedgerRepository.AddAsync(CreatePurchaseStockLedgerEntry(
+                        item, entity.WarehouseId, entity.Id, entity.InvoiceNo, entity.PurchaseDate,
+                        dto.BusinessId, dto.BranchId, corrected: true));
+                }
+            }
+
+            await _purchaseRepository.SaveChangesAsync();
+            if (wasPosted && stockEnabled)
+                await _stockLedgerRepository.SaveChangesAsync();
+
+            if (wasPosted && stockEnabled)
+            {
+                if (previousPostedItems != null && previousPostedItems.Count > 0)
                 {
                     await _medicalBatchService.AdjustStockAsync(
                         dto.BusinessId,
@@ -203,12 +210,15 @@ public class PurchaseService : IPurchaseService
                             .Select(i => (i.BatchNo!.Trim(), i.ProductId, i.VariantId, -i.BaseQuantity))
                             .ToList());
                 }
-                catch { /* best-effort */ }
+
+                var newItems = entity.Items.Where(i => !i.IsDeleted).ToList();
+                await UpsertPurchaseBatchesAsync(entity, newItems);
             }
 
-            var newItems = entity.Items.Where(i => !i.IsDeleted).ToList();
-            await UpsertPurchaseBatchesAsync(entity, newItems);
-        }
+            updated = await _purchaseRepository.GetByIdWithItemsAsync(id, dto.BusinessId, dto.BranchId);
+            if (wasPosted)
+                await _accountingIntegration.PostPurchaseAsync(updated!, stockEnabled);
+        });
 
         if (wasPosted && stockEnabled)
         {
@@ -219,10 +229,6 @@ public class PurchaseService : IPurchaseService
                     .Where(i => !i.IsDeleted)
                     .Select(i => new StockChangeItem(i.ProductId, i.VariantId, entity.WarehouseId)));
         }
-
-        var updated = await _purchaseRepository.GetByIdWithItemsAsync(id, dto.BusinessId, dto.BranchId);
-        if (wasPosted)
-            await _accountingIntegration.PostPurchaseAsync(updated!, stockEnabled);
 
         return await MapDetailDtoAsync(updated!, dto.BusinessId, dto.BranchId);
     }
@@ -537,50 +543,58 @@ public class PurchaseService : IPurchaseService
 
     public async Task<PurchaseDetailDto> VoidPurchaseAsync(int id, VoidPurchaseDto dto)
     {
-        var entity = await _purchaseRepository.GetByIdWithItemsAsync(id, dto.BusinessId, dto.BranchId)
-            ?? throw new InvalidOperationException("Purchase not found.");
+        Domain.Purchase entity = null!;
+        var stockChanges = new List<StockChangeItem>();
 
-        if (entity.Status != PurchaseStatus.Posted)
-            throw new InvalidOperationException(
-                $"Only posted purchases can be voided. Current status: {entity.Status}.");
-
-        await _accountingIntegration.ReverseTransactionAsync(
-            id, GlTransactionType.Purchase, $"Void — {entity.InvoiceNo}");
-
-        // Reverse all PurchaseEntry records for this purchase
-        var originalEntries = await _stockLedgerRepository.GetByReferenceAsync(
-            id, dto.BusinessId, dto.BranchId, StockLedgerType.PurchaseEntry);
-
-        var reversals = originalEntries.Select(e => new StockLedger
+        await _stockLedgerRepository.RunInSerializableTransactionAsync(async () =>
         {
-            ProductId          = e.ProductId,
-            VariantId          = e.VariantId,
-            WarehouseId        = e.WarehouseId,
-            Type               = StockLedgerType.PurchaseReversal,
-            ReferenceId        = id,
-            QuantityInBaseUnit = -e.QuantityInBaseUnit,
-            UnitId             = e.UnitId,
-            UnitQuantity       = e.UnitQuantity.HasValue ? -e.UnitQuantity.Value : null,
-            UnitPrice          = e.UnitPrice,
-            TotalAmount        = e.TotalAmount,
-            Date               = DateTime.UtcNow,
-            Remarks            = $"Void of Purchase — Invoice: {entity.InvoiceNo}" +
-                                 (string.IsNullOrWhiteSpace(dto.Reason) ? "" : $" | Reason: {dto.Reason}"),
-            BusinessId         = dto.BusinessId,
-            BranchId           = dto.BranchId
-        }).ToList();
+            // A retry must not reuse rows changed by the failed attempt.
+            _stockLedgerRepository.ClearTracking();
 
-        await _stockLedgerRepository.AddRangeAsync(reversals);
+            entity = await _purchaseRepository.GetByIdWithItemsAsync(id, dto.BusinessId, dto.BranchId)
+                ?? throw new InvalidOperationException("Purchase not found.");
 
-        entity.Status       = PurchaseStatus.Cancelled;
-        entity.VoidedAt     = DateTime.UtcNow;
-        entity.VoidedByName = dto.VoidedByName;
+            if (entity.Status != PurchaseStatus.Posted)
+                throw new InvalidOperationException(
+                    $"Only posted purchases can be voided. Current status: {entity.Status}.");
 
-        await _purchaseRepository.SaveChangesAsync();
-        await _stockLedgerRepository.SaveChangesAsync();
+            await _accountingIntegration.ReverseTransactionAsync(
+                id, GlTransactionType.Purchase, $"Void — {entity.InvoiceNo}");
 
-        try
-        {
+            // Reverse all PurchaseEntry records for this purchase
+            var originalEntries = await _stockLedgerRepository.GetByReferenceAsync(
+                id, dto.BusinessId, dto.BranchId, StockLedgerType.PurchaseEntry);
+
+            var reversals = originalEntries.Select(e => new StockLedger
+            {
+                ProductId          = e.ProductId,
+                VariantId          = e.VariantId,
+                WarehouseId        = e.WarehouseId,
+                Type               = StockLedgerType.PurchaseReversal,
+                ReferenceId        = id,
+                QuantityInBaseUnit = -e.QuantityInBaseUnit,
+                UnitId             = e.UnitId,
+                UnitQuantity       = e.UnitQuantity.HasValue ? -e.UnitQuantity.Value : null,
+                UnitPrice          = e.UnitPrice,
+                TotalAmount        = e.TotalAmount,
+                Date               = DateTime.UtcNow,
+                Remarks            = $"Void of Purchase — Invoice: {entity.InvoiceNo}" +
+                                     (string.IsNullOrWhiteSpace(dto.Reason) ? "" : $" | Reason: {dto.Reason}"),
+                BusinessId         = dto.BusinessId,
+                BranchId           = dto.BranchId
+            }).ToList();
+
+            await _stockLedgerRepository.AddRangeAsync(reversals);
+            stockChanges.Clear();
+            stockChanges.AddRange(reversals.Select(r => new StockChangeItem(r.ProductId, r.VariantId, r.WarehouseId)));
+
+            entity.Status       = PurchaseStatus.Cancelled;
+            entity.VoidedAt     = DateTime.UtcNow;
+            entity.VoidedByName = dto.VoidedByName;
+
+            await _purchaseRepository.SaveChangesAsync();
+            await _stockLedgerRepository.SaveChangesAsync();
+
             var activeItems = entity.Items.Where(i => !i.IsDeleted).ToList();
             await _medicalBatchService.AdjustStockAsync(
                 dto.BusinessId,
@@ -590,16 +604,12 @@ public class PurchaseService : IPurchaseService
                     .Where(i => !string.IsNullOrWhiteSpace(i.BatchNo))
                     .Select(i => (i.BatchNo!.Trim(), i.ProductId, i.VariantId, -i.BaseQuantity))
                     .ToList());
-        }
-        catch
-        {
-            // Batch reverse is best-effort with ledger void.
-        }
+        });
 
         await _lowStockAlertService.EvaluateAfterStockChangeAsync(
             dto.BusinessId,
             dto.BranchId,
-            reversals.Select(r => new StockChangeItem(r.ProductId, r.VariantId, r.WarehouseId)));
+            stockChanges);
 
         var result = await _purchaseRepository.GetByIdWithItemsAsync(id, dto.BusinessId, dto.BranchId);
         return await MapDetailDtoAsync(result!, dto.BusinessId, dto.BranchId);

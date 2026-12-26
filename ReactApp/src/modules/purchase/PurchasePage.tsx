@@ -8,6 +8,7 @@ import { useModuleCrudAccess } from '../../hooks/useModuleCrudAccess';
 import { hasBranchContext } from '../../types/permissions';
 import { getApiErrorMessage } from '../../services/api';
 import { safeString } from '../../utils/safeValues';
+import { useCashWarning } from '../cashflow/useCashWarning';
 import { purchaseService, type PurchaseDto, type PurchaseStatus } from './purchaseService';
 
 const formatDate = (value: string) => {
@@ -28,6 +29,7 @@ const statusVariant = (s: PurchaseStatus) => {
 const PurchasePage: React.FC = () => {
   const { openForm, isOpen } = useFormModal();
   const { showConfirm } = useConfirmDialog();
+  const { shortfallMessage } = useCashWarning();
 
   const [items, setItems] = useState<PurchaseDto[]>([]);
   const [loading, setLoading] = useState(false);
@@ -133,6 +135,7 @@ const PurchasePage: React.FC = () => {
         branchId: data.branchId,
         status: data.status,
         isCreditPurchase: data.isCreditPurchase,
+        totalAmount: data.totalAmount,
         items: data.items ?? [],
       });
     } catch (err) {
@@ -140,12 +143,15 @@ const PurchasePage: React.FC = () => {
     }
   };
 
-  const handlePost = (item: PurchaseDto) => {
+  const handlePost = async (item: PurchaseDto) => {
     if (item.status === 'Posted') { showNotification('error', 'Already posted.'); return; }
     const branchId = resolveEntityBranchId(item.branchId);
+    const shortfall = item.isCreditPurchase
+      ? null
+      : await shortfallMessage({ branchId, account: 'cash', amount: item.totalAmount, date: item.purchaseDate });
     showConfirm({
       title: 'Post Purchase?',
-      message: 'This will update stock ledger. Action cannot be undone.',
+      message: `${shortfall ? `${shortfall} ` : ''}This will update stock ledger. Action cannot be undone.`,
       highlightText: item.invoiceNo,
       variant: 'danger',
       confirmLabel: 'Post Now',

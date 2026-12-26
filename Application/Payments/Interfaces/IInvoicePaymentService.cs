@@ -12,6 +12,8 @@ public interface IInvoicePaymentService
     Task<InvoicePaymentDto> UpdatePaymentAsync(int paymentId, UpdatePaymentDto dto);
 
     Task RecordPosSalePaymentsAsync(SaleInvoice invoice, int? createdBy = null);
+    /// <summary>Removes the tender taken at the till, for a voided or re-saved invoice. Later receipts stay.</summary>
+    Task RemovePosSalePaymentsAsync(int saleInvoiceId, int businessId, int branchId);
 
     Task<decimal> GetTotalPaidForSaleInvoiceAsync(int saleInvoiceId, int businessId, int branchId);
     Task<decimal> GetTotalPaidForPurchaseAsync(int purchaseId, int businessId, int branchId);

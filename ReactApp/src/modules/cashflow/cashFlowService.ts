@@ -3,7 +3,7 @@ import apiClient from '../../services/api';
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export type CashFlowTransactionType =
-  | 'Sale' | 'Expense' | 'CashIn' | 'CashOut' | 'BankTransfer' | 'OpeningBalance' | 'OpeningStockVoucher' | 'ClosingBalance' | 'Reversal' | 'OwnerWithdrawal';
+  | 'Sale' | 'Expense' | 'CashIn' | 'CashOut' | 'BankTransfer' | 'OpeningBalance' | 'OpeningStockVoucher' | 'ClosingBalance' | 'Reversal' | 'OwnerWithdrawal' | 'AdjustmentIncrease' | 'AdjustmentDecrease';
 
 export type CashFlowPaymentMethod = 'Cash' | 'Bank' | 'Wallet';
 
@@ -212,10 +212,11 @@ export const cashFlowService = {
     paymentMethod: CashFlowPaymentMethod,
     description?: string,
     referenceNo?: string,
+    transactionDate?: string,
   ) =>
     apiClient.post<CashFlowTransactionDto>(
       '/cashflow/transaction',
-      { branchId, transactionType, amount, paymentMethod, description, referenceNo },
+      { branchId, transactionType, amount, paymentMethod, description, referenceNo, transactionDate },
       bh(branchId),
     ),
 

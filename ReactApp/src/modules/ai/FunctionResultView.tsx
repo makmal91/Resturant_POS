@@ -41,23 +41,61 @@ const Change: React.FC<{ percent: unknown; from: unknown; to: unknown; value: un
   </p>
 );
 
-/** A list of names, each with a figure and an optional second line. */
-const Rows: React.FC<{ rows: { name: string; note?: string; value?: number | null }[] }> = ({ rows }) =>
-  rows.length === 0 ? (
-    <p className="text-gray-500">Nothing to show.</p>
-  ) : (
-    <ul className="mt-1 divide-y divide-gray-200 border-t border-gray-200">
-      {rows.map((row, index) => (
-        <li key={index} className="flex justify-between gap-3 py-1">
-          <span className="min-w-0 break-words">
-            {row.name}
-            {row.note && <span className="block text-xs text-gray-500">{row.note}</span>}
-          </span>
-          {typeof row.value === 'number' && <span className="shrink-0">{amount(row.value)}</span>}
-        </li>
-      ))}
-    </ul>
+/** The main figures of an answer, side by side. */
+const Stats: React.FC<{ items: { label: string; value: unknown; tone?: 'good' | 'bad' }[] }> = ({ items }) => (
+  <dl className="mt-1 grid grid-cols-2 gap-2">
+    {items.map((item, index) => (
+      // An odd last tile takes the whole row.
+      <div key={item.label} className={`rounded-xl bg-gray-50 px-3 py-2 ${items.length % 2 && index === items.length - 1 ? 'col-span-2' : ''}`}>
+        <dt className="text-xs text-gray-500">{item.label}</dt>
+        <dd className={`break-words text-base font-semibold ${item.tone === 'bad' ? 'text-red-600' : item.tone === 'good' ? 'text-green-700' : 'text-gray-900'}`}>
+          {amount(item.value)}
+        </dd>
+      </div>
+    ))}
+  </dl>
+);
+
+type Row = { name: string; note?: string; value?: number | null };
+type Order = 'name' | 'high' | 'low' | null;
+
+/** A list of names, each with a figure and an optional second line. Longer lists can be re-ordered. */
+const Rows: React.FC<{ rows: Row[] }> = ({ rows }) => {
+  const [order, setOrder] = useState<Order>(null);
+  if (rows.length === 0) return <p className="text-gray-500">Nothing to show.</p>;
+
+  const sorted = order
+    ? [...rows].sort((a, b) =>
+        order === 'name' ? a.name.localeCompare(b.name) : (order === 'high' ? -1 : 1) * ((a.value ?? 0) - (b.value ?? 0)))
+    : rows;
+  const header = 'min-h-[32px] px-1 text-xs font-medium hover:text-blue-700';
+
+  return (
+    <>
+      {rows.length > 3 && rows.some((row) => typeof row.value === 'number') && (
+        <div className="mt-1 flex justify-between gap-3 text-gray-500">
+          <button type="button" className={`${header} ${order === 'name' ? 'text-blue-700' : ''}`} onClick={() => setOrder(order === 'name' ? null : 'name')}>
+            Sort A-Z
+          </button>
+          <button type="button" className={`${header} ${order === 'high' || order === 'low' ? 'text-blue-700' : ''}`} onClick={() => setOrder(order === 'high' ? 'low' : 'high')}>
+            Amount {order === 'high' ? '\u25BC' : order === 'low' ? '\u25B2' : '\u2195'}
+          </button>
+        </div>
+      )}
+      <ul className="mt-1 divide-y divide-gray-200 border-t border-gray-200">
+        {sorted.map((row, index) => (
+          <li key={index} className="flex justify-between gap-3 py-1">
+            <span className="min-w-0 break-words">
+              {row.name}
+              {row.note && <span className="block text-xs text-gray-500">{row.note}</span>}
+            </span>
+            {typeof row.value === 'number' && <span className="shrink-0 tabular-nums">{amount(row.value)}</span>}
+          </li>
+        ))}
+      </ul>
+    </>
   );
+};
 
 const FunctionResultView: React.FC<Props> = ({ name, result, onPickCustomer }) => {
   const [showAll, setShowAll] = useState(false);
@@ -98,10 +136,13 @@ const FunctionResultView: React.FC<Props> = ({ name, result, onPickCustomer }) =
           {data.scope === 'mine' ? 'Your sales' : data.scope === 'all branches' ? 'Sales (all branches)' : 'Sales'}
         </p>
         <p className="text-xs text-gray-500">{range}</p>
-        <p className="text-lg font-semibold text-gray-900">{amount(data.totalSales)}</p>
-        <p className="text-gray-600">
-          {count(data.invoiceCount, 'invoice')} · average {amount(data.averageInvoice)}
-        </p>
+        <Stats
+          items={[
+            { label: 'Total sales', value: data.totalSales },
+            { label: Number(data.invoiceCount) === 1 ? 'Invoice' : 'Invoices', value: data.invoiceCount },
+            { label: 'Average invoice', value: data.averageInvoice },
+          ]}
+        />
         {previous && (
           <Change percent={data.changePercent} from={previous.from} to={previous.to} value={previous.totalSales} />
         )}
@@ -146,21 +187,21 @@ const FunctionResultView: React.FC<Props> = ({ name, result, onPickCustomer }) =
       <div className="min-w-[13rem]">
         <p className="text-gray-600">Profit / Loss · {String(data.branch)}</p>
         <p className="text-xs text-gray-500">{range}</p>
-        <dl className="mt-1 space-y-0.5">
-          <Line label="Sales" value={data.revenue} />
-          <Line label="Cost of goods" value={data.costOfGoodsSold} />
-          <Line label="Gross profit" value={data.grossProfit} />
-          <Line label="Expenses" value={data.expenses} />
-          {((data.expenseBreakdown ?? []) as { name: string; amount: number }[]).map((row) => (
-            <div key={row.name} className="pl-3 text-xs">
-              <Line label={row.name} value={row.amount} />
-            </div>
-          ))}
-        </dl>
-        <p className={`mt-1 flex justify-between gap-4 border-t border-gray-200 pt-1 font-semibold ${net < 0 ? 'text-red-600' : 'text-green-700'}`}>
-          <span>{net < 0 ? 'Net loss' : 'Net profit'}</span>
-          <span>{amount(Math.abs(net))}</span>
-        </p>
+        <Stats
+          items={[
+            { label: 'Sales', value: data.revenue },
+            { label: 'Cost of goods', value: data.costOfGoodsSold },
+            { label: 'Gross profit', value: data.grossProfit },
+            { label: 'Expenses', value: data.expenses },
+            { label: net < 0 ? 'Net loss' : 'Net profit', value: Math.abs(net), tone: net < 0 ? 'bad' : 'good' },
+          ]}
+        />
+        {((data.expenseBreakdown ?? []) as { name: string; amount: number }[]).length > 0 && (
+          <div className="mt-2">
+            <p className="mb-1 text-xs text-gray-500">Where expenses went</p>
+            <BarList bars={(data.expenseBreakdown as { name: string; amount: number }[]).map((row) => ({ label: row.name, value: row.amount }))} />
+          </div>
+        )}
         {typeof data.netMarginPercent === 'number' && (
           <p className="mt-1 text-xs text-gray-500">
             Margin: gross {amount(data.grossMarginPercent)}% · net {amount(data.netMarginPercent)}%
@@ -395,11 +436,13 @@ const FunctionResultView: React.FC<Props> = ({ name, result, onPickCustomer }) =
     return (
       <div className="min-w-[13rem]">
         <p className="text-gray-600">Cash and bank</p>
-        <p className="text-lg font-semibold text-gray-900">{amount(data.total)}</p>
-        <dl className="space-y-0.5">
-          <Line label="Cash in hand" value={data.cash} />
-          <Line label="Bank" value={data.bank} />
-        </dl>
+        <Stats
+          items={[
+            { label: 'Cash in hand', value: data.cash, tone: Number(data.cash) < 0 ? 'bad' : undefined },
+            { label: 'Bank', value: data.bank, tone: Number(data.bank) < 0 ? 'bad' : undefined },
+            { label: 'Total', value: data.total, tone: Number(data.total) < 0 ? 'bad' : undefined },
+          ]}
+        />
         {registers.map((register) => (
           <div key={register.name} className="mt-2 border-t border-gray-200 pt-1">
             <p className="font-medium">{register.name} · {register.status}</p>

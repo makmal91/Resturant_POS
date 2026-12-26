@@ -27,4 +27,6 @@ public interface IStockLedgerRepository
         int businessId, int branchId, IEnumerable<int> productIds);
     Task RunInSerializableTransactionAsync(Func<Task> action);
     Task SaveChangesAsync();
+    /// <summary>Forgets loaded rows so that a retried transaction reads them again.</summary>
+    void ClearTracking();
 }

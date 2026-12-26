@@ -11,6 +11,7 @@ public interface ICashFlowService
     Task<CashFlowTransactionDto> RecordTransactionAsync(RecordCashTransactionDto dto);
     Task<JournalVoucherListPageDto> ListJournalVouchersAsync(JournalVoucherListFilterDto filter);
     Task<CashFlowLedgerPageDto> GetLedgerAsync(CashFlowLedgerFilterDto filter);
+    Task<decimal> GetAvailableBalanceAsync(int branchId, bool bank, DateTime? date = null);
     Task<DailyCashSummaryDto> GetDailySummaryAsync(int businessId, int branchId, DateTime? date = null);
     Task<MonthlyCashSummaryDto> GetMonthlySummaryAsync(int businessId, int branchId, int? year = null, int? month = null);
     Task<List<BranchCashSummaryDto>> GetAllBranchesSummaryAsync(int businessId, DateTime? date = null);

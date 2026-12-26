@@ -21,6 +21,8 @@ const CASH_TYPE_LABELS: Record<CashFlowTransactionType, string> = {
   ClosingBalance: 'Closing',
   Reversal: 'Reversal',
   OwnerWithdrawal: 'Owner Withdrawal',
+  AdjustmentIncrease: 'Adjustment (add)',
+  AdjustmentDecrease: 'Adjustment (less)',
 };
 
 const STOCK_TYPE_LABELS: Record<StockLedgerType, string> = {
